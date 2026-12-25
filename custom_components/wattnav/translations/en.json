@@ -44,14 +44,15 @@
       }
     },
     "error": {
-      "consent_required": "Complete the requested account steps in the Volkswagen portal, then retry.",
-      "invalid_auth": "Volkswagen sign-in failed.",
+      "consent_required": "Volkswagen requires an account action. Review the requested consent or terms in the official portal, then retry here.",
+      "invalid_auth": "Volkswagen rejected the credentials. Check your email and password.",
       "cannot_connect": "Could not verify the Volkswagen service. Retry later; no request was created.",
       "invalid_input": "Check account information and locale codes.",
       "no_vehicles": "No vehicles found. Check primary user and vehicle association in the portal.",
       "confirm_settings": "Confirm the requested data settings or choose finish while waiting.",
       "request_not_detected": "No request identifier could be confirmed. Wait or complete the setup while waiting.",
-      "wrong_account": "The existing car was not found on this account."
+      "wrong_account": "The existing car was not found on this account.",
+      "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue."
     },
     "abort": {
       "already_configured": "This vehicle is already configured.",

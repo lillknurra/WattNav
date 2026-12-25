@@ -44,14 +44,15 @@
       }
     },
     "error": {
-      "consent_required": "Slutför kontofrågorna i Volkswagen-portalen och försök sedan igen.",
-      "invalid_auth": "Volkswagens inloggning misslyckades.",
+      "consent_required": "Volkswagen kräver en kontoåtgärd. Granska begärt samtycke eller villkor i den officiella portalen och försök sedan här igen.",
+      "invalid_auth": "Volkswagen avvisade inloggningsuppgifterna. Kontrollera e-post och lösenord.",
       "cannot_connect": "Kunde inte verifiera Volkswagens tjänst. Försök igen senare. Ingen förfrågan har skapats.",
       "invalid_input": "Kontrollera kontouppgifter och lands-/språkkoder.",
       "no_vehicles": "Inga fordon hittades. Kontrollera huvudanvändare och fordonskoppling i portalen.",
       "confirm_settings": "Bekräfta inställningarna eller välj att slutföra i väntan på data.",
       "request_not_detected": "Ingen identifierare kunde bekräftas. Vänta eller slutför installationen i väntan på data.",
-      "wrong_account": "Befintlig bil hittades inte på kontot."
+      "wrong_account": "Befintlig bil hittades inte på kontot.",
+      "login_flow_changed": "Volkswagen gav ett oväntat inloggningssvar. Dina uppgifter kunde inte verifieras. Försök igen senare eller rapportera integrationsfelet."
     },
     "abort": {
       "already_configured": "Fordonet är redan konfigurerat.",

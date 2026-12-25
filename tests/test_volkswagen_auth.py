@@ -1,0 +1,251 @@
+"""Offline regression tests; never contact Volkswagen or use real accounts."""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+
+import aiohttp
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "custom_components/wattnav/providers"))
+
+from volkswagen.api import (
+    ApiError, AuthError, ConsentRequiredError, EudaApiClient, LoginError,
+    LoginFlowError, _require_owner_action,
+)
+from volkswagen.brands import get_brand
+from volkswagen.client import request_identifier
+from volkswagen.const import BASE_URL, CALLBACK_LOGIN_PATH
+
+IDP = "https://identity.vwgroup.io"
+CONSENT = IDP + "/signin-service/v1/consent/users/example-user/example-client?relayState=synthetic"
+SIGNIN = IDP + "/signin-service/v1/login/identifier"
+PASSWORD = IDP + "/signin-service/v1/login/authenticate"
+CALLBACK = BASE_URL + CALLBACK_LOGIN_PATH
+FORM = '<form><input name="hmac" value="dummy"><input name="_csrf" value="dummy"></form>'
+
+
+class Response:
+    """Minimal aiohttp-style awaitable/context response."""
+    def __init__(self, url, status=200, html="", location=None, cookies=None):
+        self.url = url
+        self.status = status
+        self.text = AsyncMock(return_value=html)
+        self.headers = {"Location": location} if location else {}
+        self.cookies = cookies or {}
+        self.release = Mock()
+
+    def __await__(self):
+        async def result():
+            return self
+        return result().__await__()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        self.release()
+
+
+class AuthTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.session = Mock(get=AsyncMock(), post=Mock())
+        self.client = EudaApiClient(
+            self.session, "fixture@example.invalid", "synthetic-password", get_brand("volkswagen")
+        )
+
+    def setup_classic(self, last):
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN),
+            Response(SIGNIN, html=FORM),
+            last,
+        ]
+        self.session.post.side_effect = [
+            Response(PASSWORD, html=FORM),
+            Response(PASSWORD, 302, location=last.url),
+        ]
+
+    async def test_classic_success_without_browser(self):
+        self.setup_classic(Response(CALLBACK, 302, cookies={"access_token": "fixture"}))
+        await self.client.async_login()
+        self.assertTrue(self.client._logged_in)
+        self.assertEqual(self.session.post.call_count, 2)
+        self.assertEqual(self.session.post.call_args_list[1].kwargs["data"]["password"],
+                         "synthetic-password")
+
+    async def test_auth0_success_without_browser(self):
+        signin = "https://group.identity.vwgroup.io/u/login?state=synthetic"
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=signin),
+            Response(signin, html='<form><input name="state" value="fixture"></form>'),
+            Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+        ]
+        self.session.post.return_value = Response(signin, 302, location=CALLBACK)
+        await self.client.async_login()
+        self.assertTrue(self.client._logged_in)
+        self.assertEqual(self.session.post.call_count, 1)
+
+    async def test_consent_on_first_redirect(self):
+        self.session.get.return_value = Response(BASE_URL, 302, location=CONSENT)
+        with self.assertRaises(ConsentRequiredError):
+            await self.client.async_login()
+        self.session.post.assert_not_called()
+        self.assertEqual(self.session.get.await_count, 1)
+        self.assertFalse(self.client._logged_in)
+
+    async def test_consent_after_email(self):
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM)
+        ]
+        self.session.post.return_value = Response(SIGNIN, 302, location=CONSENT)
+        with self.assertRaises(ConsentRequiredError):
+            await self.client.async_login()
+        self.assertEqual(self.session.post.call_count, 1)
+        self.assertNotIn("password", self.session.post.call_args.kwargs["data"])
+        self.assertFalse(self.client._logged_in)
+
+    async def test_consent_after_password_no_follow_or_post(self):
+        self.setup_classic(Response(CONSENT))
+        with self.assertRaises(ConsentRequiredError):
+            await self.client.async_login()
+        self.assertEqual(self.session.post.call_count, 2)
+        self.assertEqual(self.session.get.await_count, 2)
+        self.assertFalse(self.client._logged_in)
+
+    async def test_consent_form_action_is_not_submitted(self):
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN),
+            Response(SIGNIN, html=FORM.replace("<form>", f'<form action="{CONSENT}">')),
+        ]
+        with self.assertRaises(ConsentRequiredError):
+            await self.client.async_login()
+        self.session.post.assert_not_called()
+
+    async def test_known_consent_pages_do_not_need_callback_fields(self):
+        for url in (
+            CONSENT, IDP + "/signin-service/v1/consent/marketing/example",
+            "https://group.identity.vwgroup.io/v2/login/ui/marketing-consent",
+            IDP + "/terms-and-conditions", IDP + "/signin-service/v1/client/termsOfUse-page",
+        ):
+            with self.subTest(url=url):
+                response = Response(url, html=FORM)
+                with self.assertRaises(ConsentRequiredError) as ctx:
+                    await self.client._finish_login(response)
+                self.assertNotIn("synthetic", str(ctx.exception))
+                response.text.assert_not_awaited()
+        self.session.post.assert_not_called()
+
+    async def test_query_is_not_a_consent_path(self):
+        _require_owner_action(SIGNIN + "?next=/signin-service/v1/consent/users/example")
+        with self.assertRaises(LoginFlowError):
+            await self.client._finish_login(Response(SIGNIN, html="unexpected"))
+
+    async def test_explicit_credential_error(self):
+        for html in (
+            '<div data-error-code="wrong-email-or-password"></div>',
+            'templateModel = {"error":{"errorCode":"invalidCredentials","text":"synthetic-private"}}',
+        ):
+            with self.subTest(html=html):
+                with self.assertRaises(AuthError) as ctx:
+                    await self.client._finish_login(Response(PASSWORD, 400, html))
+                self.assertNotIn("synthetic-private", str(ctx.exception))
+
+    async def test_unknown_error_and_missing_form_are_not_bad_credentials(self):
+        for status in (200, 400, 401, 403):
+            with self.subTest(status=status):
+                with self.assertRaises(LoginFlowError) as ctx:
+                    await self.client._finish_login(
+                        Response(PASSWORD+"?relayState=synthetic-private", status,
+                                 'templateModel = {"error":"synthetic-private"}')
+                    )
+                self.assertNotIn("synthetic-private", str(ctx.exception))
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html="unknown")
+        ]
+        with self.assertRaises(LoginFlowError):
+            await self.client.async_login()
+        self.session.post.assert_not_called()
+
+    async def test_transient_failure_not_auth_rejection(self):
+        for status in (404, 429, 500, 503):
+            with self.subTest(status=status):
+                with self.assertRaises(LoginError) as ctx:
+                    await self.client._finish_login(
+                        Response(PASSWORD, status, '<div data-error-code="wrong-email-or-password">')
+                    )
+                self.assertNotIsInstance(ctx.exception, (AuthError, LoginFlowError))
+                self.assertEqual(ctx.exception.status, status)
+
+    async def test_missing_callback_cookie(self):
+        with self.assertRaises(LoginFlowError):
+            await self.client._finish_login(Response(CALLBACK, 302))
+        self.assertFalse(self.client._logged_in)
+
+    async def test_external_redirect_not_followed(self):
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN),
+            Response(SIGNIN, 302, location="https://example.invalid/consent/users/fixture"),
+        ]
+        with self.assertRaises(ApiError):
+            await self.client.async_login()
+        self.assertEqual(self.session.get.await_count, 2)
+        self.session.post.assert_not_called()
+
+    async def test_network_failure_sanitized(self):
+        self.session.get.side_effect = aiohttp.ClientError("synthetic-private")
+        with self.assertRaises(LoginError) as ctx:
+            await self.client.async_login()
+        self.assertNotIn("synthetic-private", str(ctx.exception))
+        self.assertTrue(ctx.exception.__suppress_context__)
+
+    async def test_login_failure_is_not_missing_data_request(self):
+        for err in (LoginFlowError("fixture", status=400), LoginError("fixture", status=404)):
+            provider = Mock(async_get_metadata=AsyncMock(side_effect=err))
+            with self.assertRaises(type(err)):
+                await request_identifier(provider, "WVWZZZ1KZAW000001")
+
+    async def test_rate_limit_on_portal_does_not_retry_password(self):
+        self.session.get.return_value = Response(BASE_URL, 429)
+        with self.assertRaises(LoginError) as ctx:
+            await self.client.async_login()
+        self.assertEqual(ctx.exception.status, 429)
+        self.assertEqual(self.session.get.await_count, 1)
+        self.session.post.assert_not_called()
+
+    async def test_preserving_post_redirect_to_consent_never_replayed(self):
+        self.setup_classic(Response(CONSENT))
+        self.session.post.side_effect = [
+            Response(PASSWORD, html=FORM),
+            Response(PASSWORD, 307, location=CONSENT),
+        ]
+        with self.assertRaises(ConsentRequiredError):
+            await self.client.async_login()
+        self.assertEqual(self.session.post.call_count, 2)
+        self.assertEqual(self.session.get.await_count, 2)
+
+    async def test_callback_error_even_with_cookie_is_not_success(self):
+        with self.assertRaises(LoginError):
+            await self.client._finish_login(
+                Response(CALLBACK, 503, cookies={"access_token": "fixture"})
+            )
+
+    async def test_encoded_consent_path_is_not_submitted(self):
+        url = IDP + "/signin-service/v1/%63onsent/users/example"
+        with self.assertRaises(ConsentRequiredError):
+            await self.client._post_login_form(url, data={}, referer=SIGNIN)
+        self.session.post.assert_not_called()
+
+    async def test_auth_failure_does_not_log_private_details(self):
+        import logging
+        logger = logging.getLogger("volkswagen.api")
+        original_disabled = logger.disabled
+        logger.disabled = False
+        try:
+            with self.assertNoLogs(logger, level="DEBUG"):
+                with self.assertRaises(LoginFlowError):
+                    await self.client._finish_login(
+                        Response(PASSWORD+"?relayState=synthetic-private", 400,
+                                 'templateModel = {"error":"synthetic-private"}')
+                    )
+        finally:
+            logger.disabled = original_disabled
