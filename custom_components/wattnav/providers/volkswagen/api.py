@@ -9,7 +9,7 @@ import uuid
 import zipfile
 import asyncio
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
+from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 
 import aiohttp
 
@@ -39,7 +39,6 @@ _LOGGER = logging.getLogger(__name__)
 _LOGGER.disabled = True
 _LOGIN_REDIRECT_STATUSES = frozenset({301, 302, 303})
 _MAX_LOGIN_REDIRECTS = 10
-_MAX_MARKETING_PAGES = 5
 
 
 class ApiError(Exception):
@@ -56,28 +55,29 @@ class ApiError(Exception):
         self.status = status
 
 
-class AuthError(ApiError):
-    """Authentication failed or session expired."""
+class LoginError(ApiError):
+    """Failure during login, not a response from a data endpoint."""
 
 
-class ConsentRequiredError(ApiError):
-    """The IdP holds the login on consent pages it will not let us skip.
-
-    Credentials are fine, so this must not start reauth. Answering the pages
-    once in a browser on the portal clears it.
-    """
+class AuthError(LoginError):
+    """The identity provider explicitly rejected the credentials."""
 
 
-def _raise_login_failure(message: str, *, status: int | None = None) -> None:
-    """Raise AuthError, unless the HTTP status is a transient portal/IdP failure.
+class LoginFlowError(LoginError):
+    """The identity flow could not be completed; credentials are unverified."""
 
-    HTTP 429/404/5xx during login is an outage, not invalid credentials.
-    Raising AuthError would make Home Assistant prompt for reauth.
-    """
+
+class ConsentRequiredError(LoginError):
+    """Volkswagen requires an owner-operated account step."""
+
+
+def _raise_login_failure(*, status: int, html: str = "") -> None:
+    """Classify a failed login without exposing provider-controlled content."""
     if status in LOGIN_TRANSIENT_HTTP_STATUSES:
-        _LOGGER.warning("Login hit transient HTTP %s: %s", status, message)
-        raise ApiError(message, status=status)
-    raise AuthError(message, status=status)
+        raise LoginError("Volkswagen login service temporarily unavailable", status=status)
+    if _credentials_rejected(html):
+        raise AuthError("Volkswagen rejected the credentials", status=status)
+    raise LoginFlowError("Volkswagen login flow could not be completed", status=status)
 
 
 class _FormParser(HTMLParser):
@@ -134,22 +134,6 @@ def _extract_template_model(html: str) -> dict:
     return _json_object_at(html, html.find("{", idx))
 
 
-def _extract_idk_data(html: str) -> dict:
-    """Extract ``window._IDK.Data`` from a v2 identity SPA page.
-
-    The v2 pages (e.g. marketing consent) render their form from this object:
-
-        window._IDK = { Data: { page: "marketingConsent", mdKey: ..., ... } }
-    """
-    idx = html.find("_IDK")
-    if idx == -1:
-        return {}
-    m = re.compile(r"""["']?Data["']?\s*:\s*\{""").search(html, idx)
-    if not m:
-        return {}
-    return _json_object_at(html, m.end() - 1)
-
-
 def _json_object_at(html: str, brace: int) -> dict:
     """Parse the JSON object whose opening brace is at ``brace``."""
     if brace == -1:
@@ -197,22 +181,24 @@ def _login_fields(html: str) -> tuple[dict[str, str], str | None]:
     return fields, form.action
 
 
-def _login_error(html: str) -> str | None:
-    """Return a human-readable login error from the page, if present."""
+def _credentials_rejected(html: str) -> bool:
+    """Only explicit credential error codes justify asking for a new password."""
     model = _extract_template_model(html)
-    err = model.get("error") or model.get("errorCode")
-    if isinstance(err, dict):
-        return err.get("text") or err.get("errorCode") or str(err)
-    if err:
-        return str(err)
-    # Auth0 Universal Login encodes failures as data-error-code attributes.
-    m = re.search(r'data-error-code=["\']([^"\']+)["\']', html)
-    if not m:
-        return None
-    code = m.group(1).strip()
-    if code in {"wrong-email-or-password", "wrong-email-credentials"}:
-        return "Login failed - check email and password"
-    return code.replace("-", " ") if code else None
+    error = model.get("error")
+    codes = [model.get("errorCode")]
+    if isinstance(error, dict):
+        codes.append(error.get("errorCode"))
+    elif isinstance(error, str):
+        codes.append(error)
+    codes.extend(re.findall(r'data-error-code=["\']([^"\']+)["\']', html))
+    known = {
+        "wrongemailorpassword", "wrongemailcredentials",
+        "invalidcredentials", "invalidpassword", "wrongpassword",
+    }
+    return any(
+        isinstance(code, str) and re.sub(r"[-_]", "", code).lower() in known
+        for code in codes
+    )
 
 
 def _is_auth0_login(url: str, fields: dict[str, str]) -> bool:
@@ -261,83 +247,25 @@ def _login_headers(
     return headers
 
 
-def _marketing_consent_callback(url: str) -> str | None:
-    """Return the continuation URL from the classic marketing-consent page.
+def _require_owner_action(url: str) -> None:
+    """Stop at known identity consent/terms pages; never submit or skip them.
 
-    Older IdP flows insert ``/consent/marketing/`` after login. Consent is not
-    required; the ``callback`` query parameter is the next hop (GET). Returns
-    None when ``url`` is not that page.
+    Match only the validated VW identity host and URL path, not query strings.
+    No callbacks, user IDs, form fields or session state are needed.
     """
     parsed = urlparse(url)
-    if "/consent/marketing/" not in parsed.path:
-        return None
-    raw = parse_qs(parsed.query).get("callback", [""])[0]
-    if not raw:
-        raise AuthError(
-            "Login interrupted: the identity provider showed a marketing "
-            "consent page without a continuation URL"
-        )
-    target = urlparse(urljoin(url, raw))
-    allowed = {urlparse(BASE_URL).netloc, *IDENTITY_HOSTS}
-    if target.scheme != "https" or target.netloc not in allowed:
-        raise AuthError(
-            "Login interrupted: the marketing consent page has an unexpected "
-            "continuation URL"
-        )
-    query = urlencode(parse_qs(target.query, keep_blank_values=True), doseq=True)
-    return urlunparse(target._replace(query=query))
-
-
-def _marketing_consent_v2_skip(
-    url: str, html: str = ""
-) -> tuple[str, dict[str, str]] | None:
-    """Return (skip_url, form fields) for the v2 SPA marketing-consent page.
-
-    Newer flows land on ``/v2/login/ui/marketing-consent`` with ``relayState``
-    and ``state`` query parameters (no ``callback``). The SPA's "Not now"
-    button POSTs its whole form to ``…/marketing-consent/skip``: state,
-    relayState, the page's ``mdKey``/``mdLanguage`` and one ``channel<id>``
-    per channel. With several queued pages the IdP answers HTTP 500 when
-    ``mdKey`` is missing (#96). Returns None when ``url`` is not that page.
-    """
-    parsed = urlparse(url)
-    path = parsed.path.rstrip("/")
-    if "/login/ui/marketing-consent" not in path:
-        return None
-    if path.endswith("/skip") or path.endswith("/accept"):
-        return None
-    if parsed.scheme != "https" or parsed.netloc not in IDENTITY_HOSTS:
-        raise AuthError(
-            "Login interrupted: the marketing consent page has an unexpected host"
-        )
-    qs = parse_qs(parsed.query)
-    page = _extract_idk_data(html) if html else {}
-    relay = page.get("relayStateToken") or (qs.get("relayState") or [""])[0]
-    state = page.get("state") or (qs.get("state") or [""])[0]
-    if not relay or not state:
-        raise AuthError(
-            "Login interrupted: the identity provider showed a marketing "
-            "consent page without relayState/state"
-        )
-    fields: dict[str, str] = {"relayState": relay, "state": state}
-    for key in ("mdKey", "mdLanguage"):
-        if isinstance(page.get(key), str):
-            fields[key] = page[key]
-    # Same values the SPA submits when nothing is ticked: optional channels
-    # false, channels bound to the basic agreement true, unused ones not_used.
-    for channel in page.get("channels") or ():
-        if not isinstance(channel, dict) or not channel.get("channelId"):
-            continue
-        kind = channel.get("channelType")
-        if kind == "NOT_USED":
-            value = "not_used"
-        elif kind == "BOUND_TO_BASIC_AGREEMENT":
-            value = "true"
-        else:
-            value = "false"
-        fields[f"channel{channel['channelId']}"] = value
-    skip_url = urlunparse(parsed._replace(path=f"{path}/skip", query="", fragment=""))
-    return skip_url, fields
+    if parsed.hostname not in IDENTITY_HOSTS:
+        return
+    _assert_vw_url(url, identity_only=True)
+    path = unquote(parsed.path).lower().rstrip("/")
+    if (
+        (path + "/").startswith("/signin-service/v1/consent/")
+        or "/consent/marketing/" in path + "/"
+        or "/login/ui/marketing-consent/" in path + "/"
+        or "terms-and-conditions" in path.split("/")
+        or "termsofuse-page" in path.split("/")
+    ):
+        raise ConsentRequiredError("Please review the requested VW account step in the portal")
 
 
 def _is_portal_callback(url: str) -> bool:
@@ -345,7 +273,8 @@ def _is_portal_callback(url: str) -> bool:
     parsed = urlparse(url)
     return (
         parsed.netloc == urlparse(BASE_URL).netloc
-        and parsed.path.startswith(CALLBACK_LOGIN_PATH)
+        and parsed.scheme == "https"
+        and parsed.path.rstrip("/") == CALLBACK_LOGIN_PATH
     )
 
 
@@ -362,7 +291,6 @@ def _authorize_url_from_redirect(location: str) -> str | None:
         target = parse_qs(parsed.query).get("redirect", [""])[0]
     t = urlparse(target)
     if t.scheme != "https" or t.netloc not in IDENTITY_HOSTS:
-        _LOGGER.debug("login step1: unexpected portal login redirect %s", location)
         return None
     return target
 
@@ -453,6 +381,7 @@ class EudaApiClient:
         h = {"User-Agent": USER_AGENT, **(headers or {})}
         for _ in range(_MAX_LOGIN_REDIRECTS + 1):
             _assert_vw_url(url)
+            _require_owner_action(url)
             resp = await self._session.get(url, headers=h, allow_redirects=False)
             if not allow_redirects or resp.status not in _LOGIN_REDIRECT_STATUSES:
                 return resp
@@ -477,6 +406,7 @@ class EudaApiClient:
         unrelated page while preserving the cookie in the session's cookie jar.
         """
         _assert_vw_url(url, identity_only=True)
+        _require_owner_action(url)
         resp = await self._session.post(
             url,
             data=data,
@@ -499,6 +429,12 @@ class EudaApiClient:
         for _ in range(_MAX_LOGIN_REDIRECTS):
             if _is_portal_callback(str(resp.url)):
                 return resp
+            if resp.status in (307, 308):
+                location = resp.headers.get("Location")
+                resp.release()
+                if location:
+                    _require_owner_action(urljoin(str(resp.url), location))
+                raise LoginFlowError("Unexpected identity POST redirect")
             if resp.status not in _LOGIN_REDIRECT_STATUSES:
                 return resp
             location = resp.headers.get("Location")
@@ -522,10 +458,13 @@ class EudaApiClient:
 
     async def async_login(self) -> None:
         """Run the full OIDC login, populating the session cookie jar."""
+        self._logged_in = False
         try:
             await self._do_login()
-        except aiohttp.ClientError as err:
-            raise ApiError(f"Network error during login: {err}") from err
+        except aiohttp.ClientError:
+            raise LoginError("Network error during Volkswagen login") from None
+        except (ValueError, TypeError, AttributeError):
+            raise LoginFlowError("Unexpected Volkswagen login response") from None
         self._logged_in = True
 
     async def _portal_authorize_url(self) -> str | None:
@@ -544,6 +483,8 @@ class EudaApiClient:
         ) as resp:
             status = resp.status
             location = resp.headers.get("Location")
+        if status == 429:
+            _raise_login_failure(status=status)
         if status not in _LOGIN_REDIRECT_STATUSES or not location:
             _LOGGER.debug("login step1: portal login start returned HTTP %s", status)
             return None
@@ -558,7 +499,6 @@ class EudaApiClient:
                 "Portal login start failed; falling back to the classic identity URL"
             )
             authorize_url = self._authorize_url()
-        _LOGGER.debug("login step1: authorize url = %s", authorize_url)
         async with await self._get(
             authorize_url,
             headers=self._auth_headers(f"{BASE_URL}/"),
@@ -566,10 +506,12 @@ class EudaApiClient:
             signin_url = str(resp.url)
             signin_html = await resp.text()
             signin_status = resp.status
-        _LOGGER.debug("login step2: signin page = %s (%d bytes)", signin_url, len(signin_html))
+        _assert_vw_url(signin_url, identity_only=True)
+        _require_owner_action(signin_url)
+        if signin_status >= 400 or _credentials_rejected(signin_html):
+            _raise_login_failure(status=signin_status, html=signin_html)
 
         fields, action = _login_fields(signin_html)
-        _LOGGER.debug("login step2: action=%s fields=%s", action, sorted(fields))
 
         # Auth0 Universal Login (CUPRA/SEAT): one page with username+password.
         # Classic VW identity: email identifier step, then password step.
@@ -589,16 +531,12 @@ class EudaApiClient:
     ) -> None:
         """Complete Auth0 Universal Login (``/u/login``) in one POST."""
         if "state" not in fields:
-            _raise_login_failure(
-                f"Could not parse the Auth0 sign-in form (fields found: {sorted(fields)})",
-                status=status,
-            )
+            _raise_login_failure(status=status)
         fields = dict(fields)
         fields["username"] = self._email
         fields["password"] = self._password
         fields.setdefault("action", "default")
         # Keep ``?state=`` on the URL; Auth0 expects it there and in the body.
-        _LOGGER.debug("login step3: Auth0 POST credentials to %s", signin_url)
         async with await self._post_login_form(
             signin_url,
             data=fields,
@@ -618,14 +556,12 @@ class EudaApiClient:
         # 2. POST the email (identifier step). Fields come from HTML inputs
         #    and/or the JS templateModel (hmac, _csrf, relayState).
         if "hmac" not in fields or "_csrf" not in fields:
-            _raise_login_failure(
-                f"Could not parse the sign-in form (fields found: {sorted(fields)})",
-                status=status,
-            )
+            _raise_login_failure(status=status)
         fields = dict(fields)
         fields["email"] = self._email
         identifier_action = urljoin(signin_url, action or "")
         _assert_vw_url(identifier_action, identity_only=True)
+        _require_owner_action(identifier_action)
         async with self._session.post(
             identifier_action,
             data=fields,
@@ -633,7 +569,9 @@ class EudaApiClient:
             allow_redirects=False,
         ) as resp:
             if resp.status in (307, 308):
-                raise ApiError("Unexpected identity POST redirect")
+                if location := resp.headers.get("Location"):
+                    _require_owner_action(urljoin(str(resp.url), location))
+                raise LoginFlowError("Unexpected identity POST redirect")
             if resp.status in (301, 302, 303) and resp.headers.get("Location"):
                 target = urljoin(str(resp.url), resp.headers["Location"])
                 resp.release()
@@ -645,24 +583,15 @@ class EudaApiClient:
                 authenticate_url = str(resp.url)
                 authenticate_html = await resp.text()
                 auth_status = resp.status
-        _LOGGER.debug(
-            "login step3: after identifier POST status=%s url=%s",
-            auth_status,
-            authenticate_url,
-        )
+        _assert_vw_url(authenticate_url, identity_only=True)
+        _require_owner_action(authenticate_url)
+        if auth_status >= 400 or _credentials_rejected(authenticate_html):
+            _raise_login_failure(status=auth_status, html=authenticate_html)
 
-        # 3. The identifier step lands on the password (authenticate) page,
-        #    whose hidden fields live in the JS templateModel, not HTML inputs.
+        # The identifier step returns the password form.
         fields2, action2 = _login_fields(authenticate_html)
-        _LOGGER.debug("login step3: action=%s fields=%s", action2, sorted(fields2))
         if "hmac" not in fields2 or "_csrf" not in fields2:
-            err = _login_error(authenticate_html)
-            _raise_login_failure(
-                err
-                or "Identity portal did not return the password form - check the "
-                "email address (or the login flow changed)",
-                status=auth_status,
-            )
+            _raise_login_failure(status=auth_status, html=authenticate_html)
         fields2["email"] = self._email
         fields2["password"] = self._password
         # The browser posts to the clean /login/authenticate URL with relayState
@@ -672,7 +601,6 @@ class EudaApiClient:
             authenticate_action = urljoin(authenticate_url, action2)
         else:
             authenticate_action = authenticate_url.split("?", 1)[0]
-        _LOGGER.debug("login step4: POST credentials to %s", authenticate_action)
 
         # 4. POST credentials; follow the redirect chain back to the portal,
         #    which sets the session cookies via /services/callbacklogin.
@@ -683,70 +611,22 @@ class EudaApiClient:
         ) as resp:
             await self._finish_login(resp)
 
-    async def _finish_login(
-        self,
-        resp,
-        *,
-        _after_terms: bool = False,
-        _marketing_pages: tuple[str, ...] = (),
-    ) -> None:
-        """Judge the credentials redirect chain and confirm the session cookie."""
+    async def _finish_login(self, resp) -> None:
+        """Judge the login without copying identity URLs or page contents."""
         landing = str(resp.url)
+        _assert_vw_url(landing)
+        _require_owner_action(landing)
 
-        # The callback exchanges the OIDC code, sets access_token, and responds
-        # with a redirect to the localized CMS page. Do not follow that redirect.
         if _is_portal_callback(landing):
+            if resp.status >= 400:
+                _raise_login_failure(status=resp.status)
             token_cookie = resp.cookies.get("access_token")
             token = getattr(token_cookie, "value", token_cookie)
             if not token:
-                # The IdP already accepted the credentials, so this is a flow
-                # mismatch (e.g. missing login_nonce), not a reason for reauth.
-                raise ApiError(
-                    "Login callback did not establish a session "
-                    "(access_token cookie missing)",
-                    status=503,
-                )
-            _LOGGER.debug("login step4: access token cookie received")
+                raise LoginFlowError("Volkswagen callback did not establish a session")
             return
 
-        landing_html = await resp.text()
-
-        # Account consent is always handled by the owner in their browser.
-        if (_marketing_consent_callback(landing) is not None
-                or _marketing_consent_v2_skip(landing, landing_html) is not None
-                or "marketing-consent" in landing
-                or "terms-and-conditions" in landing):
-            raise ConsentRequiredError("Please complete VW account consent in the portal")
-
-        if resp.status >= 400:
-            _LOGGER.debug(
-                "login step4: HTTP %s body[:500]=%s",
-                resp.status,
-                landing_html[:500],
-            )
-            err = _login_error(landing_html)
-            _raise_login_failure(
-                err or f"Login rejected (HTTP {resp.status})",
-                status=resp.status,
-            )
-        _LOGGER.debug("login step4: landed on %s", landing)
-
-        if (
-            "signin-service" in landing
-            or "/u/login" in landing
-            or "/error" in landing
-        ):
-            err = _login_error(landing_html)
-            if err is None:
-                # Back on a sign-in/error page without any credential error
-                # code: the IdP is misbehaving (outage), not rejecting the
-                # password. Do not start reauth for that.
-                _LOGGER.warning("Login ended on %s without an error code", landing)
-                raise ApiError(
-                    f"Login ended on an IdP error page ({landing})", status=503
-                )
-            raise AuthError(err)
-        raise AuthError(f"Login did not complete (ended at {landing})")
+        _raise_login_failure(status=resp.status, html=await resp.text())
 
     @staticmethod
     def _build_authorize_url(
@@ -779,7 +659,7 @@ class EudaApiClient:
         try:
             async with await self._get(url, headers=headers) as resp:
                 if resp.status in (401, 403) and _retry:
-                    _LOGGER.debug("Session expired (%s) for %s; re-authenticating", resp.status, url)
+                    _LOGGER.debug("Session expired (%s); re-authenticating", resp.status)
                     self._logged_in = False
                     await self.async_login()
                     return await self._get_json(url, headers=headers, _retry=False)
@@ -809,11 +689,12 @@ class EudaApiClient:
             try:
                 rel = await self.async_get_relation(veh["vin"])
                 nickname = (rel.get("relation") or {}).get("vehicleNickname")
-                _LOGGER.debug("relation for %s: nickname=%r", veh["vin"], nickname)
                 if nickname:
                     veh["nickname"] = nickname
-            except ApiError as err:
-                _LOGGER.debug("Could not fetch nickname for %s: %s", veh["vin"], err)
+            except LoginError:
+                raise
+            except ApiError:
+                _LOGGER.debug("Could not fetch vehicle nickname")
         return vehicles
 
     async def async_get_relation(self, vin: str) -> dict:

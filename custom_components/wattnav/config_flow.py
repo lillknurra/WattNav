@@ -13,7 +13,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import DOMAIN, PORTAL
-from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError
+from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError, LoginFlowError
 from .providers.volkswagen.client import make_client, new_session, request_identifier, validate_vin
 
 
@@ -43,6 +43,8 @@ def error_key(err):
         return "consent_required"
     if isinstance(err, AuthError):
         return "invalid_auth"
+    if isinstance(err, LoginFlowError):
+        return "login_flow_changed"
     if isinstance(err, ValueError):
         return "invalid_input"
     return "cannot_connect"

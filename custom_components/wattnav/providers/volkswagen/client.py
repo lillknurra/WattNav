@@ -7,7 +7,7 @@ import re
 
 import aiohttp
 
-from .api import ApiError, AuthError, ConsentRequiredError, EudaApiClient
+from .api import ApiError, LoginError, EudaApiClient
 from .brands import get_brand
 from .const import NO_CONTENT_SUFFIX
 from .model import Snapshot, merge_readings, parse_payload, timestamp
@@ -52,7 +52,7 @@ async def request_identifier(client, vin: str) -> str | None:
     try:
         meta = await client.async_get_metadata(vin)
     except ApiError as err:
-        if err.status in (400, 404) and not isinstance(err, (AuthError, ConsentRequiredError)):
+        if err.status in (400, 404) and not isinstance(err, LoginError):
             return None
         raise
     if not isinstance(meta, dict):
