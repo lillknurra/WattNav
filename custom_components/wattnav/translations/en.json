@@ -1,0 +1,61 @@
+{
+  "title": "WattNav",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Volkswagen account",
+        "description": "Sign in with your Volkswagen ID. Credentials are stored in your Home Assistant configuration. If account consent is required, complete it yourself at [the EU Data Act portal]({portal}). No paid external service is used.",
+        "data": {
+          "email": "Volkswagen ID email",
+          "password": "Password",
+          "country": "Country code",
+          "language": "Language code"
+        },
+        "data_description": {
+          "email": "The account that is the vehicle's primary user.",
+          "password": "Your Volkswagen account password.",
+          "country": "Two lowercase letters, e.g. se.",
+          "language": "Two lowercase letters, e.g. sv."
+        }
+      },
+      "vehicle": {
+        "title": "Choose your vehicle",
+        "data": {
+          "vin": "Vehicle"
+        }
+      },
+      "subscription": {
+        "title": "Continuous data delivery",
+        "description": "Request check: {request_status}. Open [Volkswagen EU Data Act portal]({portal}) in a new tab. If no suitable request exists, use Data clusters / Vehicle overview, select the car and create a continuous All Data request with a 15-minute interval. Do not remove or replace an existing request without reviewing it: the portal permits one customised request at a time. Return here and confirm the settings; an identifier alone does not establish its interval or active status. You may instead finish setup while waiting. This version does not create requests or accept terms automatically.",
+        "data": {
+          "confirm_portal_settings": "I checked All Data and continuous 15-minute delivery in the portal",
+          "finish_waiting": "Finish setup even if delivery is not verified"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect Volkswagen",
+        "description": "Re-enter credentials for the existing car. Complete account prompts at [Volkswagen]({portal}) yourself.",
+        "data": {
+          "email": "Volkswagen ID email",
+          "password": "Password",
+          "country": "Country code",
+          "language": "Language code"
+        }
+      }
+    },
+    "error": {
+      "consent_required": "Complete the requested account steps in the Volkswagen portal, then retry.",
+      "invalid_auth": "Volkswagen sign-in failed.",
+      "cannot_connect": "Could not verify the Volkswagen service. Retry later; no request was created.",
+      "invalid_input": "Check account information and locale codes.",
+      "no_vehicles": "No vehicles found. Check primary user and vehicle association in the portal.",
+      "confirm_settings": "Confirm the requested data settings or choose finish while waiting.",
+      "request_not_detected": "No request identifier could be confirmed. Wait or complete the setup while waiting.",
+      "wrong_account": "The existing car was not found on this account."
+    },
+    "abort": {
+      "already_configured": "This vehicle is already configured.",
+      "reauth_successful": "Volkswagen account updated."
+    }
+  }
+}

@@ -1,0 +1,31 @@
+test_age (test_provider.ModelTests.test_age) ... ok
+test_conflict (test_provider.ModelTests.test_conflict) ... ok
+test_filename_timestamp_fallback (test_provider.ModelTests.test_filename_timestamp_fallback) ... ok
+test_merge_conflicting_same_time (test_provider.ModelTests.test_merge_conflicting_same_time) ... ok
+test_merge_no_regression (test_provider.ModelTests.test_merge_no_regression) ... ok
+test_range_requires_explicit_unit_pair (test_provider.ModelTests.test_range_requires_explicit_unit_pair) ... ok
+test_report_stamp_is_not_exact (test_provider.ModelTests.test_report_stamp_is_not_exact) ... ok
+test_soc_invalid_values (test_provider.ModelTests.test_soc_invalid_values) ... ok
+test_soc_not_charge_start (test_provider.ModelTests.test_soc_not_charge_start) ... ok
+test_timestamp (test_provider.ModelTests.test_timestamp) ... ok
+test_unmapped_dotted_soc_is_not_accepted (test_provider.ModelTests.test_unmapped_dotted_soc_is_not_accepted) ... ok
+test_vin_mismatch (test_provider.ModelTests.test_vin_mismatch) ... ok
+test_privacy (test_provider.ProbeTests.test_privacy) ... ok
+test_consent_does_not_post (test_provider.ReaderTests.test_consent_does_not_post) ... ok
+test_missing_request (test_provider.ReaderTests.test_missing_request) ... ok
+test_no_content (test_provider.ReaderTests.test_no_content) ... ok
+test_outage_is_not_no_subscription (test_provider.ReaderTests.test_outage_is_not_no_subscription) ... ok
+test_recreated_request (test_provider.ReaderTests.test_recreated_request) ... ok
+test_reuses_zip (test_provider.ReaderTests.test_reuses_zip) ... ok
+test_hosts (test_provider.TransportTests.test_hosts) ... ok
+test_zip (test_provider.TransportTests.test_zip) ... ok
+test_zip_bad_shape (test_provider.TransportTests.test_zip_bad_shape) ... ok
+test_zip_over_limit (test_provider.TransportTests.test_zip_over_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.200s
+
+OK
+JSON validated: 5 files
+Python compilation: passed
+Home Assistant runtime not installed in build environment; live validation pending.

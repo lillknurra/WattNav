@@ -1,0 +1,22 @@
+{
+  "domain": "wattnav",
+  "name": "WattNav",
+  "version": "0.1.0",
+  "config_flow": true,
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "codeowners": [
+    "@lillknurra"
+  ],
+  "requirements": [],
+  "dependencies": [],
+  "connectivity": [
+    "cloud"
+  ],
+  "documentation": "https://github.com/lillknurra/WattNav",
+  "issue_tracker": "https://github.com/lillknurra/WattNav/issues",
+  "categories": [
+    "vehicles_transport.cars_evs",
+    "energy.ev_charging"
+  ]
+}

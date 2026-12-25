@@ -1,0 +1,61 @@
+{
+  "title": "WattNav",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Volkswagen-konto",
+        "description": "Logga in med Volkswagen ID. Uppgifterna sparas i din Home Assistant-konfiguration. Om kontot kräver godkännande, gör det själv i [EU Data Act-portalen]({portal}). Ingen betald extern tjänst används.",
+        "data": {
+          "email": "E-post för Volkswagen ID",
+          "password": "Lösenord",
+          "country": "Landskod",
+          "language": "Språkkod"
+        },
+        "data_description": {
+          "email": "Kontot som är bilens huvudanvändare.",
+          "password": "Lösenordet till Volkswagen-kontot.",
+          "country": "Två gemener, exempelvis se.",
+          "language": "Två gemener, exempelvis sv."
+        }
+      },
+      "vehicle": {
+        "title": "Välj din bil",
+        "data": {
+          "vin": "Fordon"
+        }
+      },
+      "subscription": {
+        "title": "Kontinuerlig dataleverans",
+        "description": "Kontroll av förfrågan: {request_status}. Öppna [Volkswagens EU Data Act-portal]({portal}) i en ny flik. Om lämplig förfrågan saknas, gå till Data clusters / Vehicle overview, välj bilen och skapa All Data med kontinuerlig leverans var 15:e minut. Ta inte bort eller ersätt befintlig förfrågan utan att kontrollera den: portalen medger bara en anpassad förfrågan åt gången. Återvänd hit och bekräfta inställningarna. Ett identifieringsnummer bevisar inte intervall eller aktiv status. Du kan också slutföra installationen i väntan på data. Versionen skapar inte förfrågningar eller godkänner villkor automatiskt.",
+        "data": {
+          "confirm_portal_settings": "Jag har kontrollerat All Data och kontinuerlig leverans var 15:e minut i portalen",
+          "finish_waiting": "Slutför även om dataleveransen inte är verifierad"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Återanslut Volkswagen",
+        "description": "Ange inloggningen för befintligt fordon igen. Slutför eventuella kontofrågor själv i [Volkswagens portal]({portal}).",
+        "data": {
+          "email": "E-post för Volkswagen ID",
+          "password": "Lösenord",
+          "country": "Landskod",
+          "language": "Språkkod"
+        }
+      }
+    },
+    "error": {
+      "consent_required": "Slutför kontofrågorna i Volkswagen-portalen och försök sedan igen.",
+      "invalid_auth": "Volkswagens inloggning misslyckades.",
+      "cannot_connect": "Kunde inte verifiera Volkswagens tjänst. Försök igen senare. Ingen förfrågan har skapats.",
+      "invalid_input": "Kontrollera kontouppgifter och lands-/språkkoder.",
+      "no_vehicles": "Inga fordon hittades. Kontrollera huvudanvändare och fordonskoppling i portalen.",
+      "confirm_settings": "Bekräfta inställningarna eller välj att slutföra i väntan på data.",
+      "request_not_detected": "Ingen identifierare kunde bekräftas. Vänta eller slutför installationen i väntan på data.",
+      "wrong_account": "Befintlig bil hittades inte på kontot."
+    },
+    "abort": {
+      "already_configured": "Fordonet är redan konfigurerat.",
+      "reauth_successful": "Volkswagen-kontot har uppdaterats."
+    }
+  }
+}

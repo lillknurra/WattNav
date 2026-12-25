@@ -1,2 +1,91 @@
 # WattNav
-Intelligent home energy management for Home Assistant — Volkswagen EV telemetry, charging coordination and energy optimization.
+
+**Intelligent home energy management for Home Assistant.**
+
+> **Experimental v0.1.0:** Volkswagen EU Data Act telemetry only. No charger,
+> inverter, battery or vehicle control. Live authentication and Home Assistant
+> installation still require validation. WattNav is an independent community
+> project, not affiliated with Volkswagen or Home Assistant.
+
+WattNav is intended to bring vehicle telemetry, charging coordination, energy
+prices and household energy optimization together in one integration. This first
+release is deliberately limited to read-only Volkswagen EV telemetry.
+
+## Install
+
+[![Open WattNav in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=lillknurra&repository=WattNav&category=integration)
+
+Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
+Add the repository as a custom integration from Settings → Marketplace or use
+the link above. A GitHub connection in Marketplace is required for custom sources.
+Select version 0.1.0 (enable pre-releases or use the version picker if necessary).
+Restart Home Assistant, then add WattNav from Settings → Devices & services.
+
+WattNav is not listed in the official Marketplace catalog yet.
+For manual installation, copy only `custom_components/wattnav` to
+`<config>/custom_components/wattnav`, then restart.
+
+## Configuration
+
+1. Sign in with the account that is the vehicle's primary user.
+2. Select Volkswagen passenger vehicle.
+3. Review the continuous-request step. Open Volkswagen's official [EU Data Act
+   portal](https://eu-data-act.vwgroup-datahub.com/) if needed, select All Data,
+   continuous delivery and 15 minutes. Do not replace an existing customized
+   request without reviewing it: the portal permits only one at a time.
+4. Return to WattNav to verify the presence of a request identifier or finish
+   setup while waiting for delivery. An identifier alone does not confirm the
+   interval, selected clusters, or validity of a request.
+
+**WattNav does not create, renew, delete or accept terms for a request.**
+Automatic provisioning is a research goal and requires a verified, permitted
+API and explicit user consent. The data portal's internal web API is not a
+guaranteed public API; account/vehicle capabilities and availability can vary.
+
+### Entities and privacy
+
+- Battery SOC, charging status, cable state and electric range when decodable.
+- Request status, measurement timestamp and data quality.
+- A conservative "Battery data confirmed fresh" signal requires a real
+  field timestamp and validated data, at most 45 minutes old. The flag is
+  recalculated at polling updates: future control logic must check timestamps
+  at decision time, not rely on this flag alone.
+- One shared coordinator per selected vehicle, about 15-minute polling,
+  backoff on errors, bounded ZIP download/decoding, no raw export stored.
+- No precise location, user IDs, raw dataset, cookies, credentials or VIN
+  in shareable diagnostics. HA config entries do store account credentials
+  and vehicle identifiers; protect your HA backups.
+- No paid third-party service. Availability and charges for a provider's
+  existing connectivity services are outside the project.
+
+See [Swedish installation instructions](docs/installation-sv.md) and
+[request API investigation](docs/vw-request-probe-sv.md).
+
+## Development
+
+```bash
+python3 -m pip install aiohttp
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q custom_components tools tests
+```
+
+Local tests use synthetic data and mocked API calls. They do not test a real
+Volkswagen account or HA lifecycle. See [development workflow](DEVELOPMENT_WORKFLOW.md),
+[changelog](CHANGELOG.md) and [security reporting](SECURITY.md).
+
+## License and credits
+
+Original WattNav code: [MIT](LICENSE).
+The Volkswagen transport and a limited field dictionary derive from
+[HA_VAG-EU-Data-Act](https://github.com/TommiG1/HA_VAG-EU-Data-Act) v0.7.0 (MIT).
+The upstream copyright and license are preserved in
+[`LICENSE.upstream`](custom_components/wattnav/providers/volkswagen/LICENSE.upstream).
+WattNav modifies the transport to constrain destinations and download sizes,
+suppress sensitive logs, and require the account owner to complete consent
+prompts themselves. No affiliation or endorsement is implied.
+
+## Roadmap
+
+Volkswagen validation → additional vehicle providers → chargers and load
+balancing → home battery/inverter telemetry → price inputs and simulation →
+opt-in control, after explicit validation and conflict handling.

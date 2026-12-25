@@ -1,0 +1,322 @@
+{
+  "0140e2ae-3ca2-3991-a97b-ba07bf139bd7": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "0811aa96-26d8-3d5f-8bd7-77be06612d85": {
+    "name": "charging_state_report.current_charge_state",
+    "charge_start": false
+  },
+  "0a14579b-cf62-39b6-9bba-e333abcde58b": {
+    "name": "battery_state_report.cruising_ranges.[*].range",
+    "charge_start": false
+  },
+  "12c88f08-e0f5-3798-9b69-ab3d38ccbad8": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "1acad4b1-8026-357f-acf7-a5c18fe23f3f": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "228a34f4-23c7-36e8-a9cf-977caa442759": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "2496cd73-8a68-318c-a159-200ecfd0e47d": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "262b34e4-831f-37ef-af20-7a13da5706dc": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "295187a1-3fbc-3f65-aba6-ce2f31285ef4": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "29e50a87-82cc-3d99-aebb-b890052d1feb": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "2b33b7f0-738f-328d-b6c8-bee45e803a47": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "2b60ce28-ee9b-327b-80bb-4d4b0d4a5bc3": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "2e0ca17a-962a-3c73-b532-0d60c21020fc": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "3581f1e0-580b-3f18-aa73-6fbf037b841e": {
+    "name": "charging_state_report.current_charge_state",
+    "charge_start": false
+  },
+  "42986641-9117-3669-89eb-430e8c415ca7": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "45db10d7-e757-31bc-b3cb-cc3f26c03333": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "45e8d399-9030-3853-87db-6b8b4d48309a": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "47015e31-2d7f-3cda-a6c3-0dfa3123b925": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "49483a41-6452-3438-ac80-2087775c4fe5": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "4ac05f4e-e67d-34e5-b306-ecf2cbea0deb": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "4ee56d80-061b-385a-ab8c-5b30ac7649b1": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "506cb83e-f99f-3af3-bbeb-0429b69a78d9": {
+    "name": "battery_state_report.soc",
+    "charge_start": false
+  },
+  "5768ad07-5ef9-3d6f-9526-978980d7e40a": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "59f4681b-6df3-30b1-99e0-2d959d60fdfd": {
+    "name": "battery_state_report.cruising_ranges.[*].unit",
+    "charge_start": false
+  },
+  "607783dd-f37e-3890-8b6e-34b4798a1b14": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "6b61d861-e8c2-3600-a9ba-2f5da9ac3410": {
+    "name": "plug_connection_state",
+    "charge_start": false
+  },
+  "6ce43709-73fc-3024-806f-068aad8ca9d2": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "6eea6340-29ae-3424-a4e6-91838d3d9369": {
+    "name": "battery_state_report.cruising_ranges.[*].unit",
+    "charge_start": false
+  },
+  "70b701be-b1df-334b-9759-a2a49c48785e": {
+    "name": "battery_state_report.cruising_ranges.[*].range",
+    "charge_start": false
+  },
+  "72e1ae0b-580f-371a-b3b7-730a66df681e": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "72effed7-4ee6-33d6-922a-0876c6e17056": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "77f91d75-860e-3691-a408-9dab060f89ee": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "785c7ccc-76e4-36d4-ba27-8c9ed664e6c7": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "7bddd5e7-43a4-3878-bd63-9502782f77a5": {
+    "name": "battery_state_report.soc",
+    "charge_start": true
+  },
+  "7c8ec93e-74ce-3761-985d-5580f0f4bf26": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "831cb207-047c-3d7d-b6ed-5433bfe1cbe7": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "8754cf24-0741-3f45-ac17-764ba960139f": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "87c0286f-a663-3082-ba14-86685054ad9d": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "88714bc5-5c84-35e0-a0ce-d8fd54ad4633": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "8883bf69-2d6a-322f-a910-be34ec77a2a4": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "89a55664-59a4-3a91-9f6e-83668467ac0c": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "89f70f79-0bc0-345d-aba3-5a8d2140e7d4": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "90dc52b2-e0ab-3a86-941a-e9aead718222": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "93b55324-6628-36df-8f76-8eba797fc59c": {
+    "name": "battery_state_report.soc",
+    "charge_start": true
+  },
+  "95cb1f03-d6f5-3f52-8954-61139bdb99d6": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "96c211b4-f8fb-3f40-b7cf-6a1cd12cce6d": {
+    "name": "charging_state_report.current_charge_state",
+    "charge_start": false
+  },
+  "9b377d04-c63b-3eda-a84a-4e2de581f1e3": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "9d044be1-53c1-3e2f-b532-b00e6d505783": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "9da735bb-c5d5-39f8-bf53-0fa2a367aa8f": {
+    "name": "charging_state",
+    "charge_start": false
+  },
+  "9e1dc4b0-7c24-35b9-9986-2c939bd44c3f": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "9f69b287-0df9-374c-aec1-32f09a81f07b": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "a08cca2b-ed42-37bc-b160-d015ce205d3d": {
+    "name": "charging_state_report.current_charge_state",
+    "charge_start": false
+  },
+  "a4041a54-c604-3e72-b182-158271ff4e7d": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "a56dfff2-0f8f-3c72-be78-e1adcc4c2931": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "a6b9cb56-3538-3b6c-ac3d-338309c857fd": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "a7537a9c-a269-307a-a15c-2bc59454c25b": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "aa839791-9aaa-3d6f-8a73-f7d32f649e9c": {
+    "name": "plug_states.[*].plug_connection_state",
+    "charge_start": false
+  },
+  "ae0294b4-1286-3e98-a818-1485b8d88430": {
+    "name": "state_of_charge",
+    "charge_start": false
+  },
+  "ae3569a4-3e3e-350b-9dd4-0b675132918d": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "b6578915-a5d6-329d-8949-c0e567400cb1": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "bad0afe1-23a4-39c7-b233-6dab350fa26c": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "bc85e77a-7d12-3d08-89e3-7505c752dc37": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "bd4b6d50-b574-31e6-8141-8787ca5fec8c": {
+    "name": "battery_state_report.soc",
+    "charge_start": true
+  },
+  "c2b3bc79-bede-3fce-b36e-d1e2678ced8a": {
+    "name": "battery_state_report.cruising_ranges.[*].range",
+    "charge_start": false
+  },
+  "c797bbd6-cb02-3be2-8d4e-9fdc083d7343": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "c7cdaf19-c935-3e3b-84b9-ed173519765c": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "c7e31dd1-01f1-312b-b3ae-757f3ec8fd75": {
+    "name": "battery_state_report.cruising_ranges.[*].range",
+    "charge_start": false
+  },
+  "c8901fd0-07cb-3578-814c-e47d14b51a69": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "dd27c928-9a72-3fc8-935a-6e328d080977": {
+    "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "df0ec81d-ce2e-397d-9301-e42fedb203c1": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "e3295e62-2ffb-3fc3-a7ce-7ccb43efebbf": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "e332925d-fdef-3f14-89f4-76b841f005b8": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "e86632ec-b96f-3232-9bf9-ebe27e990afb": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "ee9423a8-f1eb-3142-880e-88c12a52d1c5": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "f122e87c-f121-37de-bffd-7ca663e597c7": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "f25e91bb-c5f3-3e35-b54b-4bcccbdc4cb9": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "f7a357e8-d31f-353b-9ea9-6dbbf4992e54": {
+    "name": "battery_state_report.cruising_ranges.[*].unit",
+    "charge_start": false
+  },
+  "f9e0f13e-be8c-359c-a00b-7418a34b3420": {
+    "name": "car_captured_time",
+    "charge_start": false
+  },
+  "fc36a60e-1d31-3e3b-9d81-1e38a08a44c6": {
+    "name": "battery_state_report.cruising_ranges.[*].unit",
+    "charge_start": false
+  },
+  "fce3b0f3-6206-3d8c-bf1c-905b5a2e1fb0": {
+    "name": "car_captured_time",
+    "charge_start": false
+  }
+}

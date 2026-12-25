@@ -1,0 +1,53 @@
+"""Plug, charging and conservative data-quality signals."""
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.helpers.entity import EntityCategory
+from .entity import EnergyEntity
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    c = entry.runtime_data
+    async_add_entities([
+        Signal(c, "plugged", "Cable connected", BinarySensorDeviceClass.PLUG),
+        Signal(c, "charging", "Charging", BinarySensorDeviceClass.BATTERY_CHARGING),
+        Signal(c, "request_detected", "Data request detected", None, True),
+        Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True),
+    ])
+
+
+class Signal(EnergyEntity, BinarySensorEntity):
+    def __init__(self, c, key, name, device_class, diagnostic=False):
+        super().__init__(c, key, name)
+        self._attr_device_class = device_class
+        if diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self):
+        if not super().available or self.coordinator.data is None:
+            return False
+        if self.key == "soc_fresh":
+            return True
+        if self.key == "request_detected":
+            return self.coordinator.data.request_detected is not None
+        return self.reading is not None and self.reading.value is not None and not self.reading.ambiguous
+
+    @property
+    def is_on(self):
+        d = self.coordinator.data
+        if d is None:
+            return None
+        if self.key == "request_detected":
+            return d.request_detected
+        if self.key == "soc_fresh":
+            soc = d.readings.get("soc")
+            return bool(soc and soc.quality() == "fresh" and d.status == "data_received")
+        return self.reading.value if self.reading and not self.reading.ambiguous else None
+
+    @property
+    def extra_state_attributes(self):
+        r = self.reading
+        return {} if r is None else {
+            "measured_at": r.measured_at.isoformat() if r.measured_at else None,
+            "timestamp_source": r.source,
+            "data_quality": r.quality(),
+        }

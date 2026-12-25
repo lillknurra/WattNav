@@ -1,0 +1,131 @@
+# WattNav — v0.1.0
+
+**Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
+Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
+Ingen egen betaltjänst, app, HACS-integration, YAML-hjälpare eller API-nyckel krävs.
+En användare behöver ett Volkswagen-konto med behörighet att läsa bilens data.
+Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
+
+## Installation via Marketplace
+
+Öppna [WattNav i Home Assistants Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=lillknurra&repository=WattNav&category=integration).
+Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
+av kategorin Integration. Välj version 0.1.0 (visa förhandsversioner vid behov).
+Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
+
+## Manuell installation (reservväg)
+
+1. Ta en vanlig Home Assistant-backup. Låt Dyness EV Protection, befintlig
+   energiloggning och Easee/Solis-integrationerna vara oförändrade.
+2. Packa upp ZIP-filen på din Mac. Via en Samba-anslutning
+   (Finder → Anslut till server → `smb://<HA-IP>/config`) öppnar du
+   Home Assistants `config`-delning.
+3. Kopiera endast mappen `custom_components/wattnav` till
+   `/config/custom_components/wattnav`.
+   Slutresultatet ska innehålla
+   `/config/custom_components/wattnav/manifest.json`.
+   Rör inga andra mappar. Skriv inte över andra integrationer.
+4. Kör `ha core check` i Terminal. En lyckad kontroll verifierar konfigurationen,
+   men inte att den nya integrationens inloggning fungerar.
+5. Starta om Home Assistant normalt, exempelvis `ha core restart` om terminalen fungerar.
+6. Inställningar → Enheter och tjänster → Lägg till integration → **WattNav**.
+7. Logga in med Volkswagen ID (land `se`, språk `sv`), välj bilen från listan.
+8. I steget *Kontinuerlig dataleverans* kan du öppna VW-portalen i en separat
+   flik, själv välja All Data och kontinuerlig leverans var 15:e minut, och
+   sedan bekräfta inställningarna. Integrationen kontrollerar att en identifierare
+   finns. Portalen stöder bara en anpassad förfrågan åt gången — ändra inte
+   en befintlig utan att först kontrollera den.
+9. Om portalens förfrågan inte finns än, markera *Slutför även om dataleveransen
+   inte är verifierad*. Integrationen väntar i läsläge och kontrollerar
+   metadata igen ungefär var 15:e minut. Vid ny dataleverans kan sensorer få
+   värden automatiskt. Första datapaketet kan dröja betydligt längre än 15 min.
+
+Ingen styrning av bilen eller det elektriska systemet ingår. Om du vill avinstallera
+testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
+`custom_components/wattnav` och starta om HA normalt.
+
+## Sensorer
+
+Entitets-ID genereras av HA baserat på bilens namn. Sök på enheten WattNav i HA; inte på förväntade hårdkodade ID:n.
+
+| Sensor | Innehåll |
+|---|---|
+| Battery level | SOC 0–100 %, aldrig laddstart-SOC som aktuell SOC |
+| Electric range | km, endast när ett konkret fält kan paras med en känd enhet |
+| Cable connected | Ansluten/inte ansluten om data finns och kan tolkas |
+| Charging | Laddar/inte laddar om data finns och kan tolkas |
+| Data request status | request_not_detected, waiting_for_data, data_received, no_supported_fields eller consent_required |
+| Data request detected | Identifierare hittad. Inte bevis för 15-minutersintervall eller giltighet. |
+| Battery data quality | fresh, estimated_timestamp, unknown_timestamp, stale, invalid_timestamp, ambiguous, missing |
+| Battery data timestamp | Tid för mätvärdet, om känd. Kan vara ungefärlig rapporttid. |
+| Battery data confirmed fresh | True endast med egen mätvärdestidsstämpel, entydig SOC, högst 45 min gammal och data_received. |
+| Last portal check | Senaste lyckade kontroll |
+| Latest dataset timestamp | Tid för ZIP i portalens listning, inte bilens mättid |
+
+Enheternas tillstånd kan vara okända eller otillgängliga (ingen uppskattning till noll).
+En preliminär 45-minutersgräns används för datakvalitet, inte som en laddregel.
+Datakvalitet beräknas vid coordinator-uppdateringar; en framtida optimerare måste
+alltid kontrollera faktiska tidsstämplar när ett beslut tas. SOC kan sakna egen
+tidsstämpel: i så fall visas rapporttid med kvalitet estimated_timestamp, inte
+bekräftat färsk. Om mätvärdet är gammalt får det inte betraktas som aktuell bilstatus.
+Vissa enum-värden/räckviddsformat är medvetet inte tolkade i denna version.
+
+## Dataskydd och belastning
+
+- Egen cookiesession i HA. Volkswagen-ID och lösenord sparas i HA:s vanliga
+  config entry; hantera HA-backuper som känsliga. Ingen extern relätjänst.
+- Läser metadata och ZIP-listning ungefär var 15:e minut per vald bil,
+  laddar bara ned senaste nya icke-tomma filen. Flera sensorer delar resultatet.
+- Begränsad ZIP-storlek (8 MiB mottaget, 16 MiB JSON), parsning utanför eventloopen.
+- Ingen rå ZIP, HAR, VIN i diagnostik, GPS eller användar-ID lagras av integrationen
+  som historik. HA lagrar nödvändig konfiguration och kan själv spara
+  sensorhistorik. Rådata passerar tillfälligt i processminnet.
+- Ingen väckning av bilen, ingen fjärrstyrning, inga automatiska förändringar av
+  samtycken eller villkor. Kontoägarens egna godkännanden görs i webbläsaren.
+- Tidvis API-fel backar till 30–60 minuter. Feltext och diagnostik redigeras
+  för att inte lämna ut cookies, VIN eller lösenord.
+- Observera att VW EU Data Act:s interna webb-API kan förändras; inte officiellt
+  dokumenterat eller garanterat för generella tredjepartsklienter.
+  Ingen kostnad för separat WattNav-tjänst, men vi kan inte lova
+  tillgänglighet för VW-tjänsten i alla länder/kontotyper.
+
+## Utveckling / Marketplace
+
+Repositoryt använder domänen `wattnav`. Koden finns under MIT, med
+bevarade upstream-licenstexter. Källkod, GitHub Releases och Marketplace-metadata
+är avsedda att fungera tillsammans. Den officiella kataloglistningen är en
+separat framtida granskningsprocess.
+
+Transport/protokollmodulen ligger separat från HA-kopplingen, kan senare flyttas
+till ett eget PyPI-bibliotek. Inga obligatoriska externa HA-integrationer.
+Den här versionen innehåller endast Volkswagen. Peugeot, Easee, Solis,
+Nord Pool, styrning, optimerare och loggar är framtida moduler.
+
+## Källor / licens
+
+Transporten är anpassad från
+[TommiG1/HA_VAG-EU-Data-Act](https://github.com/TommiG1/HA_VAG-EU-Data-Act)
+version 0.7.0 (main inspekterad 2026-12-25), MIT. Licensmeddelandet ligger
+i `providers/volkswagen/LICENSE.upstream`. Fält-ID-listan är ett begränsat
+urval från samma projekts publicerade ordbok. Inloggningskoden har ändrats
+för begränsning till Volkswagen-värdar, inga automatiska villkorsgodkännanden,
+ingen rå debugloggning och storleksbegränsning. Ny kod för HA-onboarding,
+datamodell, reader och validering utvecklad för WattNav.
+WattNavs nya kod licensieras under MIT (se LICENSE i repositoryroten).
+
+Upstream blob-id:n:
+- api.py: 43e3b1a9a2964e09ce86eb4d4f06a04e9a873519
+- const.py: 7d4b1d48d53c1ea29d94775d6e461a86b5ff98b4
+- brands.py: 82c981a40df967d7aed75b0f509e11d25fcf4f77
+- data_dictionary.json: e8b809cb8e297e7bb42b9df050fd432ef6bcf0a8
+
+## Verifiering
+
+Kör lokalt i källpaketet: `python3 -m unittest discover -s tests -v`
+(Python 3.12 och aiohttp krävs för transporttesterna).
+Syntetiska fixtures och mockad klient, inga riktiga fordonsuppgifter.
+Kompilering av Python-kod och JSON-validering har utförts.
+Ingen faktisk Volkswagen-inloggning eller HA-runtime-verifiering i utvecklingsmiljön.
+Liveprov i en riktig Home Assistant-installation är nästa teststeg. Dela endast nedladdad, redigerad
+HA-diagnostik eller maskerade skärmbilder — aldrig config entries eller rå HAR.
+Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.

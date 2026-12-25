@@ -1,0 +1,46 @@
+"""One coordinator per selected vehicle; no commands and no raw data persistence."""
+from datetime import timedelta
+import asyncio
+import logging
+
+import aiohttp
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .const import DOMAIN, UPDATE_INTERVAL
+from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError
+from .providers.volkswagen.client import Reader, make_client, new_session
+from .providers.volkswagen.model import Snapshot
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class EnergyCoordinator(DataUpdateCoordinator[Snapshot]):
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
+                         update_interval=UPDATE_INTERVAL)
+        self.entry = entry
+        self.session = new_session()
+        self.reader = Reader(make_client(self.session, entry.data), entry.data["vin"])
+        self.failures = 0
+
+    async def close(self):
+        await self.session.close()
+
+    async def _async_update_data(self):
+        try:
+            async with asyncio.timeout(90):
+                data = await self.reader.refresh()
+        except ConsentRequiredError:
+            self.update_interval = timedelta(minutes=30)
+            return Snapshot("consent_required")
+        except AuthError:
+            raise ConfigEntryAuthFailed("Volkswagen authentication failed") from None
+        except (ApiError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError) as err:
+            self.failures += 1
+            status = getattr(err, "status", None)
+            self.update_interval = timedelta(minutes=min(60, 15 * 2 ** min(self.failures, 2)))
+            raise UpdateFailed(f"Volkswagen data unavailable (HTTP {status or 'unknown'}); retry later") from None
+        self.failures = 0
+        self.update_interval = UPDATE_INTERVAL
+        return data
