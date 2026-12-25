@@ -21,7 +21,7 @@ LIST_PATH = "/proxy_api/euda-apim/datadelivery/vehicles/{vin}/{identifier}/list"
 DOWNLOAD_PATH = "/proxy_api/euda-apim/datadelivery/vehicles/{vin}/{identifier}/download"
 
 
-USER_AGENT = "WattNav/0.1.1"
+USER_AGENT = "WattNav/0.1.2"
 TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
 LOGIN_TRANSIENT_HTTP_STATUSES = TRANSIENT_HTTP_STATUSES | {404}
 NO_CONTENT_SUFFIX = "_no_content_found.zip"

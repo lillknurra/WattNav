@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.1:** Volkswagen EU Data Act telemetry only. No charger,
+> **Experimental v0.1.2:** Volkswagen EU Data Act telemetry only. No charger,
 > inverter, battery or vehicle control. Live authentication and Home Assistant
 > installation still require validation. WattNav is an independent community
 > project, not affiliated with Volkswagen or Home Assistant.
@@ -18,7 +18,7 @@ release is deliberately limited to read-only Volkswagen EV telemetry.
 Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
-Select version 0.1.1 (enable pre-releases or use the version picker if necessary).
+Select version 0.1.2 (enable pre-releases or use the version picker if necessary).
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
 WattNav is not listed in the official Marketplace catalog yet.
@@ -27,7 +27,10 @@ For manual installation, copy only `custom_components/wattnav` to
 
 ## Configuration
 
-1. Sign in with the account that is the vehicle's primary user.
+1. Sign in to WattNav using the account that is the vehicle's primary user.
+   No separate browser sign-in is required by WattNav before attempting login.
+   If Volkswagen requests an account action, review it yourself in the official
+   portal, then retry in WattNav.
 2. Select Volkswagen passenger vehicle.
 3. Review the continuous-request step. Open Volkswagen's official [EU Data Act
    portal](https://eu-data-act.vwgroup-datahub.com/) if needed, select All Data,
