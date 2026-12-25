@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.2 - 2026-12-26 (experimental)
+
+- Recognize Volkswagen account consent and terms prompts without automatically
+  submitting or skipping them. Continue to try direct sign-in first.
+- Distinguish explicit credential rejection, unexpected authentication flows
+  and temporary service errors; avoid exposing identity URLs or page content.
+- Improve Swedish and English onboarding and reauthentication feedback.
+- Add an offline energy data model and validation foundation (EO-1), including
+  explicit source timestamps, data quality and price interval validation.
+  No optimizer execution, energy control or additional integration setup.
+- Add synthetic authentication regression tests. Live Volkswagen account and
+  Home Assistant lifecycle validation remain outstanding.
+
 ## 0.1.1 - 2026-12-25 (experimental)
 
 - Bootstrap correction: sort manifest keys for hassfest and add repository topics.

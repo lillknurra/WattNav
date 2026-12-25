@@ -1,4 +1,4 @@
-# WattNav — v0.1.1
+# WattNav — v0.1.2
 
 **Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -10,7 +10,7 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 
 Öppna [WattNav i Home Assistants Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=lillknurra&repository=WattNav&category=integration).
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
-av kategorin Integration. Välj version 0.1.1 (visa förhandsversioner vid behov).
+av kategorin Integration. Välj version 0.1.2 (visa förhandsversioner vid behov).
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -29,7 +29,10 @@ Installera, starta om Home Assistant och lägg till **WattNav** under Inställni
    men inte att den nya integrationens inloggning fungerar.
 5. Starta om Home Assistant normalt, exempelvis `ha core restart` om terminalen fungerar.
 6. Inställningar → Enheter och tjänster → Lägg till integration → **WattNav**.
-7. Logga in med Volkswagen ID (land `se`, språk `sv`), välj bilen från listan.
+7. Logga in direkt i WattNav med Volkswagen ID (land `se`, språk `sv`).
+   Öppna inte portalen i förväg. Om Volkswagen kräver en kontoåtgärd, granska
+   samtycket eller villkoren själv i den officiella portalen och försök sedan
+   igen i WattNav. Välj bilen från listan när inloggningen lyckats.
 8. I steget *Kontinuerlig dataleverans* kan du öppna VW-portalen i en separat
    flik, själv välja All Data och kontinuerlig leverans var 15:e minut, och
    sedan bekräfta inställningarna. Integrationen kontrollerar att en identifierare
