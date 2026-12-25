@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-25 (experimental)
+
+- Bootstrap correction: sort manifest keys for hassfest and add repository topics.
+- No changes to telemetry, authentication, polling or control behavior.
+
 ## 0.1.0 - 2026-12-25 (experimental)
 
 - Standalone WattNav integration for Volkswagen passenger vehicles.

@@ -23,7 +23,7 @@ test_zip_bad_shape (test_provider.TransportTests.test_zip_bad_shape) ... ok
 test_zip_over_limit (test_provider.TransportTests.test_zip_over_limit) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 0.200s
+Ran 23 tests in 0.159s
 
 OK
 JSON validated: 5 files
