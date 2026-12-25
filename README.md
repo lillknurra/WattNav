@@ -70,7 +70,7 @@ python3 -m compileall -q custom_components tools tests
 ```
 
 Local tests use synthetic data and mocked API calls. They do not test a real
-Volkswagen account or HA lifecycle. See [development workflow](DEVELOPMENT_WORKFLOW.md),
+Volkswagen account or HA lifecycle. See [development workflow](DEVELOPMENT.md),
 [changelog](CHANGELOG.md) and [security reporting](SECURITY.md).
 
 ## License and credits
