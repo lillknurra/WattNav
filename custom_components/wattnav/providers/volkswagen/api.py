@@ -328,7 +328,12 @@ def _login_destination(url: str) -> str:
             return "owner_action"
         if (
             parsed.hostname == "identity.vwgroup.io"
-            and parsed.path in (_IDENTITY_CALLBACK_PATH, _IDENTITY_CALLBACK_PATH + "/")
+            and parsed.path in (
+                _IDENTITY_CALLBACK_PATH,
+                _IDENTITY_CALLBACK_PATH + "/",
+                _IDENTITY_CALLBACK_PATH + "/success",
+                _IDENTITY_CALLBACK_PATH + "/success/",
+            )
             and not parsed.fragment
             and not parsed.params
         ):

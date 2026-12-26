@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.6 - 2026-12-26 (experimental)
+
+- Recognize only the exact classic Identity OAuth callback `/success` continuation
+  (with optional trailing slash) from the validated consent landing. Continue with
+  a passive GET; success still requires the portal callback session cookie.
+- Add synthetic regression coverage for the reported redirect shape, missing
+  session cookie, and near-miss paths/hosts. No credential POST replay or
+  automated consent action.
+- Adopt Project-Template 2.2 lightweight orchestrator and proportional agent
+  routing configuration and instructions.
+- Live Volkswagen authentication and Home Assistant lifecycle validation remain
+  pending; this release does not establish that the real account flow succeeds.
+
 ## 0.1.5 - 2026-12-26 (experimental)
 
 - Diagnose the reported consent landing 302 to an unrecognized Identity route:

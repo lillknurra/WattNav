@@ -28,7 +28,28 @@ smallest coherent change, and add or update targeted tests. For a planned
 release, prepare relevant documentation, changelog and synchronized version
 metadata on the same branch before review and PR creation.
 
-## 3. Review
+## 3. Route agents proportionally
+
+Keep the primary agent as a lightweight orchestrator with low reasoning effort.
+It classifies the request, keeps the task plan, routes only justified work,
+checks returned evidence and produces the final summary. Start with one agent;
+the model is a project default, not an instruction to spend tokens on delegation.
+
+Use the lightweight routine agent for small documentation edits, Git metadata
+and repeatable checks. Ordinary, bounded implementation stays on the lightweight
+default unless the work needs deeper reasoning. Call the stronger specialist
+only for a clearly bounded, difficult or high-risk task such as authentication,
+security, architecture or a critical review. The orchestrator remains lightweight
+while that agent works.
+
+Delegate only when tasks are independent and the result is worth the added
+tokens and coordination. Do not assign overlapping edits. Keep the configured
+concurrency limit, request concise summaries with evidence, and integrate and
+validate all changes in the primary thread. If the selected model is unavailable
+in the current client, choose its simplest available equivalent without
+escalating routine work.
+
+## 4. Review
 
 Run relevant checks and inspect the complete diff; stage only scoped paths.
 Use `git diff --check`, `git diff --cached --check`, staged names/statistics
@@ -49,7 +70,7 @@ successful build as a successful installation or live device test. Keep failed
 evidence and sanitize long logs; store long artifacts outside Git, link them.
 A missing mandatory check blocks acceptance; do not bypass CI.
 
-## 4. Approve and merge
+## 5. Approve and merge
 
 Owner explicitly approves merge after review and required checks. Merge and
 release may be approved in one decision for the exact reviewed candidate,
@@ -59,7 +80,7 @@ status, not parallel handoff files. A separate lock/finalization patch is not
 required. Do not mark an issue complete while its own acceptance criteria are
 unmet; track independent physical validation in a linked issue.
 
-## 5. Release when needed
+## 6. Release when needed
 
 One release identity corresponds to an exact source commit and artifact(s).
 Update version/changelog coherently; preserve project tag conventions and
@@ -107,7 +128,7 @@ failure, but it does not authorize merge with failing required checks.
 Use semantic versioning; release tags match the manifest (e.g. `0.1.1`).
 Prepare synchronized manifest, version references, CHANGELOG and release notes
 in the same PR as the planned functional release, not for ordinary documentation
-commits (Project-Template 2.1). Use GitHub Releases (prerelease for experimental
+commits (Project-Template 2.2). Use GitHub Releases (prerelease for experimental
 builds) from the exact merged commit after required main CI and explicit owner
 release approval; use Marketplace's update/install flow. Validate the
 installed version on the target HA. No automatic deployment from branch pushes.

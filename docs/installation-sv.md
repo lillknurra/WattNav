@@ -1,4 +1,4 @@
-# WattNav — v0.1.5
+# WattNav — v0.1.6
 
 **Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -12,10 +12,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. Välj den publicerade taggen 0.1.5, inte ett commitnummer.
-Om en commit redan är installerad, välj uppdatering eller versionsväljaren
-för att installera taggen uttryckligen. Kontrollera att installerad och
-senaste version båda visar 0.1.5.
+slå på reglaget. När v0.1.6 har publicerats väljer du taggen 0.1.6, inte ett
+commitnummer. Om en commit redan är installerad, välj uppdatering eller
+versionsväljaren för att installera taggen uttryckligen. Kontrollera att
+installerad och senaste version båda visar 0.1.6.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -164,11 +164,13 @@ Volkswagen login: stage=consent_landing outcome=flow_changed http=302 redirect=s
 Enbart en serverutfärdad omdirigering från den passiva, exakt matchade
 samtyckessidan till en känd OAuth-adress får följas även vid 307/308
 ([RFC 9110, §§15.4.8–15.4.9](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.8)).
-Den kända klassiska Identity-callbacken tillåter en avslutande slash; andra
-okända omdirigeringar blockeras. Inga lösenords-POST:ar skickas om automatiskt.
-Orsaken i den verkliga installationen är ännu inte verifierad.
+Den kända klassiska Identity-callbacken och dess exakta `/success`-fortsättning
+tillåter en avslutande slash. Fortsättningen hämtas endast med GET; framgång
+kräver fortfarande portalens sessionscookie. Andra okända omdirigeringar
+blockeras. Inga lösenords-POST:ar skickas om automatiskt. Den verkliga
+Volkswagen-inloggningen är ännu inte verifierad.
 Dela aldrig config entries, rå HAR, inloggningsadresser, cookies eller autentiseringsuppgifter.
 Testa autentiseringen innan någon databegäran skapas eller ändras.
 Vid behov återställ en HA-backup från före testet eller installera föregående
-godkända version 0.1.4 om det är lämpligt för installationen.
+godkända version 0.1.5 om det är lämpligt för installationen.
 Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.
