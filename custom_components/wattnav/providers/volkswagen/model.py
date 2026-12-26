@@ -20,6 +20,7 @@ class Reading:
     measured_at: datetime | None
     source: str
     ambiguous: bool = False
+    observed_at: datetime | None = None
 
     def quality(self, now: datetime | None = None) -> str:
         now = now or datetime.now(UTC)
@@ -67,9 +68,18 @@ def telemetry_available(snapshot: Snapshot | None, key: str, now: datetime | Non
         return False
     if reading.value is None or reading.ambiguous:
         return False
+    if key == "remaining_charge_minutes" and (
+        not telemetry_available(snapshot, "charging", now)
+        or snapshot.readings["charging"].value is not True
+    ):
+        return False
     if key == "soc":
         return reading.quality(now) != "invalid_timestamp"
     now = now or datetime.now(UTC)
+    # Observation time from another HA integration is NOT a vehicle timestamp.
+    if reading.source == "ha_observation":
+        return (snapshot.status == "data_received" and reading.observed_at is not None
+                and timedelta(minutes=-2) <= now - reading.observed_at <= SOC_MAX_AGE)
     return (
         snapshot.status == "data_received"
         and snapshot.dataset_time is not None

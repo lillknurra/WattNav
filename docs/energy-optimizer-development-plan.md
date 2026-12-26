@@ -95,7 +95,7 @@ implement the following step.
 | Target | Scope |
 | --- | --- |
 | 0.1.8 | VW continuous telemetry, selective mapping, observed vehicle capabilities and time/quality handling |
-| 0.1.9 | Investigate and add read-only Stellantis/Peugeot provider using compatible vehicle signals |
+| 0.1.9 | Read-only Stellantis/Peugeot via explicitly selected existing HA entities; refine VW labels, charging-time availability and quality diagnostics |
 | 0.2.0 | Read-only Easee inputs, multiple chargers, manual vehicle/charger association including unknown vehicles |
 | 0.3.0 | Advisory EV scheduling with departure times, charge targets, price inputs and simulated scheduling |
 | 0.4.0 | Household coordination with Solis/Dyness, household load, and read-only energy recommendations |
@@ -125,6 +125,23 @@ path; compare with real charger observations before using in planning.
 Charge energy is not a lifetime meter. Capability discovery is per vehicle;
 temporarily absent signals are unavailable, never converted to zero. Do not
 map climate/lock/location data or uncertain energy_contents units.
+
+The 0.1.9 Stellantis adapter uses existing Stellantis Vehicles HA sources,
+not private mobile API calls. Manual mapping is per upstream device; validate
+provenance on each read. HA state update times are observations only, never
+vehicle measurement timestamps. Optional inputs are discovered when decodable.
+Direct access remains an open research item: official B2C requires application
+registration and requested access; free continuous direct access is unverified.
+Do not add control or wakeups.
+
+VW timestamp investigation: the supplied continuous data dictionary defines
+unique UUIDs but not report groups linking each signal to a capture-time UUID.
+The flat data export has multiple generic capture-time keys and separate
+range/profile timestamps without row-level association. Keep unknown measurement
+time unless a real field timestamp or a single report-time estimate exists;
+do not infer from adjacency or latest timestamp. Suppress remaining charge time
+when active charging is not available. Preserve source observation/report
+distinctions in later planning decisions.
 
 ## Development milestones
 

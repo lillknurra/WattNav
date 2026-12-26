@@ -13,12 +13,13 @@ class EnergyEntity(CoordinatorEntity):
         entry = coordinator.entry
         self.key = key
         self._attr_unique_id = f"{entry.unique_id}_{key}"
-        self._attr_name = name
+        self._attr_translation_key = key
+        is_stellantis = entry.data.get("provider") == "stellantis"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.unique_id)},
-            name=entry.data.get("nickname") or "Volkswagen",
-            manufacturer="Volkswagen",
-            configuration_url=PORTAL,
+            name=entry.data.get("nickname") or ("Peugeot" if is_stellantis else "Volkswagen"),
+            manufacturer="Stellantis" if is_stellantis else "Volkswagen",
+            **({} if is_stellantis else {"configuration_url": PORTAL}),
         )
 
     @property

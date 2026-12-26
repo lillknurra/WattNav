@@ -7,10 +7,10 @@ from .providers.volkswagen.model import telemetry_available
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
-    async_add_entities([
-        Signal(c, "request_detected", "Data request detected", None, True),
-        Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True),
-    ])
+    diagnostics = [Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True)]
+    if entry.data.get("provider") != "stellantis":
+        diagnostics.append(Signal(c, "request_detected", "Data request detected", None, True))
+    async_add_entities(diagnostics)
 
     setup_discovered_entities(
         hass, entry, async_add_entities, "binary_sensor",
@@ -57,6 +57,10 @@ class Signal(EnergyEntity, BinarySensorEntity):
         return {} if r is None else {
             "measured_at": r.measured_at.isoformat() if r.measured_at else None,
             "timestamp_source": r.source,
-            "dataset_time": self.coordinator.data.dataset_time.isoformat() if self.coordinator.data.dataset_time else None,
+            "observed_at": r.observed_at.isoformat() if r.observed_at else None,
+            "dataset_time": (
+                self.coordinator.data.dataset_time.isoformat()
+                if self.coordinator.data.dataset_time and r.source != "ha_observation" else None
+            ),
             "data_quality": r.quality(),
         }

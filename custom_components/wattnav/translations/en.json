@@ -2,22 +2,6 @@
   "title": "WattNav",
   "config": {
     "step": {
-      "user": {
-        "title": "Volkswagen account",
-        "description": "Sign in with your Volkswagen ID. Credentials are stored in your Home Assistant configuration. If account consent is required, complete it yourself at [the EU Data Act portal]({portal}). No paid external service is used.",
-        "data": {
-          "email": "Volkswagen ID email",
-          "password": "Password",
-          "country": "Country code",
-          "language": "Language code"
-        },
-        "data_description": {
-          "email": "The account that is the vehicle's primary user.",
-          "password": "Your Volkswagen account password.",
-          "country": "Two lowercase letters, e.g. se.",
-          "language": "Two lowercase letters, e.g. sv."
-        }
-      },
       "vehicle": {
         "title": "Choose your vehicle",
         "data": {
@@ -41,6 +25,39 @@
           "country": "Country code",
           "language": "Language code"
         }
+      },
+      "volkswagen": {
+        "title": "Volkswagen account",
+        "description": "Sign in with your Volkswagen ID. Credentials are stored in your Home Assistant configuration. If account consent is required, complete it yourself at [the EU Data Act portal]({portal}). No paid external service is used.",
+        "data": {
+          "email": "Volkswagen ID email",
+          "password": "Password",
+          "country": "Country code",
+          "language": "Language code"
+        },
+        "data_description": {
+          "email": "The account that is the vehicle's primary user.",
+          "password": "Your Volkswagen account password.",
+          "country": "Two lowercase letters, e.g. se.",
+          "language": "Two lowercase letters, e.g. sv."
+        }
+      },
+      "user": {
+        "title": "Choose vehicle provider",
+        "data": {
+          "provider": "Vehicle provider"
+        }
+      },
+      "stellantis": {
+        "title": "Peugeot / Stellantis source",
+        "description": "First set up Stellantis Vehicles in Home Assistant. Select the traction battery and optional entities belonging to the same car. WattNav reads existing HA states only; no login or commands.",
+        "data": {
+          "nickname": "Vehicle name",
+          "soc": "Traction battery level (%)",
+          "range_km": "Electric range",
+          "charging": "Charging (binary sensor)",
+          "plugged": "Cable connected (binary sensor)"
+        }
       }
     },
     "error": {
@@ -52,11 +69,138 @@
       "confirm_settings": "Confirm the requested data settings or choose finish while waiting.",
       "request_not_detected": "No request identifier could be confirmed. Wait or complete the setup while waiting.",
       "wrong_account": "The existing car was not found on this account.",
-      "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue."
+      "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue.",
+      "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle."
     },
     "abort": {
       "already_configured": "This vehicle is already configured.",
       "reauth_successful": "Volkswagen account updated."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Battery level"
+      },
+      "range_km": {
+        "name": "Electric range"
+      },
+      "target_soc": {
+        "name": "Vehicle charge limit"
+      },
+      "remaining_charge_minutes": {
+        "name": "Remaining charging time"
+      },
+      "charge_power_kw": {
+        "name": "Vehicle charging power"
+      },
+      "charge_energy_kwh": {
+        "name": "Vehicle charged energy"
+      },
+      "charge_type": {
+        "name": "Reported charge type",
+        "state": {
+          "off": "Off",
+          "ac": "AC",
+          "dc": "DC"
+        }
+      },
+      "max_charge_current_ac": {
+        "name": "AC charge current setting",
+        "state": {
+          "maximum": "Maximum",
+          "reduced": "Reduced"
+        }
+      },
+      "charge_mode": {
+        "name": "Charge mode",
+        "state": {
+          "immediately_stopped": "Immediate stopped",
+          "immediately_default": "Immediate default",
+          "immediately_profile": "Immediate profile",
+          "extended_profile": "Extended profile",
+          "extended_stopped": "Extended stopped"
+        }
+      },
+      "charging_scenario": {
+        "name": "Charging scenario",
+        "state": {
+          "off": "Off",
+          "charging_to_departure_time_finished": "Departure charging finished",
+          "immediately_charging_finished": "Immediate charging finished",
+          "optimised_charging_finished": "Optimised charging finished",
+          "charging_to_departure_time_active": "Departure charging active",
+          "immediately_charging_active": "Immediate charging active",
+          "optimised_charging_active": "Optimised charging active"
+        }
+      },
+      "charge_error_code": {
+        "name": "Reported charging error code"
+      },
+      "request_status": {
+        "name": "Data request status",
+        "state": {
+          "data_received": "Data received",
+          "waiting_for_data": "Waiting for data",
+          "not_checked": "Not checked",
+          "request_not_detected": "Request not detected",
+          "consent_required": "Consent required",
+          "no_supported_fields": "No supported fields"
+        }
+      },
+      "soc_quality": {
+        "name": "Battery data quality",
+        "state": {
+          "missing": "Missing",
+          "unknown_timestamp": "Unknown measurement time",
+          "invalid_timestamp": "Invalid timestamp",
+          "estimated_timestamp": "Estimated measurement time",
+          "stale": "Stale",
+          "fresh": "Fresh",
+          "ambiguous": "Ambiguous"
+        }
+      },
+      "soc_measured_at": {
+        "name": "Battery data timestamp"
+      },
+      "last_checked": {
+        "name": "Last portal check"
+      },
+      "dataset_time": {
+        "name": "Latest dataset timestamp"
+      },
+      "source_checked": {
+        "name": "Last HA source check"
+      },
+      "source_observed": {
+        "name": "Latest HA source observation"
+      },
+      "source_status": {
+        "name": "Source status",
+        "state": {
+          "data_received": "Data received",
+          "waiting_for_data": "Waiting for data"
+        }
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "plugged": {
+        "name": "Cable connected"
+      },
+      "request_detected": {
+        "name": "Data request detected"
+      },
+      "soc_fresh": {
+        "name": "Battery data confirmed fresh"
+      }
+    },
+    "button": {
+      "field_report": {
+        "name": "Create field report"
+      }
     }
   }
 }
