@@ -59,3 +59,20 @@ def setup_discovered_entities(hass, entry, async_add_entities, domain, factories
 
     discover()
     entry.async_on_unload(coordinator.async_add_listener(discover))
+
+
+def reconcile_configured_entities(hass, entry, domain, possible, selected):
+    """Hide deliberately removed optional sources, but keep registry identities.
+
+    Restore only entities disabled by the integration, never user-disabled ones.
+    """
+    registry = er.async_get(hass)
+    for key in possible:
+        entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{entry.unique_id}_{key}")
+        registered = registry.async_get(entity_id) if entity_id else None
+        if registered is None:
+            continue
+        if key not in selected and registered.disabled_by is None:
+            registry.async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
+        elif key in selected and registered.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+            registry.async_update_entity(entity_id, disabled_by=None)

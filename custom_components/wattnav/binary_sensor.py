@@ -1,16 +1,22 @@
 """Plug, charging and conservative data-quality signals."""
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.helpers.entity import EntityCategory
-from .entity import EnergyEntity, setup_discovered_entities
+from .entity import EnergyEntity, setup_discovered_entities, reconcile_configured_entities
+from .providers.sources import effective_sources
 from .providers.volkswagen.model import telemetry_available
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
+    if entry.data.get("provider") == "equalizer":
+        return
     if entry.data.get("provider") == "easee":
         from .providers.easee.entities import ChargerSignal
         async_add_entities([ChargerSignal(c, key) for key in ("plugged", "charging")])
         return
+    if entry.data.get("provider") == "stellantis":
+        reconcile_configured_entities(hass, entry, "binary_sensor", {"charging", "plugged"},
+                                      effective_sources(entry).keys() & c.capabilities)
     diagnostics = [Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True)]
     if entry.data.get("provider") != "stellantis":
         diagnostics.append(Signal(c, "request_detected", "Data request detected", None, True))

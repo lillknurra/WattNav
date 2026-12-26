@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
 
 class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_vw_legacy_and_peugeot_entries_are_independent(self):
-        vw, peugeot, charger = Mock(), Mock(), Mock()
-        for coordinator in (vw, peugeot, charger):
+        vw, peugeot, charger, meter = Mock(), Mock(), Mock(), Mock()
+        for coordinator in (vw, peugeot, charger, meter):
             coordinator.async_config_entry_first_refresh = AsyncMock()
             coordinator.close = AsyncMock()
         package = types.ModuleType("offline_wattnav_lifecycle")
@@ -26,6 +26,7 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 EnergyCoordinator=Mock(return_value=vw),
                 StellantisCoordinator=Mock(return_value=peugeot),
                 EaseeCoordinator=Mock(return_value=charger),
+                EqualizerCoordinator=Mock(return_value=meter),
             ),
         }
         spec = importlib.util.spec_from_file_location(package.__name__, ROOT / "__init__.py",
@@ -36,8 +37,9 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
                                                 async_unload_platforms=AsyncMock(return_value=True))
         hass = types.SimpleNamespace(config_entries=config_entries)
         entries = [types.SimpleNamespace(data={}), types.SimpleNamespace(data={"provider": "stellantis"}),
-                   types.SimpleNamespace(data={"provider": "easee"})]
-        for entry, coordinator in zip(entries, (vw, peugeot, charger)):
+                   types.SimpleNamespace(data={"provider": "easee"}),
+                   types.SimpleNamespace(data={"provider": "equalizer"})]
+        for entry, coordinator in zip(entries, (vw, peugeot, charger, meter)):
             self.assertTrue(await package.async_setup_entry(hass, entry))
             self.assertIs(entry.runtime_data, coordinator)
             coordinator.async_config_entry_first_refresh.assert_awaited_once()
@@ -49,3 +51,6 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         charger.close.assert_not_awaited()
         self.assertTrue(await package.async_unload_entry(hass, entries[2]))
         charger.close.assert_awaited_once()
+        meter.close.assert_not_awaited()
+        self.assertTrue(await package.async_unload_entry(hass, entries[3]))
+        meter.close.assert_awaited_once()

@@ -8,6 +8,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN, UPDATE_INTERVAL
+from .providers.sources import effective_sources
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError
 from .providers.volkswagen.client import Reader, make_client, new_session
 from .providers.volkswagen.model import Snapshot, observed_capabilities
@@ -69,7 +70,9 @@ class StellantisCoordinator(DataUpdateCoordinator[Snapshot]):
         from .providers.stellantis.model import read_snapshot
 
         registry = er.async_get(self.hass)
-        data = read_snapshot(self.entry.data["sources"], registry.async_get,
+        sources = effective_sources(self.entry)
+        self.capabilities &= sources.keys()
+        data = read_snapshot(sources, registry.async_get,
                              self.hass.states.get, self.entry.data["source_device"])
         capabilities = observed_capabilities(self.capabilities, data.readings)
         if capabilities != self.capabilities:
@@ -94,5 +97,23 @@ class EaseeCoordinator(DataUpdateCoordinator):
         from homeassistant.helpers import entity_registry as er
         from .providers.easee.model import read_snapshot
 
-        return read_snapshot(self.entry.data["sources"], er.async_get(self.hass).async_get,
+        return read_snapshot(effective_sources(self.entry), er.async_get(self.hass).async_get,
                              self.hass.states.get, self.entry.data["source_device"])
+
+class EqualizerCoordinator(DataUpdateCoordinator):
+    """Independent, read-only household meter observations."""
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name="wattnav_equalizer", config_entry=entry,
+                         update_interval=timedelta(seconds=30))
+        self.entry = entry
+
+    async def close(self):
+        pass
+
+    async def _async_update_data(self):
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+        from .providers.equalizer.model import read_snapshot
+
+        return read_snapshot(effective_sources(self.entry), er.async_get(self.hass).async_get,
+                             self.hass.states.get, dr.async_get(self.hass).async_get,
+                             self.entry.data["source_device"])

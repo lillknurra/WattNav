@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 - 2026-12-26 (experimental)
+
+- Add read-only Equalizer entry with import/export power, optional explicit phase
+  current and phase-neutral voltage, reported max continuous current and online.
+- Add optional master-charger Equalizer limit, explicitly not spare capacity.
+- Edit existing HA source mappings and remove optional inputs without deleting
+  entries; preserve source device identity, entity registry identity and vehicle
+  assignment. Reload only the changed entry.
+- Translate Equalizer setup, reconfiguration and assignment dialogs in English
+  and Swedish; test key coverage. Document browser cache refresh after upgrades.
+- Live HA installation/labels and Equalizer behavior remain to be verified. No
+  scheduling or control.
+
 ## 0.2.0 - 2026-12-26 (experimental)
 
 - Add independent read-only Easee charger entries using existing HA status, AC power,

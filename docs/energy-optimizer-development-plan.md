@@ -97,6 +97,7 @@ implement the following step.
 | 0.1.8 | VW continuous telemetry, selective mapping, observed vehicle capabilities and time/quality handling |
 | 0.1.9 | Read-only Stellantis/Peugeot via explicitly selected existing HA entities; refine VW labels, charging-time availability and quality diagnostics |
 | 0.2.0 | Read-only Easee inputs, multiple chargers, manual vehicle/charger association including unknown vehicles |
+| 0.2.1 | Read-only Equalizer and editable HA source mappings; preserve entry identities and manual assignment |
 | 0.3.0 | Advisory EV scheduling with departure times, charge targets, price inputs and simulated scheduling |
 | 0.4.0 | Household coordination with Solis/Dyness, household load, and read-only energy recommendations |
 
@@ -146,6 +147,17 @@ are unique across chargers, missing/conflicting assignments are explicit.
 No automatic identity, no charger controls, no Equalizer inputs or planning
 in this release; the next advisory milestone requires confirmed session
 association and source semantics before any schedule can rely on them.
+
+0.2.1 adds an independent Equalizer entry: active import and export power
+separate, per-phase current and phase-neutral voltage from explicit Easee
+attributes, optional reported max continuous current, online status and
+conservative HA observation expiry. The master charger may separately report
+its Equalizer limit; this is not spare current. Do not infer phases from
+max values or mix actual electrical protection with advisory data. No headroom
+or scheduling calculation. HA mappings can be edited in options on the same
+source device; preserve entry identities and assignment. Removed optional
+fields are hidden without deleting registry identity. User-disabled entities
+stay disabled. Actual HA setup and phase metadata require live verification.
 
 VW timestamp investigation: the supplied continuous data dictionary defines
 unique UUIDs but not report groups linking each signal to a capture-time UUID.

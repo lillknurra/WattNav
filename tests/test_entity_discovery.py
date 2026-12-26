@@ -65,6 +65,12 @@ class EntityDiscoveryTests(unittest.TestCase):
         on_reload = Mock()
         module.setup_discovered_entities(None, entry, on_reload, "sensor", factories, {"soc", "range_km"})
         on_reload.assert_called_once_with(["range_km", "soc", "target_soc"])
+        module.reconcile_configured_entities(None, entry, "sensor", {"soc", "range_km"}, set())
+        self.assertEqual(records["sensor.old_range"].disabled_by, "integration")
+        self.assertEqual(records["sensor.old_soc"].disabled_by, "user")
+        module.reconcile_configured_entities(None, entry, "sensor", {"soc", "range_km"}, {"soc", "range_km"})
+        self.assertIsNone(records["sensor.old_range"].disabled_by)
+        self.assertEqual(records["sensor.old_soc"].disabled_by, "user")
 
 
 if __name__ == "__main__":
