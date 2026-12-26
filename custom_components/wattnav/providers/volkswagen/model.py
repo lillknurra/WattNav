@@ -61,6 +61,23 @@ class Snapshot:
     field_inventory_truncated: bool = False
 
 
+def telemetry_available(snapshot: Snapshot | None, key: str, now: datetime | None = None) -> bool:
+    """SOC may be last known; other values need a recent delivered dataset."""
+    if snapshot is None or (reading := snapshot.readings.get(key)) is None:
+        return False
+    if reading.value is None or reading.ambiguous:
+        return False
+    if key == "soc":
+        return reading.quality(now) != "invalid_timestamp"
+    now = now or datetime.now(UTC)
+    return (
+        snapshot.status == "data_received"
+        and snapshot.dataset_time is not None
+        and timedelta(minutes=-2) <= now - snapshot.dataset_time <= SOC_MAX_AGE
+        and reading.quality(now) not in ("stale", "invalid_timestamp")
+    )
+
+
 def timestamp(raw: Any) -> datetime | None:
     try:
         if raw is None or isinstance(raw, bool):
@@ -81,12 +98,52 @@ def field_map() -> dict:
     return json.loads(Path(__file__).with_name("field_map.json").read_text(encoding="utf-8"))
 
 
+# Only dictionary-verified UUIDs are accepted for these added fields.
+_NUMERIC_FIELDS = {
+    "settings.target_soc": ("target_soc", 10, 100),
+    "battery_state_report.charge_power": ("charge_power_kw", 0, 500),
+    "battery_state_report.charge_energy": ("charge_energy_kwh", 0, 1000),
+    "charging_state_report.error_code": ("charge_error_code", 0, 65535),
+}
+_ENUM_FIELDS = {
+    "charging_state_report.charge_type": ("charge_type", "CHARGE_TYPE_", {"OFF", "AC", "DC"}),
+    "settings.max_charge_current_ac": ("max_charge_current_ac", "MAX_CHARGE_CURRENT_AC_", {"MAXIMUM", "REDUCED"}),
+    "charging_state_report.charge_mode": ("charge_mode", "CHARGE_MODE_", {
+        "IMMEDIATELY_STOPPED", "IMMEDIATELY_DEFAULT", "IMMEDIATELY_PROFILE",
+        "EXTENDED_PROFILE", "EXTENDED_STOPPED",
+    }),
+    "charging_state_report.charging_scenario": ("charging_scenario", "CHARGING_SCENARIO_", {
+        "OFF", "CHARGING_TO_DEPARTURE_TIME_FINISHED", "IMMEDIATELY_CHARGING_FINISHED",
+        "OPTIMISED_CHARGING_FINISHED", "CHARGING_TO_DEPARTURE_TIME_ACTIVE",
+        "IMMEDIATELY_CHARGING_ACTIVE", "OPTIMISED_CHARGING_ACTIVE",
+    }),
+}
+_DURATION_FIELD = "battery_state_report.remaining_charging_time_complete"
+_ADDED_FIELDS = frozenset({*_NUMERIC_FIELDS, *_ENUM_FIELDS, _DURATION_FIELD})
+TELEMETRY_KEYS = frozenset({
+    "soc", "charging", "plugged", "range_km", "remaining_charge_minutes",
+    *(spec[0] for spec in _NUMERIC_FIELDS.values()),
+    *(spec[0] for spec in _ENUM_FIELDS.values()),
+})
+# Only SOC is retained as a last-known value across a missing dataset row.
+# Session and status values must not silently remain active after disappearing.
+
+
+def observed_capabilities(previous, readings):
+    """Persist only names of validated signals, never telemetry values."""
+    return frozenset(previous).intersection(TELEMETRY_KEYS) | {
+        key for key, reading in readings.items()
+        if key in TELEMETRY_KEYS and reading.value is not None and not reading.ambiguous
+    }
+
+
 _SAFE_FIELD_NAMES = frozenset({
     "car_captured_time", "car_captured_utc_timestamp", "battery_state_report.soc",
     "state_of_charge", "charging_state_report.current_charge_state", "charging_state",
     "plug_connection_state", "plug_states.[*].plug_connection_state",
     "battery_state_report.cruising_ranges.[*].range",
     "battery_state_report.cruising_ranges.[*].unit",
+    *_ADDED_FIELDS,
 })
 _STATUS_FIELD_NAMES = frozenset({
     "charging_state_report.current_charge_state", "charging_state",
@@ -157,6 +214,11 @@ def inspect_field_inventory(payload: dict) -> tuple[tuple[FieldInfo, ...], bool]
                 token = value.strip().lower().replace(" ", "").replace("-", "_")
                 if re.fullmatch(r"[a-z0-9_]{1,64}", token):
                     tokens.add(token)
+            elif field_name in _ENUM_FIELDS:
+                _, prefix, options = _ENUM_FIELDS[field_name]
+                token = value.strip().upper()
+                if token in {prefix + option for option in options}:
+                    tokens.add(token.lower())
             elif field_name.endswith(".unit"):
                 token = value.strip().upper()
                 if re.fullmatch(r"[A-Z0-9_]{1,64}", token):
@@ -179,7 +241,6 @@ def number(value: Any, minimum: float, maximum: float) -> float | None:
 
 
 def resolve(candidates: list[Reading]) -> Reading | None:
-    candidates = [r for r in candidates if r.value is not None]
     if not candidates:
         return None
     # Prefer real field timestamp over inferred report timestamp.
@@ -188,7 +249,7 @@ def resolve(candidates: list[Reading]) -> Reading | None:
     winners = [r for r in candidates if ranking(r) == best]
     if any(r.value != winners[0].value for r in winners):
         return Reading(None, winners[0].measured_at, winners[0].source, True)
-    return winners[0]
+    return winners[0] if winners[0].value is not None else None
 
 
 def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
@@ -201,7 +262,7 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
         raise ValueError("Unexpected dataset shape")
     lookup = field_map()
     selected = []
-    report_times = []
+    report_times = set()
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -215,11 +276,17 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
         # explicitly mapped current-SOC key is safe for MEB vehicles.
         if name == "battery_state_report.soc" and not meta:
             continue
-        if name in ("car_captured_time", "car_captured_utc_timestamp"):
+        if name in ("car_captured_time", "car_captured_utc_timestamp", "timestamp", "profile_state_report.car_captured_time"):
             if dt := timestamp(row.get("value")):
-                report_times.append(dt)
+                report_times.add(dt)
+        if name in _ADDED_FIELDS and (not meta or (
+            row.get("dataFieldName") is not None and row["dataFieldName"] != name
+        )):
+            continue
         selected.append((name, row))
-    report_time = max(report_times, default=None)
+    # A flat file can contain independent reports; the newest time anywhere
+    # in the file is not the time of every field. Do not invent associations.
+    report_time = next(iter(report_times)) if len(report_times) == 1 else None
     groups: dict[str, list[Reading]] = {}
     ranges: list[tuple[str, Reading]] = []
     units: dict[str, list[Reading]] = {}
@@ -234,9 +301,27 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
         elif name in ("charging_state_report.current_charge_state", "charging_state"):
             state = str(value).strip().lower().replace(" ", "").replace("-", "_")
             active = {"charging", "conservationcharging", "charge_state_charging_hv_battery", "charge_state_conservation_charging"}
-            inactive = {"off", "completed", "error", "charge_state_not_ready_for_charging", "charge_state_ready_for_charging", "charge_state_charge_purpose_reached", "charge_state_discharging"}
+            inactive = {"off", "completed", "error", "charge_state_not_ready_for_charging", "charge_state_ready_for_charging", "charge_state_charge_purpose_reached", "charge_state_discharging", "charge_state_charging_error"}
             normalized = True if state in active else False if state in inactive else None
             groups.setdefault("charging", []).append(reading(normalized))
+        elif name in _NUMERIC_FIELDS:
+            key, low, high = _NUMERIC_FIELDS[name]
+            parsed = number(value, low, high)
+            if key == "charge_error_code" and parsed is not None:
+                parsed = int(parsed) if parsed.is_integer() else None
+            groups.setdefault(key, []).append(reading(parsed))
+        elif name == _DURATION_FIELD:
+            match = re.fullmatch(r"(\d{1,7})s", value) if isinstance(value, str) else None
+            seconds = number(match[1], 0, 7 * 86400) if match else None
+            groups.setdefault("remaining_charge_minutes", []).append(
+                reading(round(seconds / 60, 2) if seconds is not None else None)
+            )
+        elif name in _ENUM_FIELDS:
+            key, prefix, options = _ENUM_FIELDS[name]
+            token = value.strip().upper() if isinstance(value, str) else ""
+            groups.setdefault(key, []).append(
+                reading(token[len(prefix):].lower() if token in {prefix + t for t in options} else None)
+            )
         elif name == "plug_connection_state" or name.endswith(".plug_connection_state"):
             state = str(value).strip().lower().replace(" ", "")
             normalized = True if state in ("connected", "plug_connection_state_connected") else False if state in ("disconnected", "plug_connection_state_disconnected") else None
@@ -264,12 +349,20 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
 
 def merge_readings(old: dict[str, Reading], new: dict[str, Reading]) -> dict[str, Reading]:
     """Do not regress a known vehicle timestamp or silently resolve a conflict."""
-    result = dict(old)
+    result = {
+        key: Reading(value.value, value.measured_at, "last_known", value.ambiguous)
+        for key, value in old.items() if key == "soc" and key not in new
+    }
     for key, candidate in new.items():
-        prev = result.get(key)
-        if prev and prev.measured_at and (not candidate.measured_at or candidate.measured_at < prev.measured_at):
+        prev = old.get(key)
+        if prev and prev.measured_at and candidate.measured_at and candidate.measured_at < prev.measured_at:
+            if key == "soc":
+                result[key] = prev
             continue
-        if prev and prev.measured_at == candidate.measured_at and prev.source == candidate.source and prev.value != candidate.value and candidate.measured_at is not None:
+        if key == "soc" and prev and prev.source == "field_timestamp" and candidate.source != "field_timestamp":
+            result[key] = Reading(prev.value, prev.measured_at, "last_known", prev.ambiguous)
+            continue
+        if prev and prev.measured_at == candidate.measured_at and prev.source == candidate.source == "field_timestamp" and prev.value != candidate.value and candidate.measured_at is not None:
             candidate = Reading(None, candidate.measured_at, candidate.source, True)
         result[key] = candidate
     return result
