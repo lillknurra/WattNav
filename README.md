@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.8:** Volkswagen EU Data Act telemetry only; no charger,
+> **Experimental v0.1.9:** Volkswagen EU Data Act and Peugeot/Stellantis via existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -11,8 +11,7 @@
 > or Home Assistant.
 
 WattNav is intended to bring vehicle telemetry, charging coordination, energy
-prices and household energy optimization together in one integration. This first
-release is deliberately limited to read-only Volkswagen EV telemetry.
+prices and household energy optimization together in one integration. This release remains read-only vehicle telemetry.
 
 ## Install
 
@@ -22,10 +21,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.1.8 is published,
-select tag 0.1.8 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.1.9 is published,
+select tag 0.1.9 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.1.8; keep prereleases enabled while testing
+installed and latest versions show 0.1.9; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -35,7 +34,9 @@ For manual installation, copy only `custom_components/wattnav` to
 
 ## Configuration
 
-1. Sign in to WattNav using the account that is the vehicle's primary user.
+### Volkswagen
+
+1. Choose Volkswagen in the provider selector and sign in to WattNav using the account that is the vehicle's primary user.
    No separate browser sign-in is required by WattNav before attempting login.
    If Volkswagen requests an account action, review it yourself in the official
    portal, then retry in WattNav.
@@ -53,10 +54,18 @@ Automatic provisioning is a research goal and requires a verified, permitted
 API and explicit user consent. The data portal's internal web API is not a
 guaranteed public API; account/vehicle capabilities and availability can vary.
 
+### Peugeot / Stellantis
+
+Install and authenticate the independent [Stellantis Vehicles](https://github.com/andreadegiovine/homeassistant-stellantis-vehicles) integration first. Verify that it reports your Peugeot's traction battery percentage. Add another WattNav entry, select **Peugeot / Stellantis (HA)** and choose the traction battery sensor and optional electric range, charging and cable binary sensors from the same upstream vehicle. No separate WattNav login, wake-up, subscription or control is performed. Each vehicle has a separate coordinator.
+
+WattNav reads HA's existing cached states every minute. It does not claim that a recent HA update proves fresh vehicle data: measurement time remains unknown, and volatile readings older than 45 minutes by HA observation are unavailable. SOC may be displayed as last reported. The upstream integration owns authentication, access costs (if any), and polling behavior; its status semantics and real account access require validation. If a selected entity is renamed or removed, restore the source ID or remove and re-add the Peugeot entry. This does not affect Volkswagen.
+
+Direct end-user API access is [available on request](https://developer.groupe-psa.io/webapi/b2c/quickstart/connect/) and requires app registration; cost-free continuous direct access is not verified. No paid intermediary, mobile app credential replay or automatic consent is included.
+
 ### Entities and privacy
 
 - Battery SOC, reported charging status, vehicle charge limit, estimated remaining
-  charge time, vehicle charging power (kW at the HV battery), charged energy,
+  charge time (only while charging is reported active), vehicle charging power (kW at the HV battery), charged energy,
   charge type and AC current setting when delivered and validated.
 - Optional cable and range sensors appear only after a supported value is
   observed. Capabilities are remembered per vehicle; missing subsequent values
@@ -98,7 +107,7 @@ python3 -m compileall -q custom_components tools tests
 ```
 
 Local tests use synthetic data and mocked API calls. They do not test a real
-Volkswagen account or HA lifecycle. See [development workflow](DEVELOPMENT.md),
+Volkswagen/Peugeot account or real HA lifecycle. See [development workflow](DEVELOPMENT.md),
 [changelog](CHANGELOG.md) and [security reporting](SECURITY.md).
 
 ## License and credits

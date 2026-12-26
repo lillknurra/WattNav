@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.9 - 2026-12-26 (experimental)
+
+- Add independent Peugeot/Stellantis onboarding through existing Stellantis
+  Vehicles HA entities (SOC, optional range, plug and charging). No direct
+  Stellantis credentials, requests or vehicle commands.
+- Validate source provenance and units; keep HA observation time separate
+  from vehicle measurement time. Hide stale volatile observations.
+- Suppress VW remaining charge time unless reported charging is active and
+  available; label reported charge type and error code.
+- Investigate VW capture time grouping: the continuous dictionary and flat
+  export do not establish per-signal association. Keep unknown timestamp.
+- Translate entity names and bounded statuses in Swedish and English;
+  preserve existing VW IDs. Live HA and Peugeot validation still outstanding.
+
 ## 0.1.8 - 2026-12-26 (experimental)
 
 - Interpret Volkswagen charging error as not actively charging, without

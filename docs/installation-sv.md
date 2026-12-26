@@ -1,6 +1,6 @@
 # WattNav — v0.1.6
 
-**Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
+**Experimentell utvecklingsversion / Volkswagen och Peugeot (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
 Ingen egen betaltjänst, app, HACS-integration, YAML-hjälpare eller API-nyckel krävs.
 En användare behöver ett Volkswagen-konto med behörighet att läsa bilens data.
@@ -34,7 +34,7 @@ Installera, starta om Home Assistant och lägg till **WattNav** under Inställni
    men inte att den nya integrationens inloggning fungerar.
 5. Starta om Home Assistant normalt, exempelvis `ha core restart` om terminalen fungerar.
 6. Inställningar → Enheter och tjänster → Lägg till integration → **WattNav**.
-7. Logga in direkt i WattNav med Volkswagen ID (land `se`, språk `sv`).
+7. Välj Volkswagen i WattNav och logga in med Volkswagen ID (land `se`, språk `sv`).
    Öppna inte portalen i förväg. Om Volkswagen kräver en kontoåtgärd, granska
    samtycket eller villkoren själv i den officiella portalen och försök sedan
    igen i WattNav. Välj bilen från listan när inloggningen lyckats.
@@ -118,8 +118,7 @@ separat framtida granskningsprocess.
 
 Transport/protokollmodulen ligger separat från HA-kopplingen, kan senare flyttas
 till ett eget PyPI-bibliotek. Inga obligatoriska externa HA-integrationer.
-Den här versionen innehåller endast Volkswagen. Peugeot, Easee, Solis,
-Nord Pool, styrning, optimerare och loggar är framtida moduler.
+Peugeot stöds via befintliga HA-entiteter. Easee, Solis, Nord Pool, styrning, optimerare och loggar är framtida moduler.
 
 ## Källor / licens
 
@@ -186,3 +185,35 @@ Testa autentiseringen innan någon databegäran skapas eller ändras.
 Vid behov återställ en HA-backup från före testet eller installera föregående
 godkända version 0.1.5 om det är lämpligt för installationen.
 Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.
+
+
+## Peugeot / Stellantis (0.1.9)
+
+1. Installera [Stellantis Vehicles](https://github.com/andreadegiovine/homeassistant-stellantis-vehicles)
+   separat i Home Assistant och genomför själv dess kontoinloggning.
+2. Kontrollera att bilen visas och att högvoltsbatteriets procentvärde finns.
+3. Öppna Inställningar → Enheter och tjänster → WattNav → Lägg till enhet.
+4. Välj **Peugeot / Stellantis (HA)**. Namnge bilen och välj batterinivå (%).
+   Välj om möjligt även elektrisk räckvidd (km/mi), laddning och laddkabel
+   (binära sensorer). Alla källor måste tillhöra samma Stellantis-enhet.
+   Välj inte 12 V-batteriet eller laddhastighet (km/h).
+5. Bekräfta och kontrollera den nya WattNav-enheten. Den tidigare VW-enheten
+   påverkas inte. Inga VW- eller Peugeot-uppgifter ska lämnas i denna dialog.
+
+WattNav läser befintliga HA-tillstånd en gång per minut och skickar inga
+kommandon. HA:s observationstid är inte bilens mättid. Batterinivån visas som
+senast rapporterad; alla andra signaler blir otillgängliga när observationen
+är äldre än 45 minuter. Okänd mättid får aldrig användas som bekräftat aktuell
+fordonsdata. Om källan tappar kontakt visas saknad data. Om entitets-ID ändras,
+återställ det eller ta bort och lägg till bara Peugeot-posten igen.
+
+VW:s återstående laddtid visas endast när giltig laddstatus indikerar aktiv
+laddning. Rapporterad laddningstyp och felkod kan gälla en tidigare laddning.
+VW:s separata fångsttider kan inte kopplas säkert till de enskilda mätvärdena
+i nuvarande export; okänd mättid är därför avsiktligt. Ingen fysisk
+laddstatus verifieras av filens leveranstid.
+
+Direkt Stellantis-API kräver appregistrering och tillgång på begäran.
+Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
+ingen extra betaltjänst men kan inte garantera den externa integrationens
+åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.

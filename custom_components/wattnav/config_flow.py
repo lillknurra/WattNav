@@ -10,9 +10,13 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig,
     TextSelector, TextSelectorConfig, TextSelectorType,
+    EntitySelector, EntitySelectorConfig,
 )
 
+from homeassistant.helpers import entity_registry as er
+
 from .const import DOMAIN, PORTAL
+from .providers.stellantis.model import SOURCE_DOMAINS, SOURCE_PLATFORM, validate_sources
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError, LoginFlowError
 from .providers.volkswagen.client import make_client, new_session, request_identifier, validate_vin
 
@@ -87,6 +91,41 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
         self._detected = False
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            if user_input.get("provider") == "stellantis":
+                return await self.async_step_stellantis()
+            if user_input.get("provider") == "volkswagen":
+                return await self.async_step_volkswagen()
+        return self.async_show_form(step_id="user", data_schema=vol.Schema({
+            vol.Required("provider"): SelectSelector(SelectSelectorConfig(options=[
+                SelectOptionDict(value="volkswagen", label="Volkswagen"),
+                SelectOptionDict(value="stellantis", label="Peugeot / Stellantis (HA)"),
+            ]))
+        }))
+
+    async def async_step_stellantis(self, user_input=None) -> ConfigFlowResult:
+        errors = {}
+        if user_input is not None:
+            sources = {key: user_input[key] for key in SOURCE_DOMAINS if user_input.get(key)}
+            try:
+                device_id = validate_sources(sources, er.async_get(self.hass).async_get)
+            except ValueError:
+                errors["base"] = "invalid_stellantis_sources"
+            else:
+                await self.async_set_unique_id(f"stellantis_{device_id}")
+                self._abort_if_unique_id_configured()
+                nickname = user_input.get("nickname", "").strip()[:100] or "Peugeot"
+                return self.async_create_entry(title=nickname, data={
+                    "provider": "stellantis", "source_device": device_id,
+                    "nickname": nickname, "sources": sources,
+                })
+        fields = {vol.Optional("nickname"): str}
+        for key, domain in SOURCE_DOMAINS.items():
+            field = vol.Required(key) if key == "soc" else vol.Optional(key)
+            fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=SOURCE_PLATFORM))
+        return self.async_show_form(step_id="stellantis", data_schema=vol.Schema(fields), errors=errors)
+
+    async def async_step_volkswagen(self, user_input=None) -> ConfigFlowResult:
         errors = {}
         if user_input is not None:
             try:
@@ -97,7 +136,7 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "no_vehicles"
             except ERRORS as err:
                 errors["base"] = error_key(err)
-        return self.async_show_form(step_id="user", data_schema=credentials_schema(self._data),
+        return self.async_show_form(step_id="volkswagen", data_schema=credentials_schema(self._data),
                                     errors=errors, description_placeholders={"portal": PORTAL})
 
     async def async_step_vehicle(self, user_input=None) -> ConfigFlowResult:

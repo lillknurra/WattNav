@@ -3,8 +3,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
     c = entry.runtime_data
     d = c.data
     return {
-        "version": "0.1.8",
-        "provider": "volkswagen",
+        "version": "0.1.9",
+        "provider": entry.data.get("provider", "volkswagen"),
         "last_update_success": c.last_update_success,
         "request_status": d.status if d else None,
         "request_detected": d.request_detected if d else None,

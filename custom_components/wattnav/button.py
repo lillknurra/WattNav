@@ -14,7 +14,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([FieldReportButton(entry.runtime_data)])
+    if entry.data.get("provider") != "stellantis":
+        async_add_entities([FieldReportButton(entry.runtime_data)])
 
 
 class FieldReportButton(EnergyEntity, ButtonEntity):

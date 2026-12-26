@@ -2,22 +2,6 @@
   "title": "WattNav",
   "config": {
     "step": {
-      "user": {
-        "title": "Volkswagen-konto",
-        "description": "Logga in med Volkswagen ID. Uppgifterna sparas i din Home Assistant-konfiguration. Om kontot kräver godkännande, gör det själv i [EU Data Act-portalen]({portal}). Ingen betald extern tjänst används.",
-        "data": {
-          "email": "E-post för Volkswagen ID",
-          "password": "Lösenord",
-          "country": "Landskod",
-          "language": "Språkkod"
-        },
-        "data_description": {
-          "email": "Kontot som är bilens huvudanvändare.",
-          "password": "Lösenordet till Volkswagen-kontot.",
-          "country": "Två gemener, exempelvis se.",
-          "language": "Två gemener, exempelvis sv."
-        }
-      },
       "vehicle": {
         "title": "Välj din bil",
         "data": {
@@ -41,6 +25,39 @@
           "country": "Landskod",
           "language": "Språkkod"
         }
+      },
+      "volkswagen": {
+        "title": "Volkswagen-konto",
+        "description": "Logga in med Volkswagen ID. Uppgifterna sparas i din Home Assistant-konfiguration. Om kontot kräver godkännande, gör det själv i [EU Data Act-portalen]({portal}). Ingen betald extern tjänst används.",
+        "data": {
+          "email": "E-post för Volkswagen ID",
+          "password": "Lösenord",
+          "country": "Landskod",
+          "language": "Språkkod"
+        },
+        "data_description": {
+          "email": "Kontot som är bilens huvudanvändare.",
+          "password": "Lösenordet till Volkswagen-kontot.",
+          "country": "Två gemener, exempelvis se.",
+          "language": "Två gemener, exempelvis sv."
+        }
+      },
+      "user": {
+        "title": "Välj fordonsleverantör",
+        "data": {
+          "provider": "Fordonsleverantör"
+        }
+      },
+      "stellantis": {
+        "title": "Peugeot / Stellantis-källa",
+        "description": "Konfigurera först Stellantis Vehicles i Home Assistant. Välj högvoltsbatteriets nivå och valfria entiteter från samma bil. WattNav läser endast befintliga HA-tillstånd; ingen inloggning eller styrning.",
+        "data": {
+          "nickname": "Bilens namn",
+          "soc": "Högvoltsbatteriets nivå (%)",
+          "range_km": "Elektrisk räckvidd",
+          "charging": "Laddning (binär sensor)",
+          "plugged": "Laddkabel ansluten (binär sensor)"
+        }
       }
     },
     "error": {
@@ -52,11 +69,138 @@
       "confirm_settings": "Bekräfta inställningarna eller välj att slutföra i väntan på data.",
       "request_not_detected": "Ingen identifierare kunde bekräftas. Vänta eller slutför installationen i väntan på data.",
       "wrong_account": "Befintlig bil hittades inte på kontot.",
-      "login_flow_changed": "Volkswagen gav ett oväntat inloggningssvar. Dina uppgifter kunde inte verifieras. Försök igen senare eller rapportera integrationsfelet."
+      "login_flow_changed": "Volkswagen gav ett oväntat inloggningssvar. Dina uppgifter kunde inte verifieras. Försök igen senare eller rapportera integrationsfelet.",
+      "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil."
     },
     "abort": {
       "already_configured": "Fordonet är redan konfigurerat.",
       "reauth_successful": "Volkswagen-kontot har uppdaterats."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Batterinivå"
+      },
+      "range_km": {
+        "name": "Elektrisk räckvidd"
+      },
+      "target_soc": {
+        "name": "Laddgräns"
+      },
+      "remaining_charge_minutes": {
+        "name": "Återstående laddtid"
+      },
+      "charge_power_kw": {
+        "name": "Bilens laddningseffekt"
+      },
+      "charge_energy_kwh": {
+        "name": "Laddad energi"
+      },
+      "charge_type": {
+        "name": "Rapporterad laddningstyp",
+        "state": {
+          "off": "Av",
+          "ac": "AC",
+          "dc": "DC"
+        }
+      },
+      "max_charge_current_ac": {
+        "name": "Inställning för AC-laddström",
+        "state": {
+          "maximum": "Maximal",
+          "reduced": "Reducerad"
+        }
+      },
+      "charge_mode": {
+        "name": "Laddläge",
+        "state": {
+          "immediately_stopped": "Direktladdning stoppad",
+          "immediately_default": "Direktladdning standard",
+          "immediately_profile": "Direktladdning enligt profil",
+          "extended_profile": "Utökad profil",
+          "extended_stopped": "Utökat läge stoppat"
+        }
+      },
+      "charging_scenario": {
+        "name": "Laddningsscenario",
+        "state": {
+          "off": "Av",
+          "charging_to_departure_time_finished": "Avgångsladdning klar",
+          "immediately_charging_finished": "Direktladdning klar",
+          "optimised_charging_finished": "Optimerad laddning klar",
+          "charging_to_departure_time_active": "Avgångsladdning aktiv",
+          "immediately_charging_active": "Direktladdning aktiv",
+          "optimised_charging_active": "Optimerad laddning aktiv"
+        }
+      },
+      "charge_error_code": {
+        "name": "Rapporterad laddfelkod"
+      },
+      "request_status": {
+        "name": "Status för dataförfrågan",
+        "state": {
+          "data_received": "Data mottagen",
+          "waiting_for_data": "Väntar på data",
+          "not_checked": "Ej kontrollerad",
+          "request_not_detected": "Förfrågan hittades inte",
+          "consent_required": "Samtycke krävs",
+          "no_supported_fields": "Inga stödda fält"
+        }
+      },
+      "soc_quality": {
+        "name": "Batteridatans kvalitet",
+        "state": {
+          "missing": "Saknas",
+          "unknown_timestamp": "Okänd mättid",
+          "invalid_timestamp": "Ogiltig tidsstämpel",
+          "estimated_timestamp": "Uppskattad mättid",
+          "stale": "Inaktuell",
+          "fresh": "Aktuell",
+          "ambiguous": "Tvetydig"
+        }
+      },
+      "soc_measured_at": {
+        "name": "Batteriets mättid"
+      },
+      "last_checked": {
+        "name": "Senaste portalkontroll"
+      },
+      "dataset_time": {
+        "name": "Senaste datafilens tid"
+      },
+      "source_checked": {
+        "name": "Senaste kontroll av HA-källa"
+      },
+      "source_observed": {
+        "name": "Senaste observation i HA-källa"
+      },
+      "source_status": {
+        "name": "Källstatus",
+        "state": {
+          "data_received": "Data mottagen",
+          "waiting_for_data": "Väntar på data"
+        }
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Laddning"
+      },
+      "plugged": {
+        "name": "Laddkabel ansluten"
+      },
+      "request_detected": {
+        "name": "Dataförfrågan hittad"
+      },
+      "soc_fresh": {
+        "name": "Bekräftat aktuell batteridata"
+      }
+    },
+    "button": {
+      "field_report": {
+        "name": "Skapa fältrapport"
+      }
     }
   }
 }

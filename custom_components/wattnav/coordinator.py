@@ -51,3 +51,30 @@ class EnergyCoordinator(DataUpdateCoordinator[Snapshot]):
                 self.entry, data={**self.entry.data, "observed_telemetry": sorted(capabilities)}
             )
         return data
+
+
+class StellantisCoordinator(DataUpdateCoordinator[Snapshot]):
+    """Read cached HA source states once per minute; never poll/wake the car."""
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name="wattnav_stellantis", config_entry=entry,
+                         update_interval=timedelta(minutes=1))
+        self.entry = entry
+        self.capabilities = observed_capabilities(entry.data.get("observed_telemetry", []), {})
+
+    async def close(self):
+        pass
+
+    async def _async_update_data(self):
+        from homeassistant.helpers import entity_registry as er
+        from .providers.stellantis.model import read_snapshot
+
+        registry = er.async_get(self.hass)
+        data = read_snapshot(self.entry.data["sources"], registry.async_get,
+                             self.hass.states.get, self.entry.data["source_device"])
+        capabilities = observed_capabilities(self.capabilities, data.readings)
+        if capabilities != self.capabilities:
+            self.capabilities = capabilities
+            self.hass.config_entries.async_update_entry(
+                self.entry, data={**self.entry.data, "observed_telemetry": sorted(capabilities)}
+            )
+        return data
