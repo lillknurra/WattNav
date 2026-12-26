@@ -18,7 +18,9 @@ from volkswagen.client import request_identifier
 from volkswagen.const import BASE_URL, CALLBACK_LOGIN_PATH
 
 IDP = "https://identity.vwgroup.io"
-CONSENT = IDP + "/signin-service/v1/consent/users/example-user/example-client?relayState=synthetic"
+CONSENT = (IDP + "/signin-service/v1/consent/users/example-user/"
+           + get_brand("volkswagen").client_id + "?relayState=synthetic")
+IDENTITY_CALLBACK = IDP + "/oidc/v1/oauth/client/callback?code=synthetic"
 SIGNIN = IDP + "/signin-service/v1/login/identifier"
 PASSWORD = IDP + "/signin-service/v1/login/authenticate"
 CALLBACK = BASE_URL + CALLBACK_LOGIN_PATH
@@ -86,16 +88,16 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.session.post.call_count, 1)
 
     async def test_consent_on_first_redirect(self):
-        self.session.get.return_value = Response(BASE_URL, 302, location=CONSENT)
+        self.session.get.side_effect = [Response(BASE_URL, 302, location=CONSENT), Response(CONSENT)]
         with self.assertRaises(ConsentRequiredError):
             await self.client.async_login()
         self.session.post.assert_not_called()
-        self.assertEqual(self.session.get.await_count, 1)
+        self.assertEqual(self.session.get.await_count, 2)
         self.assertFalse(self.client._logged_in)
 
     async def test_consent_after_email(self):
         self.session.get.side_effect = [
-            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM)
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM), Response(CONSENT)
         ]
         self.session.post.return_value = Response(SIGNIN, 302, location=CONSENT)
         with self.assertRaises(ConsentRequiredError):
@@ -104,13 +106,91 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("password", self.session.post.call_args.kwargs["data"])
         self.assertFalse(self.client._logged_in)
 
-    async def test_consent_after_password_no_follow_or_post(self):
-        self.setup_classic(Response(CONSENT))
+    async def test_consent_after_password_no_submit(self):
+        page = Response(CONSENT, html=FORM)
+        self.setup_classic(page)
         with self.assertRaises(ConsentRequiredError):
             await self.client.async_login()
         self.assertEqual(self.session.post.call_count, 2)
-        self.assertEqual(self.session.get.await_count, 2)
+        self.assertEqual(self.session.get.await_count, 3)
+        page.text.assert_not_awaited()
+        page.release.assert_called_once()
         self.assertFalse(self.client._logged_in)
+
+    async def test_existing_consent_server_redirect_completes_login(self):
+        page = Response(CONSENT, 302, location=IDENTITY_CALLBACK)
+        self.setup_classic(page)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN),
+            Response(SIGNIN, html=FORM),
+            page,
+            Response(IDENTITY_CALLBACK, 302, location=CALLBACK),
+            Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+        ]
+        await self.client.async_login()
+        self.assertTrue(self.client._logged_in)
+        self.assertEqual(self.session.post.call_count, 2)
+        self.assertEqual(self.session.get.await_count, 5)
+        page.text.assert_not_awaited()
+
+    async def test_consent_redirect_to_unexpected_action_not_followed(self):
+        for target in (
+            CONSENT + "&accept=true",
+            IDP + "/signin-service/v1/consent/accept",
+            BASE_URL + "/proxy_api/euda-apim/datarequest",
+            "https://example.invalid/callback",
+            "http://identity.vwgroup.io/oidc/v1/oauth/client/callback",
+        ):
+            with self.subTest(target=target):
+                self.session.reset_mock()
+                page = Response(CONSENT, 302, location=target)
+                self.setup_classic(page)
+                with self.assertRaises(ApiError):
+                    await self.client.async_login()
+                self.assertEqual(self.session.get.await_count, 3)
+                self.assertEqual(self.session.post.call_count, 2)
+                self.assertFalse(self.client._logged_in)
+                page.release.assert_called_once()
+
+    async def test_consent_landing_non_success_not_misclassified(self):
+        for status in (307, 308, 401, 403, 429, 503):
+            with self.subTest(status=status):
+                self.session.reset_mock()
+                page = Response(CONSENT, status, location=IDENTITY_CALLBACK)
+                self.setup_classic(page)
+                with self.assertRaises(LoginError) as ctx:
+                    await self.client.async_login()
+                self.assertNotIsInstance(ctx.exception, (AuthError, ConsentRequiredError))
+                self.assertEqual(ctx.exception.status, status)
+                self.assertEqual(self.session.get.await_count, 3)
+                self.assertEqual(self.session.post.call_count, 2)
+
+    async def test_only_exact_passive_consent_landing_allowed(self):
+        for url in (
+            CONSENT + "&accept=true",
+            CONSENT + "&relayState=duplicate",
+            CONSENT + "&callback=https://example.invalid/",
+            CONSENT.replace("example-user/", "example-user/accept/"),
+            CONSENT.replace(get_brand("volkswagen").client_id, "unknown-client"),
+            IDP + "/signin-service/v1/consent/marketing/example",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ConsentRequiredError):
+                    await self.client._get(url, login=True)
+        with self.assertRaises(ConsentRequiredError):
+            await self.client._get(CONSENT)  # ordinary data request
+        self.session.get.assert_not_awaited()
+        self.session.post.assert_not_called()
+
+    async def test_sanitized_login_stage_diagnostics(self):
+        self.setup_classic(Response(CONSENT, html="synthetic-private"))
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(ConsentRequiredError):
+                await self.client.async_login()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("stage=consent_landing outcome=owner_action", logs.output[0])
+        for private in ("synthetic", "example-user", "fixture@example.invalid", "https://"):
+            self.assertNotIn(private, logs.output[0])
 
     async def test_consent_form_action_is_not_submitted(self):
         self.session.get.side_effect = [
