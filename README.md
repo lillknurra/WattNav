@@ -2,12 +2,13 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.6:** Volkswagen EU Data Act telemetry only. No charger,
-> inverter, battery or vehicle control. The login flow now recognizes the exact
-> classic Identity callback/success continuation as a passive GET and still
-> requires the portal session cookie. Live authentication and Home Assistant
-> installation still require validation. WattNav is an independent community
-> project, not affiliated with Volkswagen or Home Assistant.
+> **Experimental v0.1.7:** Volkswagen EU Data Act telemetry only; no charger,
+> inverter, battery or vehicle control. The WattNav device now includes a
+> user-triggered field report for comparing VW fields with WattNav's parser.
+> The report omits VIN, account details, timestamps and numeric telemetry.
+> Live authentication and Home Assistant installation still require validation.
+> WattNav is an independent community project, not affiliated with Volkswagen
+> or Home Assistant.
 
 WattNav is intended to bring vehicle telemetry, charging coordination, energy
 prices and household energy optimization together in one integration. This first
@@ -21,10 +22,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.1.6 is published,
-select tag 0.1.6 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.1.7 is published,
+select tag 0.1.7 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.1.6; keep prereleases enabled while testing
+installed and latest versions show 0.1.7; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -63,7 +64,9 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 - One shared coordinator per selected vehicle, about 15-minute polling,
   backoff on errors, bounded ZIP download/decoding, no raw export stored.
 - No precise location, user IDs, raw dataset, cookies, credentials or VIN
-  in shareable diagnostics. HA config entries do store account credentials
+  in shareable diagnostics. The WattNav device's **Create field report** button
+  writes a value-free field inventory to `/config/wattnav/field_report.json`.
+  HA config entries do store account credentials
   and vehicle identifiers; protect your HA backups.
 - No paid third-party service. Availability and charges for a provider's
   existing connectivity services are outside the project.
