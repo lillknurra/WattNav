@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.7:** Volkswagen EU Data Act telemetry only; no charger,
+> **Experimental v0.1.8:** Volkswagen EU Data Act telemetry only; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -22,10 +22,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.1.7 is published,
-select tag 0.1.7 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.1.8 is published,
+select tag 0.1.8 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.1.7; keep prereleases enabled while testing
+installed and latest versions show 0.1.8; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -55,7 +55,7 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 
 ### Entities and privacy
 
-- Battery SOC, charging status, cable state and electric range when decodable.
+- Battery SOC and charging status from the continuous dataset. Cable connection and electric range are not exposed: the verified continuous dataset did not include the cable field, and the VW data dictionary lists the range fields in historical data only.
 - Request status, measurement timestamp and data quality.
 - A conservative "Battery data confirmed fresh" signal requires a real
   field timestamp and validated data, at most 45 minutes old. The flag is

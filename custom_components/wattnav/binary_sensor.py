@@ -7,7 +7,6 @@ from .entity import EnergyEntity
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
     async_add_entities([
-        Signal(c, "plugged", "Cable connected", BinarySensorDeviceClass.PLUG),
         Signal(c, "charging", "Charging", BinarySensorDeviceClass.BATTERY_CHARGING),
         Signal(c, "request_detected", "Data request detected", None, True),
         Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True),

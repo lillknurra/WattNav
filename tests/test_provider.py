@@ -116,6 +116,24 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(result["plugged"].value)
         self.assertTrue(result["charging"].value)
 
+    def test_charging_error_is_not_active_charging(self):
+        data = {"Data": [
+            {"key": "3581f1e0-580b-3f18-aa73-6fbf037b841e",
+             "dataFieldName": "charging_state_report.current_charge_state",
+             "value": "CHARGE_STATE_CHARGING_ERROR",
+             "timestampUtc": NOW.isoformat()},
+        ]}
+        result = parse_payload(data, VIN)
+        self.assertIn("charging", result)
+        self.assertFalse(result["charging"].value)
+
+    def test_unsupported_telemetry_entities_are_not_exposed(self):
+        component_root = ROOT / "custom_components" / "wattnav"
+        sensor_source = (component_root / "sensor.py").read_text(encoding="utf-8")
+        binary_source = (component_root / "binary_sensor.py").read_text(encoding="utf-8")
+        self.assertNotIn('TelemetrySensor(c, "range_km"', sensor_source)
+        self.assertNotIn('Signal(c, "plugged"', binary_source)
+
     def test_soc_invalid_values(self):
         for value in ("255","255.0","-1","nan","inf","foo",True):
             self.assertNotIn("soc",parse_payload({"Data":[{"key":SOC,"value":value}]},VIN))

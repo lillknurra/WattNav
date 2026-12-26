@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.8 - 2026-12-26 (experimental)
+
+- Interpret Volkswagen `CHARGE_STATE_CHARGING_ERROR` as not actively charging;
+  the VW app also reports this state when charging is stopped or unavailable.
+- Remove cable-connected and electric-range entities from the HA device view.
+  The current continuous dataset field report has no cable-state row; the VW
+  Continuous Data Dictionary does not contain the range field path used by
+  WattNav (range appears in the Historical Data Dictionary).
+- Disable previously registered cable-connected and electric-range entities
+  through Home Assistant's entity registry while preserving their unique IDs.
+- Add regression coverage for the VW charging error state and synchronize
+  manifest, diagnostics and installation version references.
+- Live Home Assistant upgrade and Volkswagen validation remain pending.
+
 ## 0.1.7 - 2026-12-26 (experimental)
 
 - Add a WattNav device diagnostic button that writes a dedicated Volkswagen

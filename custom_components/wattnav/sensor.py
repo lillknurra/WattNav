@@ -10,7 +10,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
     async_add_entities([
         TelemetrySensor(c, "soc", "Battery level", SensorDeviceClass.BATTERY, PERCENTAGE),
-        TelemetrySensor(c, "range_km", "Electric range", SensorDeviceClass.DISTANCE, UnitOfLength.KILOMETERS),
         DiagnosticSensor(c, "request_status", "Data request status"),
         DiagnosticSensor(c, "soc_quality", "Battery data quality"),
         DiagnosticSensor(c, "soc_measured_at", "Battery data timestamp", SensorDeviceClass.TIMESTAMP),

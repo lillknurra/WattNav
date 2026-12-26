@@ -234,7 +234,7 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
         elif name in ("charging_state_report.current_charge_state", "charging_state"):
             state = str(value).strip().lower().replace(" ", "").replace("-", "_")
             active = {"charging", "conservationcharging", "charge_state_charging_hv_battery", "charge_state_conservation_charging"}
-            inactive = {"off", "completed", "error", "charge_state_not_ready_for_charging", "charge_state_ready_for_charging", "charge_state_charge_purpose_reached", "charge_state_discharging"}
+            inactive = {"off", "completed", "error", "charge_state_not_ready_for_charging", "charge_state_ready_for_charging", "charge_state_charge_purpose_reached", "charge_state_discharging", "charge_state_charging_error"}
             normalized = True if state in active else False if state in inactive else None
             groups.setdefault("charging", []).append(reading(normalized))
         elif name == "plug_connection_state" or name.endswith(".plug_connection_state"):
