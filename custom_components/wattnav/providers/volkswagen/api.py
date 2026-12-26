@@ -43,6 +43,21 @@ _LOGIN_REDIRECT_STATUSES = frozenset({301, 302, 303})
 _PRESERVE_METHOD_REDIRECT_STATUSES = frozenset({307, 308})
 _CONSENT_GET_REDIRECT_STATUSES = _LOGIN_REDIRECT_STATUSES | _PRESERVE_METHOD_REDIRECT_STATUSES
 _MAX_LOGIN_REDIRECTS = 10
+_IDENTITY_CALLBACK_PATH = "/oidc/v1/oauth/client/callback"
+# Diagnostic vocabulary only, never a permission to visit a URL. Unknown
+# segments/keys are replaced by fixed labels, not copied from the provider.
+_IDENTITY_ROUTE_SEGMENTS = frozenset({
+    "oidc", "oauth", "oauth2", "v1", "v2", "client", "callback", "authorize",
+    "signin-service", "login", "u", "ui", "identifier", "authenticate",
+    "authentication", "consent", "users", "marketing", "marketing-consent",
+    "terms-and-conditions", "termsofuse-page", "account", "accounts",
+    "verify-email", "success", "error", "resume", "continue", "redirect",
+    "session", "mfa", "challenge", "interaction", "sso", "logout",
+})
+_IDENTITY_QUERY_KEYS = (
+    "code", "state", "relayState", "callback", "hmac", "error", "client_id",
+    "redirect_uri", "scope", "scopes", "nonce", "prompt", "response_type",
+)
 
 
 class ApiError(Exception):
@@ -311,7 +326,12 @@ def _login_destination(url: str) -> str:
         parsed = urlparse(url)
         if _is_owner_action(url):
             return "owner_action"
-        if parsed.hostname == "identity.vwgroup.io" and parsed.path == "/oidc/v1/oauth/client/callback":
+        if (
+            parsed.hostname == "identity.vwgroup.io"
+            and parsed.path in (_IDENTITY_CALLBACK_PATH, _IDENTITY_CALLBACK_PATH + "/")
+            and not parsed.fragment
+            and not parsed.params
+        ):
             return "identity_callback"
         if _is_portal_callback(url):
             return "callback"
@@ -320,6 +340,46 @@ def _login_destination(url: str) -> str:
         return "identity_other"
     except (ApiError, ValueError):
         return "blocked"
+
+
+def _identity_redirect_signature(url: str) -> tuple[str, str, str]:
+    """Fixed-label route shape and recognized query-key presence, no values.
+
+    This is diagnostic only. It never authorizes or normalizes a destination.
+    No arbitrary path segments, query names, fragments or hostnames escape.
+    Bound parsing/output even if the server responds with a very long URL.
+    """
+    if len(url) > 8192:
+        return "none", "oversize", "none"
+    try:
+        _assert_vw_url(url)
+        parsed = urlparse(url)
+        if parsed.hostname not in IDENTITY_HOSTS:
+            return "none", "none", "none"
+        host = "classic" if parsed.hostname == "identity.vwgroup.io" else "group"
+        segments = parsed.path.split("/")[1:]
+        if len(segments) > 12:
+            route = "oversize"
+        else:
+            route = "/".join(
+                segment if segment in _IDENTITY_ROUTE_SEGMENTS
+                else "empty" if not segment else "redacted"
+                for segment in segments
+            ) or "root"
+        try:
+            keys = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=64)
+        except ValueError:
+            return host, route, "oversize"
+        labels = [key for key in _IDENTITY_QUERY_KEYS if key in keys]
+        if keys.keys() - set(_IDENTITY_QUERY_KEYS):
+            labels.append("other")
+        if parsed.fragment:
+            labels.append("fragment")
+        if parsed.params:
+            labels.append("params")
+        return host, route, "+".join(labels) or "none"
+    except (ApiError, ValueError):
+        return "none", "none", "none"
 
 
 def _check_consent_landing_response(resp) -> None:
@@ -443,6 +503,9 @@ class EudaApiClient:
         self._auth_http: int | str = "none"
         self._auth_redirect = "none"
         self._auth_target = "none"
+        self._auth_identity_host = "none"
+        self._auth_identity_route = "none"
+        self._auth_identity_query = "none"
         self._auth_callback_cookie = "not_checked"
 
     def _record_auth_response(self, resp) -> None:
@@ -463,7 +526,13 @@ class EudaApiClient:
                 self._auth_target = "missing"
             else:
                 try:
-                    self._auth_target = _login_destination(urljoin(str(resp.url), location))
+                    target = urljoin(str(resp.url), location)
+                    self._auth_target = _login_destination(target)
+                    (
+                        self._auth_identity_host,
+                        self._auth_identity_route,
+                        self._auth_identity_query,
+                    ) = _identity_redirect_signature(target)
                 except ValueError:
                     self._auth_target = "blocked"
 
@@ -479,9 +548,11 @@ class EudaApiClient:
 
     def _log_login_failure(self, outcome: str) -> None:
         _AUTH_LOGGER.warning(
-            "Volkswagen login: stage=%s outcome=%s http=%s redirect=%s target=%s callback_cookie=%s",
+            "Volkswagen login: stage=%s outcome=%s http=%s redirect=%s target=%s callback_cookie=%s "
+            "identity_host=%s identity_route=%s identity_query=%s",
             self._auth_stage, outcome, self._auth_http, self._auth_redirect,
             self._auth_target, self._auth_callback_cookie,
+            self._auth_identity_host, self._auth_identity_route, self._auth_identity_query,
         )
 
     # -- low level ---------------------------------------------------------

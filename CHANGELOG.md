@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5 - 2026-12-26 (experimental)
+
+- Diagnose the reported consent landing 302 to an unrecognized Identity route:
+  report the known Identity host, a fixed-vocabulary route shape and recognized
+  query-key presence. Redact unknown segments and names; never log values, URLs,
+  credentials, cookies or page contents. Unknown destinations remain blocked.
+- Recognize the exact classic Identity OAuth callback with one optional trailing
+  slash (no fragment or path parameters), retaining callback-cookie and owner-consent checks.
+  Add synthetic regression tests for the reported failure, narrow callback
+  compatibility, blocked variants and diagnostic privacy.
+- No automatic consent or terms actions, no data-request writes and no vehicle
+  or electrical control. Live authentication and HA validation remain pending;
+  the real redirect destination has not yet been identified.
+
 ## 0.1.4 - 2026-12-26 (experimental)
 
 - Permit method-preserving HTTP 307/308 redirects only from the validated

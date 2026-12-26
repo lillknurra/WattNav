@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.4:** Volkswagen EU Data Act telemetry only. No charger,
+> **Experimental v0.1.5:** Volkswagen EU Data Act telemetry only. No charger,
 > inverter, battery or vehicle control. Live authentication and Home Assistant
 > installation still require validation. WattNav is an independent community
 > project, not affiliated with Volkswagen or Home Assistant.
@@ -20,9 +20,9 @@ Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Select the published
-tag 0.1.4 (not a commit SHA). If already installed from a commit, use the update or version picker to
+tag 0.1.5 (not a commit SHA). If already installed from a commit, use the update or version picker to
 install the tag explicitly. Verify that both installed and latest versions
-show 0.1.4; keep prereleases enabled while testing experimental builds.
+show 0.1.5; keep prereleases enabled while testing experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
 WattNav is not listed in the official Marketplace catalog yet.
@@ -67,7 +67,8 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 
 If login fails, share only the sanitized `Volkswagen login:` warning from HA
 Core logs. It includes a stage, HTTP status, redirect and target categories,
-and callback cookie presence (never values).
+callback cookie presence, and a redacted Identity route signature (known host,
+fixed-vocabulary path segments and recognized query-key presence; no values).
 
 See [Swedish installation instructions](docs/installation-sv.md) and
 [request API investigation](docs/vw-request-probe-sv.md).

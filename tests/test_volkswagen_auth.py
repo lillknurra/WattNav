@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "custom_components/wattnav/providers"))
 
 from volkswagen.api import (
     ApiError, AuthError, ConsentRequiredError, EudaApiClient, LoginError,
-    LoginFlowError, _require_owner_action,
+    LoginFlowError, _require_owner_action, _identity_redirect_signature,
 )
 from volkswagen.brands import get_brand
 from volkswagen.client import request_identifier
@@ -217,6 +217,79 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                     page.text.assert_not_awaited()
                     page.release.assert_called_once()
 
+    async def test_reported_302_from_consent_is_diagnosed_without_following(self):
+        target = (IDP + "/signin-service/v2/login/unknown-private/continue"
+                  "?relayState=private-state&private-key=private-value#private-fragment")
+        page = Response(CONSENT, 302, location=target)
+        self.setup_classic(page)
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(LoginFlowError):
+                await self.client.async_login()
+        self.assertIn("stage=consent_landing outcome=flow_changed http=302 redirect=standard target=identity_other", logs.output[0])
+        self.assertIn("identity_host=classic identity_route=signin-service/v2/login/redacted/continue identity_query=relayState+other+fragment", logs.output[0])
+        self.assertNotIn("private", logs.output[0])
+        self.assertNotIn("https://", logs.output[0])
+        self.assertEqual(self.session.get.await_count, 3)
+        self.assertEqual(self.session.post.call_count, 2)
+        page.text.assert_not_awaited()
+        self.assertFalse(self.client._logged_in)
+
+    async def test_classic_identity_callback_trailing_slash(self):
+        for status in (302, 307, 308):
+            with self.subTest(status=status):
+                self.session.reset_mock()
+                target = IDP + "/oidc/v1/oauth/client/callback/?code=fixture"
+                page = Response(CONSENT, status, location=target)
+                self.setup_classic(page)
+                self.session.get.side_effect = [
+                    Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM),
+                    page, Response(target, 302, location=CALLBACK),
+                    Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+                ]
+                await self.client.async_login()
+                self.assertTrue(self.client._logged_in)
+                self.assertEqual(self.session.post.call_count, 2)
+                self.assertEqual(self.session.get.await_count, 5)
+                self.assertEqual(self.session.get.call_args_list[3].args[0], target)
+
+    async def test_similar_callback_routes_remain_blocked(self):
+        for target in (
+            IDP + "/oidc/v1/oauth/client/callback//?code=fixture",
+            IDP + "/oidc/v1/oauth/client/callback/approve",
+            IDP + "/oidc/v1/oauth/client/callback%2F",
+            IDP + "/oidc/v1/oauth/client/callback/#private",
+            IDP + "/oidc/v1/oauth/client/callback/;private",
+            "https://group.identity.vwgroup.io/oidc/v1/oauth/client/callback/",
+        ):
+            with self.subTest(target=target):
+                self.session.reset_mock()
+                page = Response(CONSENT, 302, location=target)
+                self.setup_classic(page)
+                with self.assertRaises(LoginFlowError):
+                    await self.client.async_login()
+                self.assertEqual(self.session.get.await_count, 3)
+                self.assertEqual(self.session.post.call_count, 2)
+                self.assertFalse(self.client._logged_in)
+
+    def test_identity_signature_redacts_unrecognized_input_and_is_bounded(self):
+        self.assertEqual(
+            _identity_redirect_signature("https://group.identity.vwgroup.io/authorize?nonce=private&state=private"),
+            ("group", "authorize", "state+nonce"),
+        )
+        self.assertEqual(
+            _identity_redirect_signature(IDP + "/oidc/private%2Fcallback?private=private"),
+            ("classic", "oidc/redacted", "other"),
+        )
+        self.assertEqual(_identity_redirect_signature(IDP + "/" + "private/" * 13),
+                         ("classic", "oversize", "none"))
+        self.assertEqual(_identity_redirect_signature(IDP + "/" + "x" * 8192),
+                         ("none", "oversize", "none"))
+        self.assertEqual(_identity_redirect_signature(IDP + "/authorize?" + "x=private&" * 65),
+                         ("classic", "authorize", "oversize"))
+        for url in ("http://identity.vwgroup.io/authorize", "https://evil.invalid/authorize",
+                    "https://private@identity.vwgroup.io/authorize", "https://[malformed"):
+            self.assertEqual(_identity_redirect_signature(url), ("none", "none", "none"))
+
     async def test_passive_get_portal_callback_trailing_slash(self):
         page = Response(CONSENT, 302, location=CALLBACK + "/?code=synthetic")
         self.setup_classic(page)
@@ -319,6 +392,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                 await self.client.async_login()
         self.assertIn("stage=identity_callback outcome=network http=none redirect=none target=none", logs.output[0])
         self.assertNotIn("synthetic-private", logs.output[0])
+        self.assertIn("identity_host=none identity_route=none identity_query=none", logs.output[0])
         self.assertFalse(self.client._logged_in)
 
     async def test_only_exact_passive_consent_landing_allowed(self):
