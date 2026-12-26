@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.9:** Volkswagen EU Data Act and Peugeot/Stellantis via existing HA entities; no charger,
+> **Experimental v0.2.0:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee via existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -11,7 +11,7 @@
 > or Home Assistant.
 
 WattNav is intended to bring vehicle telemetry, charging coordination, energy
-prices and household energy optimization together in one integration. This release remains read-only vehicle telemetry.
+prices and household energy optimization together in one integration. This release remains read-only vehicle and charger telemetry.
 
 ## Install
 
@@ -21,10 +21,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.1.9 is published,
-select tag 0.1.9 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.2.0 is published,
+select tag 0.2.0 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.1.9; keep prereleases enabled while testing
+installed and latest versions show 0.2.0; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -61,6 +61,32 @@ Install and authenticate the independent [Stellantis Vehicles](https://github.co
 WattNav reads HA's existing cached states every minute. It does not claim that a recent HA update proves fresh vehicle data: measurement time remains unknown, and volatile readings older than 45 minutes by HA observation are unavailable. SOC may be displayed as last reported. The upstream integration owns authentication, access costs (if any), and polling behavior; its status semantics and real account access require validation. If a selected entity is renamed or removed, restore the source ID or remove and re-add the Peugeot entry. This does not affect Volkswagen.
 
 Direct end-user API access is [available on request](https://developer.groupe-psa.io/webapi/b2c/quickstart/connect/) and requires app registration; cost-free continuous direct access is not verified. No paid intermediary, mobile app credential replay or automatic consent is included.
+
+### Easee chargers and vehicle assignment
+
+1. Set up [Easee](https://github.com/nordicopen/easee_hass) in HA first.
+2. Add a WattNav entry → **Easee (HA)**. Name the charger and select its Status
+   and Power sensors, optionally Session Energy, Pilot Mode and Online. Select
+   matching actual charger readings, not Equalizer, circuit, or lifetime values.
+   WattNav verifies upstream platform, device and semantic translation keys.
+3. Repeat for each charger. Open Configure on each WattNav charger entry and
+   select a configured VW/Peugeot, Guest (unknown vehicle), or clear assignment.
+   A known car cannot be assigned to two chargers; clear the old assignment
+   before moving it. Guest assignments are independent for each charger.
+4. Check the charger device's assignment (vehicle name in attributes), reported
+   status, plug, charging, AC power and optional session energy against Easee.
+
+Assignment persists locally across restart; it is **manual intent, not proof
+of physical identity**. Verify/change it every time a vehicle connects.
+It does not change vehicle telemetry or calculate a charge schedule.
+WattNav reads HA's cache every 30 seconds; reports older than 10 minutes,
+unknown units, conflicting plug status or offline states cannot establish
+a live signal. HA's report timestamp is not the physical measurement time.
+Status and power remain distinct: reported charging is not proof of energy
+flow, and session energy is not a lifetime meter. If a selected entity is
+renamed or removed, restore its ID or re-add the charger. No commands, new
+Easee login, load balancing changes or automatic vehicle identification.
+Equalizer inputs and energy planning remain future work.
 
 ### Entities and privacy
 

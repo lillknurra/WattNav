@@ -43,9 +43,9 @@
         }
       },
       "user": {
-        "title": "Choose vehicle provider",
+        "title": "Choose source",
         "data": {
-          "provider": "Vehicle provider"
+          "provider": "Source"
         }
       },
       "stellantis": {
@@ -57,6 +57,18 @@
           "range_km": "Electric range",
           "charging": "Charging (binary sensor)",
           "plugged": "Cable connected (binary sensor)"
+        }
+      },
+      "easee": {
+        "title": "Easee charger",
+        "description": "Install Easee in Home Assistant first. Select Status and Power from the same charger, plus optional Session Energy, Pilot Mode and Online. Use the actual charger, not the Equalizer; no credentials or commands. Add each charger separately.",
+        "data": {
+          "nickname": "Charger name",
+          "status": "Status",
+          "power_kw": "Actual power (W/kW)",
+          "session_kwh": "Session energy (Wh/kWh)",
+          "pilot": "Pilot mode",
+          "online": "Online"
         }
       }
     },
@@ -70,10 +82,11 @@
       "request_not_detected": "No request identifier could be confirmed. Wait or complete the setup while waiting.",
       "wrong_account": "The existing car was not found on this account.",
       "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue.",
-      "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle."
+      "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle.",
+      "invalid_easee_sources": "Select the matching Easee sensors from one charger. Check that the selected sensors represent status, actual power and the optional fields, not circuit or lifetime values."
     },
     "abort": {
-      "already_configured": "This vehicle is already configured.",
+      "already_configured": "This device is already configured.",
       "reauth_successful": "Volkswagen account updated."
     }
   },
@@ -181,6 +194,61 @@
           "data_received": "Data received",
           "waiting_for_data": "Waiting for data"
         }
+      },
+      "easee_status": {
+        "name": "Reported charger status",
+        "state": {
+          "awaiting_start": "Awaiting start",
+          "charging": "Charging",
+          "ready_to_charge": "Ready to charge",
+          "completed": "Completed",
+          "awaiting_load_balancing": "Awaiting load balancing",
+          "awaiting_scheduled_start": "Awaiting scheduled start",
+          "awaiting_smart_start": "Awaiting smart start",
+          "paused_due_to_equalizer": "Paused by Equalizer",
+          "awaiting_authentication": "Awaiting authentication",
+          "awaiting_authorization": "Awaiting authorization",
+          "disconnected": "Disconnected",
+          "error": "Error",
+          "offline": "Offline",
+          "authenticating": "Authenticating",
+          "de_authorizing": "Removing authorization",
+          "erratic_ev": "Erratic vehicle",
+          "error_dead_powerboard": "Power board error",
+          "error_overcurrent": "Overcurrent error",
+          "error_pen_fault": "PEN fault",
+          "error_temperature_too_high": "High temperature error",
+          "searching_for_master": "Searching for master",
+          "start_charging": "Starting charging",
+          "stop_charging": "Stopping charging"
+        }
+      },
+      "easee_assignment": {
+        "name": "Vehicle assignment",
+        "state": {
+          "unassigned": "Unassigned",
+          "guest": "Guest / unknown vehicle",
+          "known": "Manually assigned",
+          "conflict": "Conflicting assignment",
+          "missing_vehicle": "Vehicle missing"
+        }
+      },
+      "easee_power_kw": {
+        "name": "Charger power"
+      },
+      "easee_session_kwh": {
+        "name": "Session energy"
+      },
+      "easee_checked_at": {
+        "name": "Last HA source check"
+      },
+      "easee_source_quality": {
+        "name": "Charger source quality",
+        "state": {
+          "observed": "HA observation",
+          "unavailable": "Missing or stale",
+          "offline": "Offline"
+        }
       }
     },
     "binary_sensor": {
@@ -195,12 +263,36 @@
       },
       "soc_fresh": {
         "name": "Battery data confirmed fresh"
+      },
+      "easee_plugged": {
+        "name": "Charger connected"
+      },
+      "easee_charging": {
+        "name": "Reported charger charging"
       }
     },
     "button": {
       "field_report": {
         "name": "Create field report"
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Assign vehicle",
+        "description": "Choose the car manually, use Guest for an unknown vehicle, or clear the assignment. A saved assignment is not proof of vehicle identity. Verify or change it whenever a car is connected. No charger commands are sent. Clear another charger's assignment first to move a known car.",
+        "data": {
+          "assignment": "Vehicle"
+        }
+      }
+    },
+    "error": {
+      "conflict": "This vehicle is already assigned to another charger.",
+      "missing_vehicle": "The selected vehicle is no longer available."
+    },
+    "abort": {
+      "options_not_supported": "Options are only available for Easee chargers."
     }
   }
 }

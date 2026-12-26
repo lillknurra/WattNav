@@ -134,6 +134,19 @@ Direct access remains an open research item: official B2C requires application
 registration and requested access; free continuous direct access is unverified.
 Do not add control or wakeups.
 
+0.2.0 adds separate Easee charger entries through existing HA entities
+with semantic registry keys (easee_status, power, session_energy, pilot_mode,
+online) and per-charger source device checks. Require status and power;
+optional pilot corroborates connection, optional online gates telemetry.
+Use the HA observation time, never an assumed physical measurement; expire at
+10 minutes even when an old observation is still cached. Keep reported status,
+actual AC power and session energy separate. Manual association is persisted
+local intent, not detection; multiple guest cars are independent, known cars
+are unique across chargers, missing/conflicting assignments are explicit.
+No automatic identity, no charger controls, no Equalizer inputs or planning
+in this release; the next advisory milestone requires confirmed session
+association and source semantics before any schedule can rely on them.
+
 VW timestamp investigation: the supplied continuous data dictionary defines
 unique UUIDs but not report groups linking each signal to a capture-time UUID.
 The flat data export has multiple generic capture-time keys and separate

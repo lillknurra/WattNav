@@ -6,16 +6,18 @@ import re
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig,
     TextSelector, TextSelectorConfig, TextSelectorType,
     EntitySelector, EntitySelectorConfig,
 )
 
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, PORTAL
+from .providers.easee import model as easee
 from .providers.stellantis.model import SOURCE_DOMAINS, SOURCE_PLATFORM, validate_sources
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError, LoginFlowError
 from .providers.volkswagen.client import make_client, new_session, request_identifier, validate_vin
@@ -92,6 +94,8 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
+            if user_input.get("provider") == "easee":
+                return await self.async_step_easee()
             if user_input.get("provider") == "stellantis":
                 return await self.async_step_stellantis()
             if user_input.get("provider") == "volkswagen":
@@ -100,8 +104,36 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Required("provider"): SelectSelector(SelectSelectorConfig(options=[
                 SelectOptionDict(value="volkswagen", label="Volkswagen"),
                 SelectOptionDict(value="stellantis", label="Peugeot / Stellantis (HA)"),
+                SelectOptionDict(value="easee", label="Easee (HA)"),
             ]))
         }))
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return WattNavOptionsFlow()
+
+    async def async_step_easee(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            sources = {key: user_input[key] for key in easee.SOURCE_KEYS if user_input.get(key)}
+            try:
+                device_id = easee.validate_sources(sources, er.async_get(self.hass).async_get)
+            except ValueError:
+                errors["base"] = "invalid_easee_sources"
+            else:
+                await self.async_set_unique_id(f"easee_{device_id}")
+                self._abort_if_unique_id_configured()
+                nickname = user_input.get("nickname", "").strip()[:100] or "Easee"
+                return self.async_create_entry(title=nickname, data={
+                    "provider": "easee", "source_device": device_id,
+                    "nickname": nickname, "sources": sources,
+                })
+        fields = {vol.Optional("nickname"): str}
+        for key, (domain, _) in easee.SOURCE_KEYS.items():
+            field = vol.Required(key) if key in easee.REQUIRED else vol.Optional(key)
+            fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=easee.SOURCE_PLATFORM))
+        return self.async_show_form(step_id="easee", data_schema=vol.Schema(fields), errors=errors)
 
     async def async_step_stellantis(self, user_input=None) -> ConfigFlowResult:
         errors = {}
@@ -212,3 +244,33 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="reauth_confirm", errors=errors,
                                     description_placeholders={"portal": PORTAL},
                                     data_schema=credentials_schema(entry.data))
+
+
+class WattNavOptionsFlow(OptionsFlow):
+    """Only modify local charger association; never call a charger service."""
+
+    async def async_step_init(self, user_input=None):
+        if self.config_entry.data.get("provider") != "easee":
+            return self.async_abort(reason="options_not_supported")
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        errors = {}
+        options = [SelectOptionDict(value=easee.ASSIGNMENT_NONE, label="Unassigned / Ej tilldelad"),
+                   SelectOptionDict(value=easee.ASSIGNMENT_GUEST, label="Guest / Okänd bil")]
+        options.extend(SelectOptionDict(value=entry.entry_id, label=entry.title)
+                       for entry in easee.vehicle_entries(entries).values())
+        if user_input is not None:
+            selection = user_input["assignment"]
+            status, _ = easee.assignment_state(entries, self.config_entry, selection)
+            if status in {"conflict", "missing_vehicle"}:
+                errors["base"] = status
+            else:
+                return self.async_create_entry(title="", data={
+                    **self.config_entry.options, "assignment": selection,
+                })
+        selected = self.config_entry.options.get("assignment", easee.ASSIGNMENT_NONE)
+        if selected not in {option["value"] for option in options}:
+            selected = easee.ASSIGNMENT_NONE
+        return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema({
+            vol.Required("assignment", default=selected): SelectSelector(
+                SelectSelectorConfig(options=options)),
+        }))
