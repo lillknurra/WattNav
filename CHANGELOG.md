@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.7 - 2026-12-26 (experimental)
+
+- Add a WattNav device diagnostic button that writes a dedicated Volkswagen
+  field report to the Home Assistant configuration directory on user request.
+- Include validated field IDs, allowlisted field paths, JSON value types, and
+  bounded charging, plug and range-unit tokens for mapping review. Exclude VIN,
+  account data, timestamps, numeric telemetry values, arbitrary field names,
+  URLs, filenames, credentials and raw dataset content.
+- Add regression tests for field normalization, report privacy and file writing.
+- The report button and file retrieval have not yet been validated in a live
+  Home Assistant instance. The integration remains read-only.
+
 ## 0.1.6 - 2026-12-26 (experimental)
 
 - Recognize only the exact classic Identity OAuth callback `/success` continuation

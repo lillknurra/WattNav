@@ -38,6 +38,16 @@ def make_zip(payload):
     return output.getvalue()
 
 
+class ReleaseMetadataTests(unittest.TestCase):
+    def test_manifest_diagnostics_and_changelog_versions_match(self):
+        manifest = json.loads((ROOT / "custom_components/wattnav/manifest.json").read_text())
+        diagnostics = (ROOT / "custom_components/wattnav/diagnostics.py").read_text()
+        changelog = (ROOT / "CHANGELOG.md").read_text()
+        version = manifest["version"]
+        self.assertIn(f'"version": "{version}"', diagnostics)
+        self.assertTrue(changelog.startswith(f"# Changelog\\n\\n## {version} - "))
+
+
 class ModelTests(unittest.TestCase):
     def test_field_report_is_specific_and_redacted(self):
         inventory, truncated = inspect_field_inventory(PAYLOAD)
