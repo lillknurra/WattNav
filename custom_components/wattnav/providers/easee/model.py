@@ -11,6 +11,7 @@ SOURCE_KEYS = {
     "session_kwh": ("sensor", "session_energy"),
     "pilot": ("sensor", "pilot_mode"),
     "online": ("binary_sensor", "online"),
+    "equalizer_limit_a": ("sensor", "equalizer_limit"),
 }
 REQUIRED = {"status", "power_kw"}
 MAX_OBSERVATION_AGE = timedelta(minutes=10)
@@ -73,6 +74,8 @@ def normalize(key, state, now):
         value = raw if raw in {"a", "b", "c", "d", "f"} else None
     elif key == "online":
         value = {"on": True, "off": False}.get(raw)
+    elif key == "equalizer_limit_a":
+        value = number(raw, 0, 1000) if state.attributes.get("unit_of_measurement") == "A" else None
     else:
         units = {"W": .001, "kW": 1} if key == "power_kw" else {"Wh": .001, "kWh": 1}
         factor = units.get(state.attributes.get("unit_of_measurement"))

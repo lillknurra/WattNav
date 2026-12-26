@@ -6,7 +6,7 @@ import re
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig,
     TextSelector, TextSelectorConfig, TextSelectorType,
@@ -14,10 +14,12 @@ from homeassistant.helpers.selector import (
 )
 
 from homeassistant.core import callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import DOMAIN, PORTAL
 from .providers.easee import model as easee
+from .providers.equalizer import model as equalizer
+from .providers.sources import effective_sources, updated_source_options
 from .providers.stellantis.model import SOURCE_DOMAINS, SOURCE_PLATFORM, validate_sources
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError, LoginFlowError
 from .providers.volkswagen.client import make_client, new_session, request_identifier, validate_vin
@@ -83,6 +85,39 @@ async def check_request(data, vin):
 ERRORS = (ApiError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError)
 
 
+DEFAULT_NAMES = {"easee": "Easee", "stellantis": "Peugeot", "equalizer": "Easee Equalizer"}
+
+
+def source_spec(provider):
+    if provider == "stellantis":
+        return SOURCE_DOMAINS, {"soc"}, SOURCE_PLATFORM
+    model = easee if provider == "easee" else equalizer
+    return {key: domain for key, (domain, _) in model.SOURCE_KEYS.items()}, model.REQUIRED, model.SOURCE_PLATFORM
+
+
+def selected_sources(provider, user_input):
+    domains, _, _ = source_spec(provider)
+    return {key: user_input[key] for key in domains if user_input.get(key)}
+
+
+def source_schema(provider, nickname=False):
+    domains, required, platform = source_spec(provider)
+    fields = {vol.Optional("nickname"): str} if nickname else {}
+    for key, domain in domains.items():
+        field = vol.Required(key) if key in required else vol.Optional(key)
+        fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=platform))
+    return vol.Schema(fields)
+
+
+def validate_ha_sources(hass, provider, sources):
+    lookup = er.async_get(hass).async_get
+    if provider == "stellantis":
+        return validate_sources(sources, lookup)
+    if provider == "equalizer":
+        return equalizer.validate_sources(sources, lookup, dr.async_get(hass).async_get)
+    return easee.validate_sources(sources, lookup)
+
+
 class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -94,6 +129,8 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
+            if user_input.get("provider") == "equalizer":
+                return await self.async_step_equalizer()
             if user_input.get("provider") == "easee":
                 return await self.async_step_easee()
             if user_input.get("provider") == "stellantis":
@@ -105,6 +142,7 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                 SelectOptionDict(value="volkswagen", label="Volkswagen"),
                 SelectOptionDict(value="stellantis", label="Peugeot / Stellantis (HA)"),
                 SelectOptionDict(value="easee", label="Easee (HA)"),
+                SelectOptionDict(value="equalizer", label="Easee Equalizer (HA)"),
             ]))
         }))
 
@@ -114,48 +152,32 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
         return WattNavOptionsFlow()
 
     async def async_step_easee(self, user_input=None):
-        errors = {}
-        if user_input is not None:
-            sources = {key: user_input[key] for key in easee.SOURCE_KEYS if user_input.get(key)}
-            try:
-                device_id = easee.validate_sources(sources, er.async_get(self.hass).async_get)
-            except ValueError:
-                errors["base"] = "invalid_easee_sources"
-            else:
-                await self.async_set_unique_id(f"easee_{device_id}")
-                self._abort_if_unique_id_configured()
-                nickname = user_input.get("nickname", "").strip()[:100] or "Easee"
-                return self.async_create_entry(title=nickname, data={
-                    "provider": "easee", "source_device": device_id,
-                    "nickname": nickname, "sources": sources,
-                })
-        fields = {vol.Optional("nickname"): str}
-        for key, (domain, _) in easee.SOURCE_KEYS.items():
-            field = vol.Required(key) if key in easee.REQUIRED else vol.Optional(key)
-            fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=easee.SOURCE_PLATFORM))
-        return self.async_show_form(step_id="easee", data_schema=vol.Schema(fields), errors=errors)
+        return await self._ha_source_step("easee", user_input)
 
-    async def async_step_stellantis(self, user_input=None) -> ConfigFlowResult:
+    async def async_step_equalizer(self, user_input=None):
+        return await self._ha_source_step("equalizer", user_input)
+
+    async def async_step_stellantis(self, user_input=None):
+        return await self._ha_source_step("stellantis", user_input)
+
+    async def _ha_source_step(self, provider, user_input):
         errors = {}
         if user_input is not None:
-            sources = {key: user_input[key] for key in SOURCE_DOMAINS if user_input.get(key)}
+            sources = selected_sources(provider, user_input)
             try:
-                device_id = validate_sources(sources, er.async_get(self.hass).async_get)
+                device_id = validate_ha_sources(self.hass, provider, sources)
             except ValueError:
-                errors["base"] = "invalid_stellantis_sources"
+                errors["base"] = f"invalid_{provider}_sources"
             else:
-                await self.async_set_unique_id(f"stellantis_{device_id}")
+                await self.async_set_unique_id(f"{provider}_{device_id}")
                 self._abort_if_unique_id_configured()
-                nickname = user_input.get("nickname", "").strip()[:100] or "Peugeot"
+                nickname = user_input.get("nickname", "").strip()[:100] or DEFAULT_NAMES[provider]
                 return self.async_create_entry(title=nickname, data={
-                    "provider": "stellantis", "source_device": device_id,
+                    "provider": provider, "source_device": device_id,
                     "nickname": nickname, "sources": sources,
                 })
-        fields = {vol.Optional("nickname"): str}
-        for key, domain in SOURCE_DOMAINS.items():
-            field = vol.Required(key) if key == "soc" else vol.Optional(key)
-            fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=SOURCE_PLATFORM))
-        return self.async_show_form(step_id="stellantis", data_schema=vol.Schema(fields), errors=errors)
+        return self.async_show_form(step_id=provider, data_schema=source_schema(provider, nickname=True),
+                                    errors=errors)
 
     async def async_step_volkswagen(self, user_input=None) -> ConfigFlowResult:
         errors = {}
@@ -246,10 +268,45 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                                     data_schema=credentials_schema(entry.data))
 
 
-class WattNavOptionsFlow(OptionsFlow):
-    """Only modify local charger association; never call a charger service."""
+class WattNavOptionsFlow(OptionsFlowWithReload):
+    """Modify local source mappings and association; reload only this entry."""
 
     async def async_step_init(self, user_input=None):
+        provider = self.config_entry.data.get("provider")
+        if provider == "easee":
+            return self.async_show_menu(step_id="init", menu_options=["assignment", "easee_sources"])
+        if provider in ("stellantis", "equalizer"):
+            return await self._source_step(provider, None)
+        return self.async_abort(reason="options_not_supported")
+
+    async def async_step_easee_sources(self, user_input=None):
+        return await self._source_step("easee", user_input)
+
+    async def async_step_stellantis_sources(self, user_input=None):
+        return await self._source_step("stellantis", user_input)
+
+    async def async_step_equalizer_sources(self, user_input=None):
+        return await self._source_step("equalizer", user_input)
+
+    async def _source_step(self, provider, user_input):
+        if self.config_entry.data.get("provider") != provider:
+            return self.async_abort(reason="options_not_supported")
+        errors = {}
+        if user_input is not None:
+            try:
+                options = updated_source_options(
+                    self.config_entry, selected_sources(provider, user_input),
+                    lambda sources: validate_ha_sources(self.hass, provider, sources),
+                )
+            except ValueError:
+                errors["base"] = f"invalid_{provider}_sources"
+            else:
+                return self.async_create_entry(title="", data=options)
+        schema = self.add_suggested_values_to_schema(
+            source_schema(provider), effective_sources(self.config_entry))
+        return self.async_show_form(step_id=f"{provider}_sources", errors=errors, data_schema=schema)
+
+    async def async_step_assignment(self, user_input=None):
         if self.config_entry.data.get("provider") != "easee":
             return self.async_abort(reason="options_not_supported")
         entries = self.hass.config_entries.async_entries(DOMAIN)
@@ -270,7 +327,7 @@ class WattNavOptionsFlow(OptionsFlow):
         selected = self.config_entry.options.get("assignment", easee.ASSIGNMENT_NONE)
         if selected not in {option["value"] for option in options}:
             selected = easee.ASSIGNMENT_NONE
-        return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema({
+        return self.async_show_form(step_id="assignment", errors=errors, data_schema=vol.Schema({
             vol.Required("assignment", default=selected): SelectSelector(
                 SelectSelectorConfig(options=options)),
         }))

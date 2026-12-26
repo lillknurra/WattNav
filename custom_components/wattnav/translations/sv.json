@@ -61,13 +61,27 @@
       },
       "easee": {
         "title": "Easee-laddbox",
-        "description": "Installera Easee i Home Assistant först. Välj Status och Effekt från samma laddbox samt valfritt Sessionsenergi, Pilot Mode och Online. Välj själva laddboxen, inte Equalizer. Ingen inloggning eller styrning. Lägg till varje laddbox separat.",
+        "description": "Installera Easee i Home Assistant först. Välj Status och Effekt från samma laddbox samt valfritt Sessionsenergi, Pilot Mode och Online. Välj själva laddboxen, inte Equalizer. Ingen inloggning eller styrning. Lägg till varje laddbox separat. Om huvudladdboxen har Equalizer-begränsning kan den väljas. Den är inte ledig kapacitet.",
         "data": {
           "nickname": "Laddboxens namn",
           "status": "Status",
           "power_kw": "Faktisk effekt (W/kW)",
           "session_kwh": "Sessionsenergi (Wh/kWh)",
           "pilot": "Pilotläge",
+          "online": "Online",
+          "equalizer_limit_a": "Rapporterad Equalizer-gräns (A, endast huvudladdbox)"
+        }
+      },
+      "equalizer": {
+        "title": "Easee Lastvakt",
+        "description": "Välj Lastvaktens ursprungliga Easee-entiteter för importerad och exporterad effekt från samma enhet. Valfritt: Ström, Spänning, Max kontinuerlig gräns och Online. Ström och spänning läses per fas ur originalsensorernas attribut, inte maxvärdet eller mallhjälpare. Ingen styrning.",
+        "data": {
+          "nickname": "Lastvaktens namn",
+          "import_kw": "Importerad aktiv effekt (W/kW)",
+          "export_kw": "Exporterad aktiv effekt (W/kW)",
+          "current": "Ström (A, Easees originalsensor)",
+          "voltage": "Spänning (V, Easees originalsensor)",
+          "max_current_a": "Max kontinuerlig gräns (A)",
           "online": "Online"
         }
       }
@@ -83,7 +97,8 @@
       "wrong_account": "Befintlig bil hittades inte på kontot.",
       "login_flow_changed": "Volkswagen gav ett oväntat inloggningssvar. Dina uppgifter kunde inte verifieras. Försök igen senare eller rapportera integrationsfelet.",
       "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil.",
-      "invalid_easee_sources": "Välj rätt Easee-entiteter från en och samma laddbox. Kontrollera att de avser status, faktisk effekt och de valfria fälten, inte krets- eller livstidsvärden."
+      "invalid_easee_sources": "Välj rätt Easee-entiteter från en och samma laddbox. Kontrollera att de avser status, faktisk effekt och de valfria fälten, inte krets- eller livstidsvärden.",
+      "invalid_equalizer_sources": "Välj rätt ursprungliga Easee-entiteter från en och samma Lastvakt."
     },
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
@@ -249,6 +264,47 @@
           "unavailable": "Saknas eller inaktuell",
           "offline": "Frånkopplad från nätet"
         }
+      },
+      "easee_equalizer_limit_a": {
+        "name": "Rapporterad Equalizer-gräns för laddbox"
+      },
+      "equalizer_import_kw": {
+        "name": "Importerad aktiv effekt"
+      },
+      "equalizer_export_kw": {
+        "name": "Exporterad aktiv effekt"
+      },
+      "equalizer_max_current_a": {
+        "name": "Rapporterad max kontinuerlig ström"
+      },
+      "equalizer_checked_at": {
+        "name": "Senaste kontroll av HA-källa"
+      },
+      "equalizer_source_quality": {
+        "name": "Lastvaktens källstatus",
+        "state": {
+          "observed": "HA-observation",
+          "unavailable": "Saknas eller inaktuell",
+          "offline": "Frånkopplad från nätet"
+        }
+      },
+      "equalizer_current_l1": {
+        "name": "Rapporterad ström L1"
+      },
+      "equalizer_voltage_l1": {
+        "name": "Rapporterad spänning L1–N"
+      },
+      "equalizer_current_l2": {
+        "name": "Rapporterad ström L2"
+      },
+      "equalizer_voltage_l2": {
+        "name": "Rapporterad spänning L2–N"
+      },
+      "equalizer_current_l3": {
+        "name": "Rapporterad ström L3"
+      },
+      "equalizer_voltage_l3": {
+        "name": "Rapporterad spänning L3–N"
       }
     },
     "binary_sensor": {
@@ -280,19 +336,63 @@
   "options": {
     "step": {
       "init": {
+        "title": "Konfigurera laddbox",
+        "menu_options": {
+          "assignment": "Tilldela bil",
+          "easee_sources": "Ändra källentiteter"
+        }
+      },
+      "assignment": {
         "title": "Tilldela bil",
         "description": "Välj bilen manuellt, välj Gäst för okänd bil eller rensa tilldelningen. Sparad tilldelning bevisar inte bilens identitet. Kontrollera eller ändra den varje gång en bil kopplas in. Inga laddkommandon skickas. Rensa den tidigare laddboxens tilldelning innan en känd bil flyttas.",
         "data": {
           "assignment": "Bil"
         }
+      },
+      "easee_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj källor från samma ursprungliga enhet. Rensa valfria fält för att ta bort dem. Befintliga WattNav-identiteter och tilldelningar bevaras. När du sparar laddas endast denna post om.",
+        "data": {
+          "status": "Status",
+          "power_kw": "Faktisk effekt (W/kW)",
+          "session_kwh": "Sessionsenergi (Wh/kWh)",
+          "pilot": "Pilotläge",
+          "online": "Online",
+          "equalizer_limit_a": "Rapporterad Equalizer-gräns (A, endast huvudladdbox)"
+        }
+      },
+      "stellantis_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj källor från samma ursprungliga enhet. Rensa valfria fält för att ta bort dem. Befintliga WattNav-identiteter och tilldelningar bevaras. När du sparar laddas endast denna post om.",
+        "data": {
+          "soc": "Högvoltsbatteriets nivå (%)",
+          "range_km": "Elektrisk räckvidd",
+          "charging": "Laddning (binär sensor)",
+          "plugged": "Laddkabel ansluten (binär sensor)"
+        }
+      },
+      "equalizer_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj källor från samma ursprungliga enhet. Rensa valfria fält för att ta bort dem. Befintliga WattNav-identiteter och tilldelningar bevaras. När du sparar laddas endast denna post om.",
+        "data": {
+          "import_kw": "Importerad aktiv effekt (W/kW)",
+          "export_kw": "Exporterad aktiv effekt (W/kW)",
+          "current": "Ström (A, Easees originalsensor)",
+          "voltage": "Spänning (V, Easees originalsensor)",
+          "max_current_a": "Max kontinuerlig gräns (A)",
+          "online": "Online"
+        }
       }
     },
     "error": {
       "conflict": "Bilen är redan tilldelad en annan laddbox.",
-      "missing_vehicle": "Den valda bilen finns inte längre."
+      "missing_vehicle": "Den valda bilen finns inte längre.",
+      "invalid_easee_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
+      "invalid_stellantis_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
+      "invalid_equalizer_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet."
     },
     "abort": {
-      "options_not_supported": "Alternativ finns endast för Easee-laddboxar."
+      "options_not_supported": "Källinställningar finns endast för HA-baserade leverantörer."
     }
   }
 }

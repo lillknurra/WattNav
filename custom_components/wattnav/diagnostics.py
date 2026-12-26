@@ -1,22 +1,27 @@
 """Redacted diagnostics suitable for sharing; excludes credentials and VIN."""
+from .providers.sources import effective_sources
+
+
 async def async_get_config_entry_diagnostics(hass, entry):
     c = entry.runtime_data
     d = c.data
-    if entry.data.get("provider") == "easee":
+    if entry.data.get("provider") in {"easee", "equalizer"}:
         from .const import DOMAIN
         from .providers.easee.model import assignment_state
+        provider = entry.data["provider"]
         return {
-            "version": "0.2.0", "provider": "easee",
+            "version": "0.2.1", "provider": provider,
             "last_update_success": c.last_update_success,
-            "assignment": assignment_state(hass.config_entries.async_entries(DOMAIN), entry)[0],
-            "configured_fields": sorted(entry.data["sources"]),
+            **({"assignment": assignment_state(hass.config_entries.async_entries(DOMAIN), entry)[0]}
+               if provider == "easee" else {}),
+            "configured_fields": sorted(effective_sources(entry)),
             "available_fields": sorted(k for k in d.readings if d.value(k) is not None) if d else [],
-            "usable": d.usable() if d else False,
+            "usable": d.quality() == "observed" if d else False,
             "source_quality": d.quality() if d else "unavailable",
             "timestamp_source": "ha_observation",
         }
     return {
-        "version": "0.2.0",
+        "version": "0.2.1",
         "provider": entry.data.get("provider", "volkswagen"),
         "last_update_success": c.last_update_success,
         "request_status": d.status if d else None,

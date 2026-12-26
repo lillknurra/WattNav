@@ -3,7 +3,8 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.const import PERCENTAGE, UnitOfLength, UnitOfPower, UnitOfEnergy, UnitOfTime
 from homeassistant.helpers.entity import EntityCategory
 
-from .entity import EnergyEntity, setup_discovered_entities
+from .entity import EnergyEntity, setup_discovered_entities, reconcile_configured_entities
+from .providers.sources import effective_sources
 from .providers.volkswagen.model import telemetry_available
 
 _ENUM_OPTIONS = {'soc_quality': ['missing',
@@ -41,11 +42,24 @@ async def async_setup_entry(hass, entry, async_add_entities):
     if entry.data.get("provider") == "easee":
         from .providers.easee.entities import ChargerSensor
         keys = ["status", "power_kw", "assignment", "checked_at", "source_quality"]
-        if "session_kwh" in entry.data["sources"]:
-            keys.append("session_kwh")
+        optional = {"session_kwh", "equalizer_limit_a"}
+        selected = optional & effective_sources(entry).keys()
+        reconcile_configured_entities(hass, entry, "sensor", optional, selected)
+        keys.extend(sorted(selected))
         async_add_entities([ChargerSensor(c, key) for key in keys])
         return
+    if entry.data.get("provider") == "equalizer":
+        from .providers.equalizer.entities import EqualizerSensor
+        from .providers.equalizer.model import output_keys, SOURCE_KEYS
+        selected = output_keys(effective_sources(entry))
+        reconcile_configured_entities(hass, entry, "sensor", output_keys(SOURCE_KEYS), selected)
+        keys = selected | {"checked_at", "source_quality"}
+        async_add_entities([EqualizerSensor(c, key) for key in sorted(keys)])
+        return
     is_stellantis = entry.data.get("provider") == "stellantis"
+    if is_stellantis:
+        reconcile_configured_entities(hass, entry, "sensor", {"range_km"},
+                                      effective_sources(entry).keys() & c.capabilities)
     diagnostics = [
         DiagnosticSensor(c, "soc_quality", "Battery data quality"),
         DiagnosticSensor(c, "soc_measured_at", "Battery data timestamp", SensorDeviceClass.TIMESTAMP),

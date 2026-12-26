@@ -61,13 +61,27 @@
       },
       "easee": {
         "title": "Easee charger",
-        "description": "Install Easee in Home Assistant first. Select Status and Power from the same charger, plus optional Session Energy, Pilot Mode and Online. Use the actual charger, not the Equalizer; no credentials or commands. Add each charger separately.",
+        "description": "Install Easee in Home Assistant first. Select Status and Power from the same charger, plus optional Session Energy, Pilot Mode and Online. Use the actual charger, not the Equalizer; no credentials or commands. Add each charger separately. If the master charger exposes Equalizer limit, select it optionally. It is not spare capacity.",
         "data": {
           "nickname": "Charger name",
           "status": "Status",
           "power_kw": "Actual power (W/kW)",
           "session_kwh": "Session energy (Wh/kWh)",
           "pilot": "Pilot mode",
+          "online": "Online",
+          "equalizer_limit_a": "Reported Equalizer limit (A, master charger only)"
+        }
+      },
+      "equalizer": {
+        "title": "Easee Equalizer",
+        "description": "Choose the original Easee Equalizer import and export power sensors from the same device. Optional: Current, Voltage, Max continuous limit and Online. Current and voltage use the original sensors' phase attributes, not the maximum value or template helpers. No controls.",
+        "data": {
+          "nickname": "Equalizer name",
+          "import_kw": "Imported active power (W/kW)",
+          "export_kw": "Exported active power (W/kW)",
+          "current": "Current (A, original Easee sensor)",
+          "voltage": "Voltage (V, original Easee sensor)",
+          "max_current_a": "Max continuous current (A)",
           "online": "Online"
         }
       }
@@ -83,7 +97,8 @@
       "wrong_account": "The existing car was not found on this account.",
       "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue.",
       "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle.",
-      "invalid_easee_sources": "Select the matching Easee sensors from one charger. Check that the selected sensors represent status, actual power and the optional fields, not circuit or lifetime values."
+      "invalid_easee_sources": "Select the matching Easee sensors from one charger. Check that the selected sensors represent status, actual power and the optional fields, not circuit or lifetime values.",
+      "invalid_equalizer_sources": "Select matching original Easee Equalizer entities from the same device."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -249,6 +264,47 @@
           "unavailable": "Missing or stale",
           "offline": "Offline"
         }
+      },
+      "easee_equalizer_limit_a": {
+        "name": "Reported charger Equalizer limit"
+      },
+      "equalizer_import_kw": {
+        "name": "Imported active power"
+      },
+      "equalizer_export_kw": {
+        "name": "Exported active power"
+      },
+      "equalizer_max_current_a": {
+        "name": "Reported max continuous current"
+      },
+      "equalizer_checked_at": {
+        "name": "Last HA source check"
+      },
+      "equalizer_source_quality": {
+        "name": "Equalizer source quality",
+        "state": {
+          "observed": "HA observation",
+          "unavailable": "Missing or stale",
+          "offline": "Offline"
+        }
+      },
+      "equalizer_current_l1": {
+        "name": "Reported current L1"
+      },
+      "equalizer_voltage_l1": {
+        "name": "Reported voltage L1–N"
+      },
+      "equalizer_current_l2": {
+        "name": "Reported current L2"
+      },
+      "equalizer_voltage_l2": {
+        "name": "Reported voltage L2–N"
+      },
+      "equalizer_current_l3": {
+        "name": "Reported current L3"
+      },
+      "equalizer_voltage_l3": {
+        "name": "Reported voltage L3–N"
       }
     },
     "binary_sensor": {
@@ -280,19 +336,63 @@
   "options": {
     "step": {
       "init": {
+        "title": "Configure charger",
+        "menu_options": {
+          "assignment": "Assign vehicle",
+          "easee_sources": "Change source entities"
+        }
+      },
+      "assignment": {
         "title": "Assign vehicle",
         "description": "Choose the car manually, use Guest for an unknown vehicle, or clear the assignment. A saved assignment is not proof of vehicle identity. Verify or change it whenever a car is connected. No charger commands are sent. Clear another charger's assignment first to move a known car.",
         "data": {
           "assignment": "Vehicle"
         }
+      },
+      "easee_sources": {
+        "title": "Change source entities",
+        "description": "Select sources for the same upstream device. Clear optional fields to remove them. Your existing WattNav identity and assignment are preserved. Saving reloads this entry only.",
+        "data": {
+          "status": "Status",
+          "power_kw": "Actual power (W/kW)",
+          "session_kwh": "Session energy (Wh/kWh)",
+          "pilot": "Pilot mode",
+          "online": "Online",
+          "equalizer_limit_a": "Reported Equalizer limit (A, master charger only)"
+        }
+      },
+      "stellantis_sources": {
+        "title": "Change source entities",
+        "description": "Select sources for the same upstream device. Clear optional fields to remove them. Your existing WattNav identity and assignment are preserved. Saving reloads this entry only.",
+        "data": {
+          "soc": "Traction battery level (%)",
+          "range_km": "Electric range",
+          "charging": "Charging (binary sensor)",
+          "plugged": "Cable connected (binary sensor)"
+        }
+      },
+      "equalizer_sources": {
+        "title": "Change source entities",
+        "description": "Select sources for the same upstream device. Clear optional fields to remove them. Your existing WattNav identity and assignment are preserved. Saving reloads this entry only.",
+        "data": {
+          "import_kw": "Imported active power (W/kW)",
+          "export_kw": "Exported active power (W/kW)",
+          "current": "Current (A, original Easee sensor)",
+          "voltage": "Voltage (V, original Easee sensor)",
+          "max_current_a": "Max continuous current (A)",
+          "online": "Online"
+        }
       }
     },
     "error": {
       "conflict": "This vehicle is already assigned to another charger.",
-      "missing_vehicle": "The selected vehicle is no longer available."
+      "missing_vehicle": "The selected vehicle is no longer available.",
+      "invalid_easee_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
+      "invalid_stellantis_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
+      "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed."
     },
     "abort": {
-      "options_not_supported": "Options are only available for Easee chargers."
+      "options_not_supported": "Source options are only available for HA-based providers."
     }
   }
 }

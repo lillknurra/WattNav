@@ -1,6 +1,6 @@
-# WattNav — v0.2.0
+# WattNav — v0.2.1
 
-**Experimentell utvecklingsversion / Volkswagen, Peugeot och Easee (via HA) / endast läsning.**
+**Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
 Ingen egen betaltjänst, app, HACS-integration, YAML-hjälpare eller API-nyckel krävs.
 En användare behöver ett Volkswagen-konto med behörighet att läsa bilens data.
@@ -12,10 +12,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.2.0 har publicerats väljer du taggen 0.2.0, inte ett
+slå på reglaget. När v0.2.1 har publicerats väljer du taggen 0.2.1, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.2.0.
+installerad och senaste version båda visar 0.2.1.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -60,7 +60,7 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
    box samt, om de finns, Sessionsenergi, Pilotläge (Pilot Mode) och Online.
    Välj inte Lastvakt/Equalizer, kretsström eller livstidsenergi.
 4. Upprepa för varje laddbox. Öppna Konfigurera på respektive WattNav-post för
-   laddboxen. Välj en tidigare tillagd VW/Peugeot, Gäst (okänd bil) eller ingen
+   laddboxen. Välj Tilldela bil och en tidigare tillagd VW/Peugeot, Gäst (okänd bil) eller ingen
    tilldelning. En känd bil kan bara tilldelas en box åt gången; rensa den gamla
    tilldelningen innan bilen flyttas.
 5. Kontrollera laddboxens rapporterade status, kabelstatus, laddning, effekt
@@ -72,8 +72,35 @@ WattNav läser HA:s cachade tillstånd var 30:e sekund, utan att skicka kommando
 eller uppdateringsbegäran till Easee. HA-observationer äldre än 10 minuter eller
 okända värden ger otillgängliga signaler, inte noll. HA-observationstid är inte
 en fysisk mättid. En rapporterad laddstatus är inte samma sak som mätt effekt.
-Vid omdöpning av källentiteter: återställ ID:t eller lägg till boxen på nytt.
+Vid omdöpning av källentiteter: öppna Konfigurera → Ändra källentiteter.
 Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
+
+## Lägg till Lastvakten (Easee Equalizer)
+
+1. WattNav → Lägg till enhet → **Easee Equalizer (HA)**.
+2. Välj Lastvaktens **Importerad effekt** och **Exporterad effekt** (aktiv effekt).
+3. Välj om möjligt **Ström**, **Spänning**, **Max kontinuerlig gräns** samt
+   **Online** från samma Easee-enhet. Aktivera Ström och Spänning i Easee om
+   de är inaktiverade. WattNav läser L1/L2/L3 ur originalsensorernas fasattribut,
+   inte deras skalära maxvärde. Spänningen avser fas–neutral.
+4. Välj inte mallhjälpare för faserna, reaktiv effekt, Power Balance, energiräknare
+   eller Överskottsladdning. Inga reglage behövs. Om huvudladdboxen har entiteten
+   Equalizer-begränsning kan den väljas separat i laddboxens konfiguration.
+   Detta är en rapporterad laddboxgräns, inte ledig ström i huset.
+
+Data blir otillgängliga när källorna saknas, är för gamla eller är offline.
+Ingen beräkning av säkert strömutrymme och ingen styrning ingår.
+
+## Ändra källentiteter
+
+Öppna Konfigurera på WattNav-posten för Peugeot, Lastvakt eller laddbox. På
+laddboxen väljer du Ändra källentiteter (Tilldela bil är ett separat menyval).
+Välj om eller lägg till en entitet från samma ursprungliga enhet. Rensa
+valfria fält om de inte ska användas. Befintliga identifierare, fordonstilldelning
+och användarinaktiverade entiteter bevaras; posten laddas om automatiskt.
+Om dialogen visar tekniska fältnamn efter uppdatering: starta om HA och gör
+en hård omladdning av webbläsaren (på Mac Cmd+Shift+R). Översättningar kan vara
+cachade. Om problemet kvarstår, rapportera skärmbild och HA-version.
 
 ## Sensorer
 
@@ -228,7 +255,7 @@ kommandon. HA:s observationstid är inte bilens mättid. Batterinivån visas som
 senast rapporterad; alla andra signaler blir otillgängliga när observationen
 är äldre än 45 minuter. Okänd mättid får aldrig användas som bekräftat aktuell
 fordonsdata. Om källan tappar kontakt visas saknad data. Om entitets-ID ändras,
-återställ det eller ta bort och lägg till bara Peugeot-posten igen.
+uppdatera källmappningen via Konfigurera (från 0.2.1). Enheten och dess historik bevaras.
 
 VW:s återstående laddtid visas endast när giltig laddstatus indikerar aktiv
 laddning. Rapporterad laddningstyp och felkod kan gälla en tidigare laddning.

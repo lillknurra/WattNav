@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.2.0:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee via existing HA entities; no charger,
+> **Experimental v0.2.1:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -21,10 +21,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.2.0 is published,
-select tag 0.2.0 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.2.1 is published,
+select tag 0.2.1 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.2.0; keep prereleases enabled while testing
+installed and latest versions show 0.2.1; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -58,7 +58,7 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 
 Install and authenticate the independent [Stellantis Vehicles](https://github.com/andreadegiovine/homeassistant-stellantis-vehicles) integration first. Verify that it reports your Peugeot's traction battery percentage. Add another WattNav entry, select **Peugeot / Stellantis (HA)** and choose the traction battery sensor and optional electric range, charging and cable binary sensors from the same upstream vehicle. No separate WattNav login, wake-up, subscription or control is performed. Each vehicle has a separate coordinator.
 
-WattNav reads HA's existing cached states every minute. It does not claim that a recent HA update proves fresh vehicle data: measurement time remains unknown, and volatile readings older than 45 minutes by HA observation are unavailable. SOC may be displayed as last reported. The upstream integration owns authentication, access costs (if any), and polling behavior; its status semantics and real account access require validation. If a selected entity is renamed or removed, restore the source ID or remove and re-add the Peugeot entry. This does not affect Volkswagen.
+WattNav reads HA's existing cached states every minute. It does not claim that a recent HA update proves fresh vehicle data: measurement time remains unknown, and volatile readings older than 45 minutes by HA observation are unavailable. SOC may be displayed as last reported. The upstream integration owns authentication, access costs (if any), and polling behavior; its status semantics and real account access require validation. Select **Configure → Change source entities** to edit the mapping for the same upstream vehicle without removing the WattNav entry. This does not affect Volkswagen.
 
 Direct end-user API access is [available on request](https://developer.groupe-psa.io/webapi/b2c/quickstart/connect/) and requires app registration; cost-free continuous direct access is not verified. No paid intermediary, mobile app credential replay or automatic consent is included.
 
@@ -66,11 +66,11 @@ Direct end-user API access is [available on request](https://developer.groupe-ps
 
 1. Set up [Easee](https://github.com/nordicopen/easee_hass) in HA first.
 2. Add a WattNav entry → **Easee (HA)**. Name the charger and select its Status
-   and Power sensors, optionally Session Energy, Pilot Mode and Online. Select
+   and Power sensors, optionally Session Energy, Pilot Mode, Online and the master charger's reported Equalizer limit. Select
    matching actual charger readings, not Equalizer, circuit, or lifetime values.
    WattNav verifies upstream platform, device and semantic translation keys.
 3. Repeat for each charger. Open Configure on each WattNav charger entry and
-   select a configured VW/Peugeot, Guest (unknown vehicle), or clear assignment.
+   choose Assign vehicle, then select a configured VW/Peugeot, Guest (unknown vehicle), or clear assignment.
    A known car cannot be assigned to two chargers; clear the old assignment
    before moving it. Guest assignments are independent for each charger.
 4. Check the charger device's assignment (vehicle name in attributes), reported
@@ -84,9 +84,29 @@ unknown units, conflicting plug status or offline states cannot establish
 a live signal. HA's report timestamp is not the physical measurement time.
 Status and power remain distinct: reported charging is not proof of energy
 flow, and session energy is not a lifetime meter. If a selected entity is
-renamed or removed, restore its ID or re-add the charger. No commands, new
+renamed or removed, use Configure → Change source entities to update it. No commands, new
 Easee login, load balancing changes or automatic vehicle identification.
-Equalizer inputs and energy planning remain future work.
+Energy planning remains future work.
+
+### Easee Equalizer
+
+Add a separate WattNav entry → **Easee Equalizer (HA)**. Select original
+Easee Equalizer Import Power and Export Power; optionally Current, Voltage,
+Max Continuous Limit and Online (enable disabled sensors in Easee if needed).
+Current and voltage use the source attributes for phases L1/L2/L3 and L–N;
+the upstream scalar is a maximum, not a phase measurement. Do not select
+template helpers, reactive power, Power Balance, lifetime energy, or switches.
+Missing phase attributes remain unavailable. The charger-side Equalizer limit
+is a separate optional input on the master charger, not the installation's
+available current. No headroom, protection, scheduling or electrical control
+is calculated. HA report age is not physical measurement age.
+
+**Configure** allows updating sources for a charger, Peugeot or Equalizer
+without deleting the entry. Only the same original device is accepted.
+Clear optional fields to hide their sensors; existing entity IDs, manual
+assignments and user-disabled entities are retained. The change reloads this
+entry only. After an integration upgrade, restart HA and hard-refresh your
+browser if dialog labels show internal keys (HA frontend caches translations).
 
 ### Entities and privacy
 
