@@ -61,7 +61,13 @@ Entitets-ID genereras av HA baserat på bilens namn. Sök på enheten WattNav i 
 | Battery level | SOC 0–100 %, aldrig laddstart-SOC som aktuell SOC |
 | Electric range | km, endast när ett konkret fält kan paras med en känd enhet |
 | Cable connected | Ansluten/inte ansluten om data finns och kan tolkas |
-| Charging | Laddar/inte laddar om data finns och kan tolkas |
+| Charging | VW:s rapporterade laddstatus; felstatus = laddar inte, ingen slutsats om kabel |
+| Vehicle charge limit | Bilens inställda laddgräns (%) |
+| Remaining charging time | Återstående laddtid enligt bilen (min) |
+| Vehicle charging power | Rapporterad HV-batterieffekt (kW), inte laddboxens AC-effekt |
+| Vehicle charged energy | Rapporterad laddenergi (kWh), inte livstidsräknare |
+| Charge type / AC charge current setting | AC/DC/off respektive reduced/maximum |
+| Charge mode / Charging scenario / Charging error code | Diagnostiska uppgifter |
 | Data request status | request_not_detected, waiting_for_data, data_received, no_supported_fields eller consent_required |
 | Data request detected | Identifierare hittad. Inte bevis för 15-minutersintervall eller giltighet. |
 | Battery data quality | fresh, estimated_timestamp, unknown_timestamp, stale, invalid_timestamp, ambiguous, missing |
@@ -70,12 +76,18 @@ Entitets-ID genereras av HA baserat på bilens namn. Sök på enheten WattNav i 
 | Last portal check | Senaste lyckade kontroll |
 | Latest dataset timestamp | Tid för ZIP i portalens listning, inte bilens mättid |
 
+Telemetrisensorer skapas först när bilen levererar ett tolkningsbart värde.
+Kabel och räckvidd kan därför saknas i enhetsvyn. Upptäckta sensorer behåller
+sina ID:n över uppdateringar och blir otillgängliga vid senare dataluckor.
+Entiteter som användaren själv inaktiverat förblir inaktiverade.
 Enheternas tillstånd kan vara okända eller otillgängliga (ingen uppskattning till noll).
 En preliminär 45-minutersgräns används för datakvalitet, inte som en laddregel.
 Datakvalitet beräknas vid coordinator-uppdateringar; en framtida optimerare måste
 alltid kontrollera faktiska tidsstämplar när ett beslut tas. SOC kan sakna egen
-tidsstämpel: i så fall visas rapporttid med kvalitet estimated_timestamp, inte
-bekräftat färsk. Om mätvärdet är gammalt får det inte betraktas som aktuell bilstatus.
+tidsstämpel: en entydig rapporttid visas som estimated_timestamp. Flera olika
+rapporter utan säker koppling till fältet ger unknown_timestamp. Filens
+leveranstid är aldrig en egen mättid. Senast kända SOC får visas, men inte som
+bekräftat färsk om den saknas i senaste leveransen. Om mätvärdet är gammalt får det inte betraktas som aktuell bilstatus.
 Vissa enum-värden/räckviddsformat är medvetet inte tolkade i denna version.
 
 ## Dataskydd och belastning

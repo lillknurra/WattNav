@@ -1,16 +1,25 @@
 """Plug, charging and conservative data-quality signals."""
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.helpers.entity import EntityCategory
-from .entity import EnergyEntity
+from .entity import EnergyEntity, setup_discovered_entities
+from .providers.volkswagen.model import telemetry_available
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
     async_add_entities([
-        Signal(c, "charging", "Charging", BinarySensorDeviceClass.BATTERY_CHARGING),
         Signal(c, "request_detected", "Data request detected", None, True),
         Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True),
     ])
+
+    setup_discovered_entities(
+        hass, entry, async_add_entities, "binary_sensor",
+        {
+            "charging": lambda: Signal(c, "charging", "Charging", BinarySensorDeviceClass.BATTERY_CHARGING),
+            "plugged": lambda: Signal(c, "plugged", "Cable connected", BinarySensorDeviceClass.PLUG),
+        },
+        {"charging", "plugged"},
+    )
 
 
 class Signal(EnergyEntity, BinarySensorEntity):
@@ -28,7 +37,7 @@ class Signal(EnergyEntity, BinarySensorEntity):
             return True
         if self.key == "request_detected":
             return self.coordinator.data.request_detected is not None
-        return self.reading is not None and self.reading.value is not None and not self.reading.ambiguous
+        return telemetry_available(self.coordinator.data, self.key)
 
     @property
     def is_on(self):
@@ -48,5 +57,6 @@ class Signal(EnergyEntity, BinarySensorEntity):
         return {} if r is None else {
             "measured_at": r.measured_at.isoformat() if r.measured_at else None,
             "timestamp_source": r.source,
+            "dataset_time": self.coordinator.data.dataset_time.isoformat() if self.coordinator.data.dataset_time else None,
             "data_quality": r.quality(),
         }

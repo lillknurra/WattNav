@@ -11,7 +11,8 @@ to download that specific file and attach it to a support conversation. Do not
 attach the original Volkswagen ZIP or a HAR capture.
 
 The report contains field UUIDs, only allowlisted signal paths, JSON value types,
-and bounded enum tokens for charge state, plug state and range units. It does
+and bounded enum tokens for charge state, plug state, range units and selected
+charging settings/statuses. It does
 not include VIN, account data, timestamps, numeric telemetry values, arbitrary
 field names, filenames, URLs, credentials or raw dataset content. The file is
 created only when the button is pressed and is replaced on the next press.

@@ -2,17 +2,20 @@
 
 ## 0.1.8 - 2026-12-26 (experimental)
 
-- Interpret Volkswagen `CHARGE_STATE_CHARGING_ERROR` as not actively charging;
-  the VW app also reports this state when charging is stopped or unavailable.
-- Remove cable-connected and electric-range entities from the HA device view.
-  The current continuous dataset field report has no cable-state row; the VW
-  Continuous Data Dictionary does not contain the range field path used by
-  WattNav (range appears in the Historical Data Dictionary).
-- Disable previously registered cable-connected and electric-range entities
-  through Home Assistant's entity registry while preserving their unique IDs.
-- Add regression coverage for the VW charging error state and synchronize
-  manifest, diagnostics and installation version references.
-- Live Home Assistant upgrade and Volkswagen validation remain pending.
+- Interpret Volkswagen charging error as not actively charging, without
+  inferring cable connection. Missing or unknown charge states clear the
+  previous active state.
+- Map validated continuous-data UUIDs for charge limit, remaining charge
+  duration, HV battery charging power (kW), charged energy (kWh), charge
+  type, AC current setting, charge mode, scenario and error code.
+- Discover telemetry entities per vehicle on first decodable observation;
+  remember supported signal names across reloads, retain unique IDs, disable
+  unsupported legacy placeholders and respect user-disabled entries.
+- Distinguish exact field time, a single estimated report time and unknown
+  time when independent reports disagree. Missing SOC is last known, not
+  confirmed fresh; volatile data is unavailable on missing/old deliveries.
+- Extend redacted field reports and regression coverage. Live HA upgrade,
+  VW power semantics and device lifecycle still require validation. Read-only.
 
 ## 0.1.7 - 2026-12-26 (experimental)
 

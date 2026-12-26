@@ -55,11 +55,21 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 
 ### Entities and privacy
 
-- Battery SOC and charging status from the continuous dataset. Cable connection and electric range are not exposed: the verified continuous dataset did not include the cable field, and the VW data dictionary lists the range fields in historical data only.
+- Battery SOC, reported charging status, vehicle charge limit, estimated remaining
+  charge time, vehicle charging power (kW at the HV battery), charged energy,
+  charge type and AC current setting when delivered and validated.
+- Optional cable and range sensors appear only after a supported value is
+  observed. Capabilities are remembered per vehicle; missing subsequent values
+  become unavailable rather than removing the entity. Charge mode, scenario
+  and error code are diagnostics. No cable inference from charge state.
+- Vehicle charging power and energy are reported by VW, not charger AC meter
+  readings or confirmed live values. Charge energy is not a lifetime counter.
 - Request status, measurement timestamp and data quality.
 - A conservative "Battery data confirmed fresh" signal requires a real
   field timestamp and validated data, at most 45 minutes old. The flag is
-  recalculated at polling updates: future control logic must check timestamps
+  recalculated at polling updates. Multiple unrelated report timestamps leave
+  the field time unknown; a single report time is only estimated. Future
+  control logic must check timestamps
   at decision time, not rely on this flag alone.
 - One shared coordinator per selected vehicle, about 15-minute polling,
   backoff on errors, bounded ZIP download/decoding, no raw export stored.
@@ -104,6 +114,7 @@ prompts themselves. No affiliation or endorsement is implied.
 
 ## Roadmap
 
-Volkswagen validation → additional vehicle providers → chargers and load
-balancing → home battery/inverter telemetry → price inputs and simulation →
-opt-in control, after explicit validation and conflict handling.
+See [development plan](docs/energy-optimizer-development-plan.md):
+Volkswagen telemetry (0.1.8) → Stellantis/Peugeot (0.1.9) → Easee and vehicle
+assignment (0.2.0) → advisory EV scheduling (0.3.0) → household energy
+coordination (0.4.0). Active control requires a separate approval.

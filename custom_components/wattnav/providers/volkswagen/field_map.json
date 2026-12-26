@@ -1,14 +1,30 @@
 {
+  "0026a089-3dd3-3026-8e74-0505a0b73c01": {
+    "name": "battery_state_report.charge_energy",
+    "charge_start": false
+  },
   "0140e2ae-3ca2-3991-a97b-ba07bf139bd7": {
     "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "0387de65-ce87-3750-b9d7-906687095200": {
+    "name": "settings.max_charge_current_ac",
     "charge_start": false
   },
   "0811aa96-26d8-3d5f-8bd7-77be06612d85": {
     "name": "charging_state_report.current_charge_state",
     "charge_start": false
   },
+  "082de9b8-46aa-3b64-9235-01baee4f3131": {
+    "name": "battery_state_report.charge_energy",
+    "charge_start": false
+  },
   "0a14579b-cf62-39b6-9bba-e333abcde58b": {
     "name": "battery_state_report.cruising_ranges.[*].range",
+    "charge_start": false
+  },
+  "0ba7abe4-14d5-3541-adec-31be0ecdfcc9": {
+    "name": "charging_state_report.charging_scenario",
     "charge_start": false
   },
   "12c88f08-e0f5-3798-9b69-ab3d38ccbad8": {
@@ -51,12 +67,24 @@
     "name": "car_captured_utc_timestamp",
     "charge_start": false
   },
+  "33bb1490-adbb-3a14-9abf-e68417d46f0b": {
+    "name": "charging_state_report.charge_type",
+    "charge_start": false
+  },
   "3581f1e0-580b-3f18-aa73-6fbf037b841e": {
     "name": "charging_state_report.current_charge_state",
     "charge_start": false
   },
   "42986641-9117-3669-89eb-430e8c415ca7": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "44ed0d61-98c4-36df-b860-b077929a5797": {
+    "name": "battery_state_report.charge_power",
+    "charge_start": false
+  },
+  "45410f9e-b068-3dc7-9afb-238a2ef7454e": {
+    "name": "charging_state_report.charge_mode",
     "charge_start": false
   },
   "45db10d7-e757-31bc-b3cb-cc3f26c03333": {
@@ -99,6 +127,14 @@
     "name": "car_captured_time",
     "charge_start": false
   },
+  "63e08d24-de2e-39a1-9d43-0c55117fcbfd": {
+    "name": "settings.max_charge_current_ac",
+    "charge_start": false
+  },
+  "6720ab6e-7cda-3e2e-91d0-c7c31938186e": {
+    "name": "settings.max_charge_current_ac",
+    "charge_start": false
+  },
   "6b61d861-e8c2-3600-a9ba-2f5da9ac3410": {
     "name": "plug_connection_state",
     "charge_start": false
@@ -123,12 +159,24 @@
     "name": "car_captured_utc_timestamp",
     "charge_start": false
   },
+  "7405c11f-4d20-36d2-8381-18364aa1f444": {
+    "name": "battery_state_report.remaining_charging_time_complete",
+    "charge_start": false
+  },
+  "76acaa98-37ef-3466-b013-21c77ed343ae": {
+    "name": "settings.target_soc",
+    "charge_start": false
+  },
   "77f91d75-860e-3691-a408-9dab060f89ee": {
     "name": "car_captured_time",
     "charge_start": false
   },
   "785c7ccc-76e4-36d4-ba27-8c9ed664e6c7": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "7b149fa0-1cae-35e3-9f81-49656d2393b8": {
+    "name": "battery_state_report.remaining_charging_time_complete",
     "charge_start": false
   },
   "7bddd5e7-43a4-3878-bd63-9502782f77a5": {
@@ -139,8 +187,16 @@
     "name": "car_captured_time",
     "charge_start": false
   },
+  "8087d3b7-03bd-350a-95ef-bd8cb3ba20fa": {
+    "name": "battery_state_report.charge_power",
+    "charge_start": false
+  },
   "831cb207-047c-3d7d-b6ed-5433bfe1cbe7": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "86140011-db48-30c8-8172-30a90b39006e": {
+    "name": "settings.target_soc",
     "charge_start": false
   },
   "8754cf24-0741-3f45-ac17-764ba960139f": {
@@ -149,6 +205,10 @@
   },
   "87c0286f-a663-3082-ba14-86685054ad9d": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "885d1abd-799d-344a-bf02-0d07c6d6eebf": {
+    "name": "battery_state_report.charge_power",
     "charge_start": false
   },
   "88714bc5-5c84-35e0-a0ce-d8fd54ad4633": {
@@ -169,6 +229,10 @@
   },
   "90dc52b2-e0ab-3a86-941a-e9aead718222": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "914924d0-5a46-3867-8e07-542170a56c05": {
+    "name": "charging_state_report.error_code",
     "charge_start": false
   },
   "93b55324-6628-36df-8f76-8eba797fc59c": {
@@ -195,6 +259,10 @@
     "name": "charging_state",
     "charge_start": false
   },
+  "9ddba49e-265b-31c9-935a-67df986229a4": {
+    "name": "settings.max_charge_current_ac",
+    "charge_start": false
+  },
   "9e1dc4b0-7c24-35b9-9986-2c939bd44c3f": {
     "name": "car_captured_time",
     "charge_start": false
@@ -215,6 +283,10 @@
     "name": "car_captured_utc_timestamp",
     "charge_start": false
   },
+  "a5fa0f82-e717-36ec-a1d7-ed05b47295f8": {
+    "name": "charging_state_report.charge_type",
+    "charge_start": false
+  },
   "a6b9cb56-3538-3b6c-ac3d-338309c857fd": {
     "name": "car_captured_time",
     "charge_start": false
@@ -223,8 +295,16 @@
     "name": "car_captured_utc_timestamp",
     "charge_start": false
   },
+  "a8b48aad-8cd4-3534-b64d-6c8abd600972": {
+    "name": "charging_state_report.charging_scenario",
+    "charge_start": false
+  },
   "aa839791-9aaa-3d6f-8a73-f7d32f649e9c": {
     "name": "plug_states.[*].plug_connection_state",
+    "charge_start": false
+  },
+  "abf1baf4-86e6-35e5-9936-df515fd1743c": {
+    "name": "charging_state_report.charging_scenario",
     "charge_start": false
   },
   "ae0294b4-1286-3e98-a818-1485b8d88430": {
@@ -235,8 +315,20 @@
     "name": "car_captured_time",
     "charge_start": false
   },
+  "b3b04f31-b10e-38aa-b8ad-c0da7c06caea": {
+    "name": "settings.target_soc",
+    "charge_start": false
+  },
   "b6578915-a5d6-329d-8949-c0e567400cb1": {
     "name": "car_captured_utc_timestamp",
+    "charge_start": false
+  },
+  "b695b7e8-0fe4-3aad-b2b2-a624746f0344": {
+    "name": "charging_state_report.charge_mode",
+    "charge_start": false
+  },
+  "b942e990-6a4e-351b-81ce-84e27d13d97a": {
+    "name": "charging_state_report.charge_type",
     "charge_start": false
   },
   "bad0afe1-23a4-39c7-b233-6dab350fa26c": {
@@ -255,8 +347,24 @@
     "name": "battery_state_report.cruising_ranges.[*].range",
     "charge_start": false
   },
+  "c32ae9c8-b3c1-3334-865e-ddce83159935": {
+    "name": "battery_state_report.remaining_charging_time_complete",
+    "charge_start": false
+  },
+  "c3e6a888-39a6-376b-8f20-ebda00e02cb5": {
+    "name": "battery_state_report.charge_energy",
+    "charge_start": false
+  },
+  "c5a4b6cd-9f8c-32aa-8871-4653362318ad": {
+    "name": "charging_state_report.charge_mode",
+    "charge_start": false
+  },
   "c797bbd6-cb02-3be2-8d4e-9fdc083d7343": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "c7aa1c25-7c32-3b9a-a732-1d9fd786bbfe": {
+    "name": "charging_state_report.charging_scenario",
     "charge_start": false
   },
   "c7cdaf19-c935-3e3b-84b9-ed173519765c": {
@@ -271,6 +379,30 @@
     "name": "car_captured_time",
     "charge_start": false
   },
+  "c8cb205f-01c6-3c81-bda1-059b99ae6515": {
+    "name": "battery_state_report.charge_power",
+    "charge_start": false
+  },
+  "cad65f6f-17c5-377b-b030-821ffaf27dd5": {
+    "name": "battery_state_report.remaining_charging_time_complete",
+    "charge_start": false
+  },
+  "cc22c5ea-f4bd-35df-8da6-da8d62fe2cb5": {
+    "name": "charging_state_report.error_code",
+    "charge_start": false
+  },
+  "d6d9e458-88c5-38b7-95b6-247b1a5063b2": {
+    "name": "charging_state_report.charge_mode",
+    "charge_start": false
+  },
+  "d726c45d-3772-39be-80c1-0e82d448aa95": {
+    "name": "charging_state_report.error_code",
+    "charge_start": false
+  },
+  "da36f14f-a040-3a1d-b040-6e2499085eca": {
+    "name": "charging_state_report.error_code",
+    "charge_start": false
+  },
   "dd27c928-9a72-3fc8-935a-6e328d080977": {
     "name": "car_captured_utc_timestamp",
     "charge_start": false
@@ -279,12 +411,20 @@
     "name": "car_captured_time",
     "charge_start": false
   },
+  "e21d4d25-98bc-3016-a234-1ad061cc313b": {
+    "name": "settings.target_soc",
+    "charge_start": false
+  },
   "e3295e62-2ffb-3fc3-a7ce-7ccb43efebbf": {
     "name": "car_captured_time",
     "charge_start": false
   },
   "e332925d-fdef-3f14-89f4-76b841f005b8": {
     "name": "car_captured_time",
+    "charge_start": false
+  },
+  "e532aed3-190a-3ff0-bfa4-2e05c61c929e": {
+    "name": "battery_state_report.charge_energy",
     "charge_start": false
   },
   "e86632ec-b96f-3232-9bf9-ebe27e990afb": {
@@ -305,6 +445,10 @@
   },
   "f7a357e8-d31f-353b-9ea9-6dbbf4992e54": {
     "name": "battery_state_report.cruising_ranges.[*].unit",
+    "charge_start": false
+  },
+  "f994c025-a69f-39ae-8860-9cb9a2ea9ed8": {
+    "name": "charging_state_report.charge_type",
     "charge_start": false
   },
   "f9e0f13e-be8c-359c-a00b-7418a34b3420": {

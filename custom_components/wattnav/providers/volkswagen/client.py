@@ -72,6 +72,7 @@ class Reader:
         self.snapshot = Snapshot("not_checked")
         self.last_file = None
         self.identifier = None
+        self.last_data_status = "no_supported_fields"
 
     async def refresh(self):
         now = datetime.now(timezone.utc)
@@ -116,7 +117,8 @@ class Reader:
             readings, inventory, truncated = await asyncio.to_thread(decode)
             merged = merge_readings(self.snapshot.readings, readings)
             self.last_file = name
-            self.snapshot = Snapshot("data_received" if merged else "no_supported_fields", True, merged, created, now, inventory, truncated)
+            self.last_data_status = "data_received" if readings else "no_supported_fields"
+            self.snapshot = Snapshot(self.last_data_status, True, merged, created, now, inventory, truncated)
         else:
-            self.snapshot = Snapshot("data_received" if self.snapshot.readings else "no_supported_fields", True, self.snapshot.readings, self.snapshot.dataset_time, now, self.snapshot.field_inventory, self.snapshot.field_inventory_truncated)
+            self.snapshot = Snapshot(self.last_data_status, True, self.snapshot.readings, self.snapshot.dataset_time, now, self.snapshot.field_inventory, self.snapshot.field_inventory_truncated)
         return self.snapshot

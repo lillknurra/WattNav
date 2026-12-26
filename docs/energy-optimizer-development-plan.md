@@ -87,6 +87,45 @@ benchmarks separate from causal replay. Track import/export, cost, battery
 throughput, quality coverage, unresolved EV needs and violations. Do not
 extrapolate a single short period to a guaranteed annual saving.
 
+## Vehicle and charging roadmap
+
+Release targets are planning milestones, not commitments or authorization to
+implement the following step.
+
+| Target | Scope |
+| --- | --- |
+| 0.1.8 | VW continuous telemetry, selective mapping, observed vehicle capabilities and time/quality handling |
+| 0.1.9 | Investigate and add read-only Stellantis/Peugeot provider using compatible vehicle signals |
+| 0.2.0 | Read-only Easee inputs, multiple chargers, manual vehicle/charger association including unknown vehicles |
+| 0.3.0 | Advisory EV scheduling with departure times, charge targets, price inputs and simulated scheduling |
+| 0.4.0 | Household coordination with Solis/Dyness, household load, and read-only energy recommendations |
+
+Vehicle providers normalize SOC, charge limit, charging status, optional
+capacity and telemetry quality. Charge type, vehicle power/energy and estimated
+time are supplemental. Never infer cable connection from a noncharging or
+error status. Easee is the intended primary source for charger-side power and
+connection after verified association; historical vehicle status is not a
+real-time control input. Do not equate HV battery DC power with AC grid load.
+
+Capacity must be configurable as usable kWh per known vehicle for planning;
+unverified VW energy_contents values are not a capacity source. For unknown
+vehicles support a manual energy budget or requested charging duration and
+departure; full charge cannot be promised without vehicle SOC/capacity.
+Ladder of user goals: required departure/target first, then flexible economic
+charging and unmet-needs reporting within installation and charger limits.
+A user target above the vehicle's configured charge limit must be flagged,
+not automatically changed. Existing EO-1 typed model is the foundation;
+additional provider-neutral vehicle and scheduling contracts are future work.
+
+VW 0.1.8 maps only allowlisted continuous-data fields. Preserve exact per-field
+timestamps if provided, distinguish single report-time estimates from multiple
+unrelated capture times, and do not infer measurement time from ZIP delivery.
+Power unit is kW for the specific battery_state_report.charge_power dictionary
+path; compare with real charger observations before using in planning.
+Charge energy is not a lifetime meter. Capability discovery is per vehicle;
+temporarily absent signals are unavailable, never converted to zero. Do not
+map climate/lock/location data or uncertain energy_contents units.
+
 ## Development milestones
 
 | Task | Proposed branch | Risk | Acceptance / non-goals |
@@ -116,7 +155,7 @@ main between tasks. Do not automatically start the next item.
   authoritative. Future active control requires explicit design, safety review,
   fast and verified local telemetry, BMS/installation limits, fail-safe
   behavior, manual override and separately authorized physical validation.
-- Proposed first public Shadow Mode milestone is experimental `0.2.0`, subject
+- Target household Shadow Mode milestone is experimental `0.4.0`, subject
   to coordination with vehicle releases and owner approval. Do not change
   release identity for ordinary development commits. Merge, release, install,
   deploy and real-device operation require separate owner approval.

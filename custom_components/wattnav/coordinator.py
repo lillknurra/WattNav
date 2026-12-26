@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN, UPDATE_INTERVAL
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError
 from .providers.volkswagen.client import Reader, make_client, new_session
-from .providers.volkswagen.model import Snapshot
+from .providers.volkswagen.model import Snapshot, observed_capabilities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ class EnergyCoordinator(DataUpdateCoordinator[Snapshot]):
         self.session = new_session()
         self.reader = Reader(make_client(self.session, entry.data), entry.data["vin"])
         self.failures = 0
+        self.capabilities = observed_capabilities(entry.data.get("observed_telemetry", []), {})
 
     async def close(self):
         await self.session.close()
@@ -43,4 +44,10 @@ class EnergyCoordinator(DataUpdateCoordinator[Snapshot]):
             raise UpdateFailed(f"Volkswagen data unavailable (HTTP {status or 'unknown'}); retry later") from None
         self.failures = 0
         self.update_interval = UPDATE_INTERVAL
+        capabilities = observed_capabilities(self.capabilities, data.readings)
+        if capabilities != self.capabilities:
+            self.capabilities = capabilities
+            self.hass.config_entries.async_update_entry(
+                self.entry, data={**self.entry.data, "observed_telemetry": sorted(capabilities)}
+            )
         return data

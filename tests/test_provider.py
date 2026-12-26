@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from volkswagen.api import ApiError, ConsentRequiredError, EudaApiClient, _assert_vw_url
 from volkswagen.client import Reader, request_identifier, created_on
-from volkswagen.model import Reading, merge_readings, parse_payload, resolve, timestamp, inspect_field_inventory
+from volkswagen.model import Reading, merge_readings, parse_payload, resolve, timestamp, inspect_field_inventory, observed_capabilities, Snapshot, telemetry_available
 from volkswagen.field_report import build_field_report, write_field_report
 from vw_request_probe import analyze
 
@@ -127,12 +127,90 @@ class ModelTests(unittest.TestCase):
         self.assertIn("charging", result)
         self.assertFalse(result["charging"].value)
 
-    def test_unsupported_telemetry_entities_are_not_exposed(self):
-        component_root = ROOT / "custom_components" / "wattnav"
-        sensor_source = (component_root / "sensor.py").read_text(encoding="utf-8")
-        binary_source = (component_root / "binary_sensor.py").read_text(encoding="utf-8")
-        self.assertNotIn('TelemetrySensor(c, "range_km"', sensor_source)
-        self.assertNotIn('Signal(c, "plugged"', binary_source)
+    def test_capabilities_persist_and_only_valid_values_count(self):
+        old = observed_capabilities([], {"soc": Reading(50, None, "unknown")})
+        self.assertEqual(old, {"soc"})
+        later = observed_capabilities(old, {
+            "plugged": Reading(False, None, "unknown"),
+            "range_km": Reading(None, None, "unknown"),
+            "charging": Reading(None, NOW, "field_timestamp", True),
+        })
+        self.assertEqual(later, {"soc", "plugged"})
+        self.assertEqual(observed_capabilities(later, {}), later)
+
+    def test_multi_report_times_do_not_fabricate_measurement_time(self):
+        data = {"Data": [
+            {"key": SOC, "value": "52"},
+            {"dataFieldName": "car_captured_time", "value": NOW.isoformat()},
+            {"dataFieldName": "timestamp", "value": (NOW - timedelta(hours=2)).isoformat()},
+            {"key": "0811aa96-26d8-3d5f-8bd7-77be06612d85",
+             "value": "CHARGE_STATE_CHARGING_HV_BATTERY", "timestampUtc": NOW.isoformat()},
+        ]}
+        readings = parse_payload(data, VIN)
+        self.assertEqual(readings["soc"].quality(NOW), "unknown_timestamp")
+        self.assertIsNone(readings["soc"].measured_at)
+        self.assertEqual(readings["charging"].quality(NOW), "fresh")
+
+    def test_charge_transition_and_missing_status(self):
+        def read(token):
+            return parse_payload({"Data": [
+                {"key": "0811aa96-26d8-3d5f-8bd7-77be06612d85", "value": token},
+            ]}, VIN)
+        old = read("CHARGE_STATE_CHARGING_HV_BATTERY")
+        self.assertTrue(old["charging"].value)
+        error = merge_readings(old, read("CHARGE_STATE_CHARGING_ERROR"))
+        self.assertIs(error["charging"].value, False)
+        self.assertNotIn("plugged", error)
+        self.assertNotIn("charging", merge_readings(old, read("unrecognized")))
+        self.assertNotIn("charging", merge_readings(old, {}))
+
+    def test_missing_soc_retained_but_not_confirmed_fresh(self):
+        result = merge_readings({"soc": Reading(41, NOW, "field_timestamp")}, {})
+        self.assertEqual(result["soc"].value, 41)
+        self.assertNotEqual(result["soc"].quality(NOW), "fresh")
+
+    def test_extended_charging_fields(self):
+        fields = [
+            ("b3b04f31-b10e-38aa-b8ad-c0da7c06caea", "85", "target_soc", 85),
+            ("7405c11f-4d20-36d2-8381-18364aa1f444", "1200s", "remaining_charge_minutes", 20),
+            ("c8cb205f-01c6-3c81-bda1-059b99ae6515", "7.4", "charge_power_kw", 7.4),
+            ("e532aed3-190a-3ff0-bfa4-2e05c61c929e", "12.5", "charge_energy_kwh", 12.5),
+            ("a5fa0f82-e717-36ec-a1d7-ed05b47295f8", "CHARGE_TYPE_DC", "charge_type", "dc"),
+            ("0387de65-ce87-3750-b9d7-906687095200", "MAX_CHARGE_CURRENT_AC_REDUCED", "max_charge_current_ac", "reduced"),
+            ("45410f9e-b068-3dc7-9afb-238a2ef7454e", "CHARGE_MODE_EXTENDED_PROFILE", "charge_mode", "extended_profile"),
+            ("a8b48aad-8cd4-3534-b64d-6c8abd600972", "CHARGING_SCENARIO_OFF", "charging_scenario", "off"),
+            ("d726c45d-3772-39be-80c1-0e82d448aa95", "5", "charge_error_code", 5),
+        ]
+        rows = [{"key": uuid, "value": value} for uuid, value, _, _ in fields]
+        result = parse_payload({"Data": rows}, VIN)
+        self.assertEqual({key: reading.value for key, reading in result.items()},
+                         {key: expected for _, _, key, expected in fields})
+        self.assertTrue(all(r.quality(NOW) == "unknown_timestamp" for r in result.values()))
+        report = json.dumps([x.__dict__ for x in inspect_field_inventory({"Data": rows})[0]])
+        self.assertIn("battery_state_report.charge_power", report)
+        self.assertNotIn('"7.4"', report)
+        self.assertIn("charge_type_dc", report)
+
+    def test_extended_fields_reject_invalid_unknown_ids_and_units(self):
+        rows = [
+            {"key": "b3b04f31-b10e-38aa-b8ad-c0da7c06caea", "value": "101"},
+            {"key": "7405c11f-4d20-36d2-8381-18364aa1f444", "value": "30"},
+            {"key": "c8cb205f-01c6-3c81-bda1-059b99ae6515", "value": "nan"},
+            {"key": "a5fa0f82-e717-36ec-a1d7-ed05b47295f8", "value": "CHARGE_TYPE_INVALID"},
+            {"key": "d726c45d-3772-39be-80c1-0e82d448aa95", "value": "1.5"},
+            {"dataFieldName": "settings.target_soc", "value": "90"},
+            {"key": "e532aed3-190a-3ff0-bfa4-2e05c61c929e", "dataFieldName": "wrong", "value": "8"},
+        ]
+        self.assertEqual(parse_payload({"Data": rows}, VIN), {})
+
+    def test_stale_delivery_cannot_keep_volatile_state_available(self):
+        readings = {"charging": Reading(True, None, "unknown"), "soc": Reading(50, None, "unknown")}
+        current = Snapshot("data_received", readings=readings, dataset_time=NOW)
+        old = Snapshot("data_received", readings=readings, dataset_time=NOW-timedelta(minutes=46))
+        self.assertTrue(telemetry_available(current, "charging", NOW))
+        self.assertFalse(telemetry_available(old, "charging", NOW))
+        self.assertTrue(telemetry_available(old, "soc", NOW))
+        self.assertFalse(telemetry_available(Snapshot("waiting_for_data", readings=readings), "charging", NOW))
 
     def test_soc_invalid_values(self):
         for value in ("255","255.0","-1","nan","inf","foo",True):
