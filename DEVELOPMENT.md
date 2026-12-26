@@ -8,6 +8,7 @@ Codex in the local checkout implements and checks; the owner decides what ships.
 Use an issue for normal or critical tasks: goal, scope/non-goals, acceptance,
 risk and required checks. A small isolated change may use a PR directly.
 Choose one coherent task; no mandatory numbering of intermediate patches.
+Decide whether it targets a release before opening the PR.
 
 ## 2. Implement
 
@@ -23,7 +24,9 @@ git rev-parse origin/main
 
 Protect existing work; do not switch/reset a dirty checkout blindly. Branch from
 the accepted baseline using feature/, fix/, docs/ or experiment/. Make the
-smallest coherent change, and add or update targeted tests.
+smallest coherent change, and add or update targeted tests. For a planned
+release, prepare relevant documentation, changelog and synchronized version
+metadata on the same branch before review and PR creation.
 
 ## 3. Review
 
@@ -48,7 +51,9 @@ A missing mandatory check blocks acceptance; do not bypass CI.
 
 ## 4. Approve and merge
 
-Owner explicitly approves merge after review and required checks. Verify
+Owner explicitly approves merge after review and required checks. Merge and
+release may be approved in one decision for the exact reviewed candidate,
+conditional on required checks and verification of merged main. Verify
 merged main afterwards. Update only durable decisions or external deployment
 status, not parallel handoff files. A separate lock/finalization patch is not
 required. Do not mark an issue complete while its own acceptance criteria are
@@ -59,8 +64,12 @@ unmet; track independent physical validation in a linked issue.
 One release identity corresponds to an exact source commit and artifact(s).
 Update version/changelog coherently; preserve project tag conventions and
 licenses. Test packaged artifacts in the appropriate non-production environment.
-Record any limitations and a rollback plan when relevant. Release, production
-deployment and real-device operations require separate owner approval.
+Record any limitations and a rollback plan when relevant. Normally one release
+requires one PR: publish the verified merged commit after required main CI
+passes and explicit release approval is in place. A separate release PR is
+appropriate when bundling previously merged changes or when a distinct release
+preparation is genuinely needed; record the reason. Production deployment and
+real-device or external control operations require their own explicit approval.
 Never deploy automatically on ordinary branch pushes.
 
 ## WattNav-specific verification
@@ -96,9 +105,11 @@ failure, but it does not authorize merge with failing required checks.
 ### Release and deployment
 
 Use semantic versioning; release tags match the manifest (e.g. `0.1.1`).
-Update manifest, CHANGELOG and release notes together at release time, not for
-ordinary documentation commits. Use GitHub Releases (prerelease for experimental
-builds) and Marketplace's update/install flow after owner approval. Validate the
+Prepare synchronized manifest, version references, CHANGELOG and release notes
+in the same PR as the planned functional release, not for ordinary documentation
+commits (Project-Template 2.1). Use GitHub Releases (prerelease for experimental
+builds) from the exact merged commit after required main CI and explicit owner
+release approval; use Marketplace's update/install flow. Validate the
 installed version on the target HA. No automatic deployment from branch pushes.
 
 Before changing account/consent flows, vehicle commands or energy control,

@@ -1,4 +1,4 @@
-"""WattNav: standalone, opt-in and read-only in v0.1.3."""
+"""WattNav: standalone, opt-in and read-only in v0.1.4."""
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
