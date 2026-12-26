@@ -24,8 +24,12 @@
 
 - Implement only the approved task. Commit, push and PR creation require explicit
   authorization; they may be granted together within a bounded task.
-- Merge, release, production deployment and real-device or external control
-  operations always require separate explicit owner approval.
+- Merge and release require explicit owner approval after review; both may be
+  approved together for the exact reviewed candidate, conditional on green CI
+  and verified main. Production deployment and real-device or external control
+  always require their own explicit approval.
+- For a planned release, include code, tests, relevant documentation, changelog
+  and version changes in one branch and PR; avoid a separate release-only PR.
 - Never bypass required checks, branch protection or project-specific safety gates.
 - Do not start a proposed follow-up automatically.
 

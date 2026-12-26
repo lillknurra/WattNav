@@ -37,9 +37,11 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 # Do not expose session URLs or personal identifiers in transport logs.
 _LOGGER.disabled = True
-# Separate logger: only fixed stage/outcome labels, never identity URLs or bodies.
+# Separate logger: fixed labels and numeric HTTP statuses, never URLs or bodies.
 _AUTH_LOGGER = logging.getLogger(__name__ + ".auth")
 _LOGIN_REDIRECT_STATUSES = frozenset({301, 302, 303})
+_PRESERVE_METHOD_REDIRECT_STATUSES = frozenset({307, 308})
+_CONSENT_GET_REDIRECT_STATUSES = _LOGIN_REDIRECT_STATUSES | _PRESERVE_METHOD_REDIRECT_STATUSES
 _MAX_LOGIN_REDIRECTS = 10
 
 
@@ -292,38 +294,50 @@ def _is_classic_consent_landing(url: str, client_id: str) -> bool:
     )
 
 
-def _check_consent_landing_response(resp) -> None:
-    """Accept only a server-issued redirect to a known OAuth continuation."""
-    if resp.status in _LOGIN_REDIRECT_STATUSES and (location := resp.headers.get("Location")):
-        target = urljoin(str(resp.url), location)
-        _assert_vw_url(target)
-        parsed = urlparse(target)
-        if (
-            parsed.hostname == "identity.vwgroup.io"
-            and parsed.path == "/oidc/v1/oauth/client/callback"
-        ) or (
-            parsed.hostname == urlparse(BASE_URL).hostname
-            and parsed.path in ("/login", CALLBACK_LOGIN_PATH)
-        ):
-            return
-        raise LoginFlowError("Unexpected Volkswagen consent continuation", status=resp.status)
-    if 200 <= resp.status < 300:
-        # A terminal consent landing is not evidence that consent was granted.
-        # Do not parse, execute, submit or follow any links/forms in its body.
-        raise ConsentRequiredError(
-            "Please review the requested VW account step in the portal", status=resp.status
-        )
-    _raise_login_failure(status=resp.status)
-
-
 def _is_portal_callback(url: str) -> bool:
     """Return whether URL is the portal's OIDC callback endpoint."""
     parsed = urlparse(url)
     return (
         parsed.netloc == urlparse(BASE_URL).netloc
         and parsed.scheme == "https"
-        and parsed.path.rstrip("/") == CALLBACK_LOGIN_PATH
+        and parsed.path in (CALLBACK_LOGIN_PATH, CALLBACK_LOGIN_PATH + "/")
     )
+
+
+def _login_destination(url: str) -> str:
+    """Classify a URL using only fixed labels; never return URL components."""
+    try:
+        _assert_vw_url(url)
+        parsed = urlparse(url)
+        if _is_owner_action(url):
+            return "owner_action"
+        if parsed.hostname == "identity.vwgroup.io" and parsed.path == "/oidc/v1/oauth/client/callback":
+            return "identity_callback"
+        if _is_portal_callback(url):
+            return "callback"
+        if parsed.hostname == urlparse(BASE_URL).hostname:
+            return "portal_login" if parsed.path == "/login" else "portal_other"
+        return "identity_other"
+    except (ApiError, ValueError):
+        return "blocked"
+
+
+def _check_consent_landing_response(resp) -> None:
+    """Only a passive GET may follow a known server-issued OAuth continuation."""
+    if resp.status in _CONSENT_GET_REDIRECT_STATUSES and (location := resp.headers.get("Location")):
+        try:
+            target = urljoin(str(resp.url), location)
+            if _login_destination(target) in ("identity_callback", "portal_login", "callback"):
+                return
+        except ValueError:
+            pass
+        raise LoginFlowError("Unexpected Volkswagen consent continuation", status=resp.status)
+    if 200 <= resp.status < 300:
+        # Do not parse, execute, submit or follow any links/forms in the body.
+        raise ConsentRequiredError(
+            "Please review the requested VW account step in the portal", status=resp.status
+        )
+    _raise_login_failure(status=resp.status)
 
 
 def _authorize_url_from_redirect(location: str) -> str | None:
@@ -420,9 +434,55 @@ class EudaApiClient:
         self._language = (language or country or DEFAULT_LANGUAGE).lower()
         self._logged_in = False
         self._auth_stage = "start"
+        self._reset_auth_response()
 
     def _auth_headers(self, referer: str | None = None) -> dict[str, str]:
         return _login_headers(self._country, self._language, referer)
+
+    def _reset_auth_response(self) -> None:
+        self._auth_http: int | str = "none"
+        self._auth_redirect = "none"
+        self._auth_target = "none"
+        self._auth_callback_cookie = "not_checked"
+
+    def _record_auth_response(self, resp) -> None:
+        """Capture finite diagnostic categories, not provider-controlled text."""
+        status = resp.status
+        self._auth_http = status if type(status) is int and 100 <= status <= 599 else "none"
+        if status in _LOGIN_REDIRECT_STATUSES:
+            self._auth_redirect = "standard"
+        elif status in _PRESERVE_METHOD_REDIRECT_STATUSES:
+            self._auth_redirect = "preserve_method"
+        elif 300 <= status < 400:
+            self._auth_redirect = "other"
+        else:
+            self._auth_redirect = "none"
+        if self._auth_redirect != "none":
+            location = resp.headers.get("Location")
+            if not location:
+                self._auth_target = "missing"
+            else:
+                try:
+                    self._auth_target = _login_destination(urljoin(str(resp.url), location))
+                except ValueError:
+                    self._auth_target = "blocked"
+
+    def _begin_login_get(self, url: str, *, consent_landing: bool) -> None:
+        destination = _login_destination(url)
+        if consent_landing:
+            self._auth_stage = "consent_landing"
+        elif destination in ("identity_callback", "portal_login", "callback"):
+            self._auth_stage = destination
+        elif self._auth_stage in ("consent_landing", "identity_callback", "portal_login", "callback", "post_consent"):
+            self._auth_stage = "post_consent"
+        self._reset_auth_response()
+
+    def _log_login_failure(self, outcome: str) -> None:
+        _AUTH_LOGGER.warning(
+            "Volkswagen login: stage=%s outcome=%s http=%s redirect=%s target=%s callback_cookie=%s",
+            self._auth_stage, outcome, self._auth_http, self._auth_redirect,
+            self._auth_target, self._auth_callback_cookie,
+        )
 
     # -- low level ---------------------------------------------------------
 
@@ -431,19 +491,21 @@ class EudaApiClient:
         for _ in range(_MAX_LOGIN_REDIRECTS + 1):
             _assert_vw_url(url)
             consent_landing = login and _is_classic_consent_landing(url, self._brand.client_id)
-            if consent_landing:
-                self._auth_stage = "consent_landing"
-            else:
+            if not consent_landing:
                 _require_owner_action(url)
+            if login:
+                self._begin_login_get(url, consent_landing=consent_landing)
             resp = await self._session.get(url, headers=h, allow_redirects=False)
+            if login:
+                self._record_auth_response(resp)
             if consent_landing:
                 try:
                     _check_consent_landing_response(resp)
                 except (ApiError, ValueError):
                     resp.release()
                     raise
-                _AUTH_LOGGER.debug("Volkswagen login: consent landing redirected at stage=%s", self._auth_stage)
-            if not allow_redirects or resp.status not in _LOGIN_REDIRECT_STATUSES:
+            redirect_statuses = _CONSENT_GET_REDIRECT_STATUSES if consent_landing else _LOGIN_REDIRECT_STATUSES
+            if not allow_redirects or resp.status not in redirect_statuses:
                 return resp
             location = resp.headers.get("Location")
             if not location:
@@ -467,13 +529,15 @@ class EudaApiClient:
         """
         _assert_vw_url(url, identity_only=True)
         _require_owner_action(url)
+        self._reset_auth_response()
         resp = await self._session.post(
             url,
             data=data,
             headers=self._auth_headers(referer),
             allow_redirects=False,
         )
-        return await self._follow_login_redirects(resp)
+        self._record_auth_response(resp)
+        return await self._follow_login_redirects(resp, from_get=False)
 
     async def _get_login_redirects(self, url: str, *, referer: str):
         """GET a login hop and stop after the portal callback response."""
@@ -483,20 +547,24 @@ class EudaApiClient:
             allow_redirects=False,
             login=True,
         )
-        return await self._follow_login_redirects(resp)
+        return await self._follow_login_redirects(resp, from_get=True)
 
-    async def _follow_login_redirects(self, resp):
+    async def _follow_login_redirects(self, resp, *, from_get: bool):
         """Follow login redirects and stop on the portal callback response."""
         for _ in range(_MAX_LOGIN_REDIRECTS):
             if _is_portal_callback(str(resp.url)):
                 return resp
-            if resp.status in (307, 308):
+            # A 307/308 preserves the method. Never replay a credential POST.
+            # Permit it only for the already validated passive consent GET.
+            passive_consent_get = from_get and _is_classic_consent_landing(str(resp.url), self._brand.client_id)
+            if resp.status in _PRESERVE_METHOD_REDIRECT_STATUSES and not passive_consent_get:
                 location = resp.headers.get("Location")
                 resp.release()
                 if location:
                     _require_owner_action(urljoin(str(resp.url), location))
-                raise LoginFlowError("Unexpected identity POST redirect")
-            if resp.status not in _LOGIN_REDIRECT_STATUSES:
+                raise LoginFlowError("Unexpected method-preserving identity redirect", status=resp.status)
+            redirect_statuses = _CONSENT_GET_REDIRECT_STATUSES if passive_consent_get else _LOGIN_REDIRECT_STATUSES
+            if resp.status not in redirect_statuses:
                 return resp
             location = resp.headers.get("Location")
             if not location:
@@ -510,6 +578,7 @@ class EudaApiClient:
                 allow_redirects=False,
                 login=True,
             )
+            from_get = True
 
         resp.release()
         raise ApiError(
@@ -522,6 +591,7 @@ class EudaApiClient:
         """Run the full OIDC login, populating the session cookie jar."""
         self._logged_in = False
         self._auth_stage = "portal_start"
+        self._reset_auth_response()
         try:
             await self._do_login()
         except ApiError as err:
@@ -531,13 +601,13 @@ class EudaApiClient:
                 else "flow_changed" if isinstance(err, LoginFlowError)
                 else "login_failure"
             )
-            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=%s", self._auth_stage, outcome)
+            self._log_login_failure(outcome)
             raise
-        except aiohttp.ClientError:
-            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=network", self._auth_stage)
+        except (aiohttp.ClientError, TimeoutError):
+            self._log_login_failure("network")
             raise LoginError("Network error during Volkswagen login") from None
         except (ValueError, TypeError, AttributeError):
-            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=unexpected_response", self._auth_stage)
+            self._log_login_failure("unexpected_response")
             raise LoginFlowError("Unexpected Volkswagen login response") from None
         self._logged_in = True
         _AUTH_LOGGER.debug("Volkswagen login: outcome=session_established")
@@ -555,6 +625,7 @@ class EudaApiClient:
             f"{BASE_URL}{AUTH_START_PATH}?{query}",
             headers=self._auth_headers(referer),
             allow_redirects=False,
+            login=True,
         ) as resp:
             status = resp.status
             location = resp.headers.get("Location")
@@ -641,16 +712,18 @@ class EudaApiClient:
         identifier_action = urljoin(signin_url, action or "")
         _assert_vw_url(identifier_action, identity_only=True)
         _require_owner_action(identifier_action)
+        self._reset_auth_response()
         async with self._session.post(
             identifier_action,
             data=fields,
             headers=self._auth_headers(signin_url),
             allow_redirects=False,
         ) as resp:
-            if resp.status in (307, 308):
+            self._record_auth_response(resp)
+            if resp.status in _PRESERVE_METHOD_REDIRECT_STATUSES:
                 if location := resp.headers.get("Location"):
                     _require_owner_action(urljoin(str(resp.url), location))
-                raise LoginFlowError("Unexpected identity POST redirect")
+                raise LoginFlowError("Unexpected identity POST redirect", status=resp.status)
             if resp.status in (301, 302, 303) and resp.headers.get("Location"):
                 target = urljoin(str(resp.url), resp.headers["Location"])
                 resp.release()
@@ -703,8 +776,9 @@ class EudaApiClient:
                 _raise_login_failure(status=resp.status)
             token_cookie = resp.cookies.get("access_token")
             token = getattr(token_cookie, "value", token_cookie)
+            self._auth_callback_cookie = "present" if token else "missing"
             if not token:
-                raise LoginFlowError("Volkswagen callback did not establish a session")
+                raise LoginFlowError("Volkswagen callback did not establish a session", status=resp.status)
             return
 
         _raise_login_failure(status=resp.status, html=await resp.text())

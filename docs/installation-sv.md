@@ -1,4 +1,4 @@
-# WattNav — v0.1.3
+# WattNav — v0.1.4
 
 **Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -12,10 +12,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. Välj den publicerade taggen 0.1.3, inte ett commitnummer.
+slå på reglaget. Välj den publicerade taggen 0.1.4, inte ett commitnummer.
 Om en commit redan är installerad, välj uppdatering eller versionsväljaren
 för att installera taggen uttryckligen. Kontrollera att installerad och
-senaste version båda visar 0.1.3.
+senaste version båda visar 0.1.4.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -135,11 +135,33 @@ Syntetiska fixtures och mockad klient, inga riktiga fordonsuppgifter.
 Kompilering av Python-kod och JSON-validering har utförts.
 Ingen faktisk Volkswagen-inloggning eller HA-runtime-verifiering i utvecklingsmiljön.
 Liveprov i en riktig Home Assistant-installation är nästa teststeg.
-Vid inloggningsfel kan HA:s logg visa en WattNav-rad med fasta etiketter
-`Volkswagen login: stage=... outcome=...`; dela endast den raden eller
-maskerade skärmbilder/redigerad HA-diagnostik — aldrig config entries,
-rå HAR, inloggningsadresser, cookies eller autentiseringsuppgifter.
+Vid inloggningsfel: öppna Inställningar → System → Loggar och välj
+Home Assistant Core. Sök efter `custom_components.wattnav.providers.volkswagen.api.auth`.
+Dela enbart den nya WattNav-raden, exempel (syntetiskt):
+
+```text
+Volkswagen login: stage=identity_callback outcome=flow_changed http=400 redirect=none target=none callback_cookie=not_checked
+```
+
+- `stage`: steg där flödet befinner sig; `consent_landing`, `identity_callback`,
+  `portal_login`, `callback` eller annat fast steg.
+- `http`: numerisk status för det steget, `none` om inget HTTP-svar mottogs.
+- `redirect`: `standard` (301/302/303), `preserve_method` (307/308),
+  `other` (övrigt 3xx) eller `none`.
+- `target`: fast kategori, exempelvis `identity_callback`, `portal_login`,
+  `callback`, `owner_action`, `identity_other`, `portal_other`, `blocked`,
+  `missing` (omdirigering utan Location) eller `none`.
+- `callback_cookie`: `missing`, `present` eller `not_checked`.
+  Inga cookie-värden, webbadresser eller svarstexter skrivs ut.
+
+`flow_changed` är inte bevis för fel lösenord eller att nytt samtycke krävs.
+Enbart en serverutfärdad omdirigering från den passiva, exakt matchade
+samtyckessidan till en känd OAuth-adress får följas även vid 307/308
+([RFC 9110, §§15.4.8–15.4.9](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.8)).
+Inga lösenords-POST:ar skickas om automatiskt. Orsaken i den verkliga
+installationen är ännu inte verifierad.
+Dela aldrig config entries, rå HAR, inloggningsadresser, cookies eller autentiseringsuppgifter.
 Testa autentiseringen innan någon databegäran skapas eller ändras.
 Vid behov återställ en HA-backup från före testet eller installera föregående
-godkända version 0.1.2 om det är lämpligt för installationen.
+godkända version 0.1.3 om det är lämpligt för installationen.
 Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.

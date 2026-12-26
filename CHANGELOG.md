@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.4 - 2026-12-26 (experimental)
+
+- Permit method-preserving HTTP 307/308 redirects only from the validated
+  passive classic consent GET to a known OAuth continuation; never replay a
+  credential POST. Align the portal callback check with the existing trailing-slash handling.
+- Distinguish the consent landing, identity callback, portal login and portal
+  callback in failure diagnostics; include HTTP status, fixed redirect/target
+  categories and whether the callback session cookie was missing (no values).
+- Add synthetic regression tests for safe/blocked redirects, failures after
+  consent, missing session cookies and privacy. No automatic consent or terms
+  actions, no data-request writes and no vehicle or electrical control.
+- Adopt Project-Template 2.1: one PR per planned release, including changes,
+  tests, documentation and synchronized version metadata; owner approval and CI remain required.
+- Actual Volkswagen authentication and HA lifecycle validation remain pending;
+  the precise cause of the reported v0.1.3 failure has not been established.
+
 ## 0.1.3 - 2026-12-26 (experimental)
 
 - Allow a read-only GET of the exact classic Volkswagen consent landing and

@@ -153,7 +153,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                 page.release.assert_called_once()
 
     async def test_consent_landing_non_success_not_misclassified(self):
-        for status in (307, 308, 401, 403, 429, 503):
+        for status in (304, 401, 403, 429, 503):
             with self.subTest(status=status):
                 self.session.reset_mock()
                 page = Response(CONSENT, status, location=IDENTITY_CALLBACK)
@@ -164,6 +164,162 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ctx.exception.status, status)
                 self.assertEqual(self.session.get.await_count, 3)
                 self.assertEqual(self.session.post.call_count, 2)
+
+    async def test_passive_get_method_preserving_redirects(self):
+        for status in (307, 308):
+            with self.subTest(status=status):
+                self.session.reset_mock()
+                page = Response(CONSENT, status, location=IDENTITY_CALLBACK)
+                self.setup_classic(page)
+                self.session.get.side_effect = [
+                    Response(BASE_URL, 302, location=SIGNIN),
+                    Response(SIGNIN, html=FORM), page,
+                    Response(IDENTITY_CALLBACK, 302, location=CALLBACK),
+                    Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+                ]
+                await self.client.async_login()
+                self.assertTrue(self.client._logged_in)
+                self.assertEqual(self.session.post.call_count, 2)
+                self.assertEqual(self.session.get.await_count, 5)
+                self.assertEqual(self.session.get.call_args_list[3].args[0], IDENTITY_CALLBACK)
+                self.assertTrue(all(not call.kwargs["allow_redirects"] for call in self.session.get.call_args_list))
+                page.text.assert_not_awaited()
+                page.release.assert_called_once()
+
+    async def test_preserving_get_redirect_rejects_missing_or_unsafe_target(self):
+        for status in (307, 308):
+            for target, label in (
+                (None, "missing"),
+                (CONSENT + "&accept=true", "owner_action"),
+                (IDP + "/unknown/synthetic-private", "identity_other"),
+                (BASE_URL + "/proxy_api/datarequest", "portal_other"),
+                (CALLBACK + "/synthetic-private", "portal_other"),
+                (CALLBACK + "///", "portal_other"),
+                ("https://example.invalid/synthetic-private", "blocked"),
+                ("http://identity.vwgroup.io/oidc/v1/oauth/client/callback", "blocked"),
+                ("https://identity.vwgroup.io:999/oidc/v1/oauth/client/callback", "blocked"),
+                ("https://[malformed", "blocked"),
+            ):
+                with self.subTest(status=status, label=label):
+                    self.session.reset_mock()
+                    page = Response(CONSENT, status, location=target)
+                    self.setup_classic(page)
+                    with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+                        with self.assertRaises(LoginFlowError) as ctx:
+                            await self.client.async_login()
+                    self.assertEqual(ctx.exception.status, status)
+                    self.assertIn(f"http={status} redirect=preserve_method target={label}", logs.output[0])
+                    self.assertNotIn("synthetic-private", logs.output[0])
+                    self.assertNotIn("https://", logs.output[0])
+                    self.assertEqual(self.session.get.await_count, 3)
+                    self.assertEqual(self.session.post.call_count, 2)
+                    self.assertFalse(self.client._logged_in)
+                    page.text.assert_not_awaited()
+                    page.release.assert_called_once()
+
+    async def test_passive_get_portal_callback_trailing_slash(self):
+        page = Response(CONSENT, 302, location=CALLBACK + "/?code=synthetic")
+        self.setup_classic(page)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM),
+            page, Response(CALLBACK + "/?code=synthetic", 302, cookies={"access_token": "fixture"}),
+        ]
+        await self.client.async_login()
+        self.assertTrue(self.client._logged_in)
+        self.assertEqual(self.session.get.await_count, 4)
+        self.assertEqual(self.session.post.call_count, 2)
+
+    async def test_passive_get_relative_identity_callback(self):
+        page = Response(CONSENT, 307, location="/oidc/v1/oauth/client/callback?code=synthetic")
+        self.setup_classic(page)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM),
+            page, Response(IDENTITY_CALLBACK, 302, location=CALLBACK),
+            Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+        ]
+        await self.client.async_login()
+        self.assertTrue(self.client._logged_in)
+
+    async def test_method_preserving_credential_post_not_replayed_to_callback(self):
+        for status in (307, 308):
+            with self.subTest(status=status):
+                self.session.reset_mock()
+                self.setup_classic(Response(CALLBACK))
+                self.session.post.side_effect = [
+                    Response(PASSWORD, html=FORM),
+                    Response(PASSWORD, status, location=IDENTITY_CALLBACK),
+                ]
+                with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+                    with self.assertRaises(LoginFlowError) as ctx:
+                        await self.client.async_login()
+                self.assertEqual(ctx.exception.status, status)
+                self.assertIn(f"stage=password outcome=flow_changed http={status} redirect=preserve_method target=identity_callback", logs.output[0])
+                self.assertEqual(self.session.post.call_count, 2)
+                self.assertEqual(self.session.get.await_count, 2)
+                self.assertFalse(self.client._logged_in)
+
+    async def test_other_get_method_preserving_redirect_stays_blocked(self):
+        page = Response(CONSENT, 302, location=IDENTITY_CALLBACK)
+        self.setup_classic(page)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM), page,
+            Response(IDENTITY_CALLBACK, 307, location=CALLBACK),
+        ]
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(LoginFlowError):
+                await self.client.async_login()
+        self.assertIn("stage=identity_callback outcome=flow_changed http=307 redirect=preserve_method target=callback", logs.output[0])
+        self.assertEqual(self.session.get.await_count, 4)
+        self.assertEqual(self.session.post.call_count, 2)
+        self.assertFalse(self.client._logged_in)
+
+    async def test_later_oauth_failure_not_attributed_to_consent_landing(self):
+        for url, stage, status in (
+            (IDENTITY_CALLBACK, "identity_callback", 400),
+            (BASE_URL + "/login?code=synthetic", "portal_login", 403),
+            (CALLBACK, "callback", 502),
+        ):
+            with self.subTest(stage=stage):
+                self.session.reset_mock()
+                page = Response(CONSENT, 302, location=url)
+                self.setup_classic(page)
+                self.session.get.side_effect = [
+                    Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM),
+                    page, Response(url, status, html="synthetic-private"),
+                ]
+                with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+                    with self.assertRaises(LoginError):
+                        await self.client.async_login()
+                self.assertIn(f"stage={stage} outcome=", logs.output[0])
+                self.assertIn(f"http={status} redirect=none target=none", logs.output[0])
+                self.assertNotIn("synthetic", logs.output[0])
+                self.assertNotIn("https://", logs.output[0])
+                self.assertFalse(self.client._logged_in)
+
+    async def test_missing_callback_cookie_diagnostic(self):
+        self.setup_classic(Response(CALLBACK, 302, location=BASE_URL + "/se/sv/vehicles.html"))
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(LoginFlowError) as ctx:
+                await self.client.async_login()
+        self.assertEqual(ctx.exception.status, 302)
+        self.assertIn("stage=callback outcome=flow_changed http=302", logs.output[0])
+        self.assertIn("target=portal_other callback_cookie=missing", logs.output[0])
+        self.assertNotIn("https://", logs.output[0])
+        self.assertEqual(self.session.get.await_count, 3)
+
+    async def test_network_failure_at_identity_callback_discards_previous_http(self):
+        page = Response(CONSENT, 302, location=IDENTITY_CALLBACK)
+        self.setup_classic(page)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN), Response(SIGNIN, html=FORM),
+            page, aiohttp.ClientError("synthetic-private"),
+        ]
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(LoginError):
+                await self.client.async_login()
+        self.assertIn("stage=identity_callback outcome=network http=none redirect=none target=none", logs.output[0])
+        self.assertNotIn("synthetic-private", logs.output[0])
+        self.assertFalse(self.client._logged_in)
 
     async def test_only_exact_passive_consent_landing_allowed(self):
         for url in (
@@ -188,7 +344,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ConsentRequiredError):
                 await self.client.async_login()
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("stage=consent_landing outcome=owner_action", logs.output[0])
+        self.assertIn("stage=consent_landing outcome=owner_action http=200 redirect=none target=none", logs.output[0])
         for private in ("synthetic", "example-user", "fixture@example.invalid", "https://"):
             self.assertNotIn(private, logs.output[0])
 
@@ -277,6 +433,15 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
             await self.client.async_login()
         self.assertNotIn("synthetic-private", str(ctx.exception))
         self.assertTrue(ctx.exception.__suppress_context__)
+
+    async def test_timeout_diagnostic_is_sanitized(self):
+        self.session.get.side_effect = TimeoutError("synthetic-private")
+        with self.assertLogs("volkswagen.api.auth", level="WARNING") as logs:
+            with self.assertRaises(LoginError) as ctx:
+                await self.client.async_login()
+        self.assertIn("stage=portal_start outcome=network http=none", logs.output[0])
+        self.assertNotIn("synthetic-private", logs.output[0])
+        self.assertNotIn("synthetic-private", str(ctx.exception))
 
     async def test_login_failure_is_not_missing_data_request(self):
         for err in (LoginFlowError("fixture", status=400), LoginError("fixture", status=404)):
