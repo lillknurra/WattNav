@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from volkswagen.api import ApiError, ConsentRequiredError, EudaApiClient, _assert_vw_url
 from volkswagen.client import Reader, request_identifier, created_on
-from volkswagen.model import Reading, merge_readings, parse_payload, resolve, timestamp
+from volkswagen.model import Reading, merge_readings, parse_payload, resolve, timestamp, inspect_field_inventory
+from volkswagen.field_report import build_field_report, write_field_report
 from vw_request_probe import analyze
 
 VIN = "WVWZZZ1KZAW000001"
@@ -38,6 +39,65 @@ def make_zip(payload):
 
 
 class ModelTests(unittest.TestCase):
+    def test_field_report_is_specific_and_redacted(self):
+        inventory, truncated = inspect_field_inventory(PAYLOAD)
+        snapshot = type("Snapshot", (), {
+            "status": "data_received",
+            "field_inventory": inventory,
+            "field_inventory_truncated": truncated,
+        })()
+        report = build_field_report(snapshot)
+        result = json.dumps(report)
+        self.assertIn(SOC, result)
+        self.assertIn("battery_state_report.soc", result)
+        self.assertIn("charge_state_charging_hv_battery", result)
+        self.assertIn("plug_connection_state_connected", result)
+        self.assertNotIn(VIN, result)
+        self.assertNotIn("55.11111", result)
+        self.assertNotIn(NOW.isoformat(), result)
+        self.assertNotIn("latitude", result)
+        self.assertNotIn("sensitive", result)
+        self.assertNotIn('"61"', result)
+        self.assertFalse(truncated)
+
+    def test_field_report_writer_creates_local_file(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as directory:
+            inventory, truncated = inspect_field_inventory(PAYLOAD)
+            snapshot = type("Snapshot", (), {
+                "status": "data_received",
+                "field_inventory": inventory,
+                "field_inventory_truncated": truncated,
+            })()
+            path = write_field_report(directory, snapshot)
+            content = Path(path).read_text(encoding="utf-8")
+            self.assertTrue(path.endswith("/wattnav/field_report.json"))
+            self.assertIn("charge_state_charging_hv_battery", content)
+            self.assertNotIn(VIN, content)
+            self.assertNotIn("55.11111", content)
+
+    def test_field_report_normalizes_ranges_and_keeps_only_unit_token(self):
+        data = {"Data": [
+            {"key": "0a14579b-cf62-39b6-9bba-e333abcde58b",
+             "dataFieldName": "battery_state_report.cruising_ranges.[0].range",
+             "value": "200", "timestampUtc": NOW.isoformat()},
+            {"key": "59f4681b-6df3-30b1-99e0-2d959d60fdfd",
+             "dataFieldName": "battery_state_report.cruising_ranges.[0].unit",
+             "value": "RANGE_UNIT_KM", "timestampUtc": NOW.isoformat()},
+        ]}
+        inventory, _ = inspect_field_inventory(data)
+        snapshot = type("Snapshot", (), {
+            "status": "data_received",
+            "field_inventory": inventory,
+            "field_inventory_truncated": False,
+        })()
+        result = json.dumps(build_field_report(snapshot))
+        self.assertIn("battery_state_report.cruising_ranges.[*].range", result)
+        self.assertIn("battery_state_report.cruising_ranges.[*].unit", result)
+        self.assertIn("RANGE_UNIT_KM", result)
+        self.assertNotIn('"200"', result)
+        self.assertNotIn(NOW.isoformat(), result)
+
     def test_soc_not_charge_start(self):
         result=parse_payload(PAYLOAD,VIN)
         self.assertEqual(result["soc"].value,61)
@@ -155,6 +215,8 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         c=MockClient(); r=Reader(c,VIN)
         s=await r.refresh()
         self.assertEqual(s.readings["soc"].value,61)
+        self.assertTrue(s.field_inventory)
+        self.assertIn("charging_state_report.current_charge_state", {x.mapped_name for x in s.field_inventory})
         c.async_download_dataset_raw.assert_awaited_once_with(VIN,"id-123","latest.zip")
         self.assertEqual((await r.refresh()).readings["soc"].value,61)
         self.assertEqual(c.async_download_dataset_raw.await_count,1)

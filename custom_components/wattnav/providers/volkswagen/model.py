@@ -40,12 +40,25 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class FieldInfo:
+    """Safe structural facts about a VW dataset row; never stores data values."""
+
+    key: str
+    mapped_name: str
+    data_field_name: str
+    value_type: str
+    observed_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Snapshot:
     status: str
     request_detected: bool | None = None
     readings: dict[str, Reading] = field(default_factory=dict)
     dataset_time: datetime | None = None
     checked_at: datetime | None = None
+    field_inventory: tuple[FieldInfo, ...] = ()
+    field_inventory_truncated: bool = False
 
 
 def timestamp(raw: Any) -> datetime | None:
@@ -66,6 +79,93 @@ def timestamp(raw: Any) -> datetime | None:
 @lru_cache(maxsize=1)
 def field_map() -> dict:
     return json.loads(Path(__file__).with_name("field_map.json").read_text(encoding="utf-8"))
+
+
+_SAFE_FIELD_NAMES = frozenset({
+    "car_captured_time", "car_captured_utc_timestamp", "battery_state_report.soc",
+    "state_of_charge", "charging_state_report.current_charge_state", "charging_state",
+    "plug_connection_state", "plug_states.[*].plug_connection_state",
+    "battery_state_report.cruising_ranges.[*].range",
+    "battery_state_report.cruising_ranges.[*].unit",
+})
+_STATUS_FIELD_NAMES = frozenset({
+    "charging_state_report.current_charge_state", "charging_state",
+    "plug_connection_state", "plug_states.[*].plug_connection_state",
+})
+_MAX_FIELD_REPORT_ROWS = 1000
+
+
+def _safe_field_name(value: Any) -> str | None:
+    """Keep only signal paths needed for mapping review; redact all others."""
+    if not isinstance(value, str):
+        return None
+    if value in _SAFE_FIELD_NAMES:
+        return value
+    if re.fullmatch(r"battery_state_report\.cruising_ranges\.\[\d+\]\.(range|unit)", value):
+        return re.sub(r"\[\d+\]", "[*]", value)
+    if re.fullmatch(r"plug_states\.\[\d+\]\.plug_connection_state", value):
+        return re.sub(r"\[\d+\]", "[*]", value)
+    return None
+
+
+def _value_type(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return "other"
+
+
+def inspect_field_inventory(payload: dict) -> tuple[tuple[FieldInfo, ...], bool]:
+    """Return a bounded, privacy-reduced inventory of latest dataset fields."""
+    rows = payload.get("Data")
+    if not isinstance(rows, list):
+        return (), False
+    lookup = field_map()
+    collected: dict[tuple[str, str, str, str], set[str]] = {}
+    truncated = False
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw_key = row.get("key")
+        key = str(raw_key).lower() if isinstance(raw_key, str) and re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", raw_key) else "<redacted>"
+        meta = lookup.get(key, {}) if key != "<redacted>" else {}
+        mapped = _safe_field_name(meta.get("name")) if isinstance(meta, dict) else None
+        actual = _safe_field_name(row.get("dataFieldName"))
+        field_name = mapped or actual
+        identity = (
+            key,
+            mapped or "unmapped",
+            actual or ("not_provided" if row.get("dataFieldName") is None else "redacted"),
+            _value_type(row.get("value")),
+        )
+        if identity not in collected and len(collected) >= _MAX_FIELD_REPORT_ROWS:
+            truncated = True
+            continue
+        tokens = collected.setdefault(identity, set())
+        value = row.get("value")
+        if isinstance(value, str) and field_name:
+            if field_name in _STATUS_FIELD_NAMES:
+                token = value.strip().lower().replace(" ", "").replace("-", "_")
+                if re.fullmatch(r"[a-z0-9_]{1,64}", token):
+                    tokens.add(token)
+            elif field_name.endswith(".unit"):
+                token = value.strip().upper()
+                if re.fullmatch(r"[A-Z0-9_]{1,64}", token):
+                    tokens.add(token)
+    result = tuple(
+        FieldInfo(key, mapped, actual, kind, tuple(sorted(tokens)))
+        for (key, mapped, actual, kind), tokens in sorted(collected.items())
+    )
+    return result, truncated
 
 
 def number(value: Any, minimum: float, maximum: float) -> float | None:

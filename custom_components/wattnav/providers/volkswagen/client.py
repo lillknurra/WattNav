@@ -10,7 +10,7 @@ import aiohttp
 from .api import ApiError, LoginError, EudaApiClient
 from .brands import get_brand
 from .const import NO_CONTENT_SUFFIX
-from .model import Snapshot, merge_readings, parse_payload, timestamp
+from .model import Snapshot, inspect_field_inventory, merge_readings, parse_payload, timestamp
 
 
 def new_session() -> aiohttp.ClientSession:
@@ -100,21 +100,23 @@ class Reader:
             if created:
                 candidates.append((created, name))
         if not candidates:
-            self.snapshot = Snapshot("waiting_for_data", True, self.snapshot.readings, self.snapshot.dataset_time, now)
+            self.snapshot = Snapshot("waiting_for_data", True, self.snapshot.readings, self.snapshot.dataset_time, now, self.snapshot.field_inventory, self.snapshot.field_inventory_truncated)
             return self.snapshot
         created, name = max(candidates)
         if self.snapshot.dataset_time and created < self.snapshot.dataset_time:
-            self.snapshot = Snapshot("waiting_for_data", True, self.snapshot.readings, self.snapshot.dataset_time, now)
+            self.snapshot = Snapshot("waiting_for_data", True, self.snapshot.readings, self.snapshot.dataset_time, now, self.snapshot.field_inventory, self.snapshot.field_inventory_truncated)
             return self.snapshot
         if self.last_file != name:
             raw = await self.client.async_download_dataset_raw(self.vin, identifier, name)
             def decode():
                 payload = self.client.parse_dataset_zip(raw, name)
-                return parse_payload(payload, self.vin)
-            readings = await asyncio.to_thread(decode)
+                readings = parse_payload(payload, self.vin)
+                inventory, truncated = inspect_field_inventory(payload)
+                return readings, inventory, truncated
+            readings, inventory, truncated = await asyncio.to_thread(decode)
             merged = merge_readings(self.snapshot.readings, readings)
             self.last_file = name
-            self.snapshot = Snapshot("data_received" if merged else "no_supported_fields", True, merged, created, now)
+            self.snapshot = Snapshot("data_received" if merged else "no_supported_fields", True, merged, created, now, inventory, truncated)
         else:
-            self.snapshot = Snapshot("data_received" if self.snapshot.readings else "no_supported_fields", True, self.snapshot.readings, self.snapshot.dataset_time, now)
+            self.snapshot = Snapshot("data_received" if self.snapshot.readings else "no_supported_fields", True, self.snapshot.readings, self.snapshot.dataset_time, now, self.snapshot.field_inventory, self.snapshot.field_inventory_truncated)
         return self.snapshot

@@ -63,7 +63,9 @@ guaranteed public API; account/vehicle capabilities and availability can vary.
 - One shared coordinator per selected vehicle, about 15-minute polling,
   backoff on errors, bounded ZIP download/decoding, no raw export stored.
 - No precise location, user IDs, raw dataset, cookies, credentials or VIN
-  in shareable diagnostics. HA config entries do store account credentials
+  in shareable diagnostics. The WattNav device's **Create field report** button
+  writes a value-free field inventory to `/config/wattnav/field_report.json`.
+  HA config entries do store account credentials
   and vehicle identifiers; protect your HA backups.
 - No paid third-party service. Availability and charges for a provider's
   existing connectivity services are outside the project.
