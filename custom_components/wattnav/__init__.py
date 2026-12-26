@@ -3,12 +3,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import PLATFORMS
-from .coordinator import EnergyCoordinator, StellantisCoordinator
+from .coordinator import EnergyCoordinator, StellantisCoordinator, EaseeCoordinator
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    coordinator = (StellantisCoordinator if entry.data.get("provider") == "stellantis"
-                   else EnergyCoordinator)(hass, entry)
+    coordinator = {"stellantis": StellantisCoordinator, "easee": EaseeCoordinator}.get(
+        entry.data.get("provider"), EnergyCoordinator)(hass, entry)
     try:
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator

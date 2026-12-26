@@ -38,6 +38,13 @@ _ENUM_OPTIONS = {'soc_quality': ['missing',
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
+    if entry.data.get("provider") == "easee":
+        from .providers.easee.entities import ChargerSensor
+        keys = ["status", "power_kw", "assignment", "checked_at", "source_quality"]
+        if "session_kwh" in entry.data["sources"]:
+            keys.append("session_kwh")
+        async_add_entities([ChargerSensor(c, key) for key in keys])
+        return
     is_stellantis = entry.data.get("provider") == "stellantis"
     diagnostics = [
         DiagnosticSensor(c, "soc_quality", "Battery data quality"),

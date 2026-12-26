@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 - 2026-12-26 (experimental)
+
+- Add independent read-only Easee charger entries using existing HA status, AC power,
+  optional session energy, pilot mode and online sources. No vendor login or control.
+- Support multiple chargers; manually assign configured cars, guest/unknown or
+  unassigned per charger; reject duplicate known-car assignments, preserve intent
+  across restart without claiming physical identity.
+- Validate upstream semantic keys, devices, units and HA observation age;
+  report uncertainty, offline and conflicting inputs without fabricating zero.
+- Add translated charger entities, local configuration and redacted diagnostics.
+  Existing VW and Peugeot entities and configuration remain unchanged.
+- Live Easee onboarding and physical checks require owner validation; charging
+  schedules, Equalizer and household control remain out of scope.
+
 ## 0.1.9 - 2026-12-26 (experimental)
 
 - Add independent Peugeot/Stellantis onboarding through existing Stellantis

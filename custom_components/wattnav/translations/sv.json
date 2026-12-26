@@ -43,9 +43,9 @@
         }
       },
       "user": {
-        "title": "Välj fordonsleverantör",
+        "title": "Välj källa",
         "data": {
-          "provider": "Fordonsleverantör"
+          "provider": "Källa"
         }
       },
       "stellantis": {
@@ -57,6 +57,18 @@
           "range_km": "Elektrisk räckvidd",
           "charging": "Laddning (binär sensor)",
           "plugged": "Laddkabel ansluten (binär sensor)"
+        }
+      },
+      "easee": {
+        "title": "Easee-laddbox",
+        "description": "Installera Easee i Home Assistant först. Välj Status och Effekt från samma laddbox samt valfritt Sessionsenergi, Pilot Mode och Online. Välj själva laddboxen, inte Equalizer. Ingen inloggning eller styrning. Lägg till varje laddbox separat.",
+        "data": {
+          "nickname": "Laddboxens namn",
+          "status": "Status",
+          "power_kw": "Faktisk effekt (W/kW)",
+          "session_kwh": "Sessionsenergi (Wh/kWh)",
+          "pilot": "Pilotläge",
+          "online": "Online"
         }
       }
     },
@@ -70,10 +82,11 @@
       "request_not_detected": "Ingen identifierare kunde bekräftas. Vänta eller slutför installationen i väntan på data.",
       "wrong_account": "Befintlig bil hittades inte på kontot.",
       "login_flow_changed": "Volkswagen gav ett oväntat inloggningssvar. Dina uppgifter kunde inte verifieras. Försök igen senare eller rapportera integrationsfelet.",
-      "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil."
+      "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil.",
+      "invalid_easee_sources": "Välj rätt Easee-entiteter från en och samma laddbox. Kontrollera att de avser status, faktisk effekt och de valfria fälten, inte krets- eller livstidsvärden."
     },
     "abort": {
-      "already_configured": "Fordonet är redan konfigurerat.",
+      "already_configured": "Enheten är redan konfigurerad.",
       "reauth_successful": "Volkswagen-kontot har uppdaterats."
     }
   },
@@ -181,6 +194,61 @@
           "data_received": "Data mottagen",
           "waiting_for_data": "Väntar på data"
         }
+      },
+      "easee_status": {
+        "name": "Rapporterad laddboxstatus",
+        "state": {
+          "awaiting_start": "Väntar på start",
+          "charging": "Laddar",
+          "ready_to_charge": "Redo att ladda",
+          "completed": "Laddning klar",
+          "awaiting_load_balancing": "Väntar på lastbalansering",
+          "awaiting_scheduled_start": "Väntar på schemalagd start",
+          "awaiting_smart_start": "Väntar på smart start",
+          "paused_due_to_equalizer": "Pausad av Equalizer",
+          "awaiting_authentication": "Väntar på autentisering",
+          "awaiting_authorization": "Väntar på behörighet",
+          "disconnected": "Urkopplad",
+          "error": "Fel",
+          "offline": "Frånkopplad från nätet",
+          "authenticating": "Autentiserar",
+          "de_authorizing": "Avslutar behörighet",
+          "erratic_ev": "Avvikande fordonsstatus",
+          "error_dead_powerboard": "Fel på effektkort",
+          "error_overcurrent": "Överströmsfel",
+          "error_pen_fault": "PEN-fel",
+          "error_temperature_too_high": "Temperaturfel",
+          "searching_for_master": "Söker master",
+          "start_charging": "Startar laddning",
+          "stop_charging": "Stoppar laddning"
+        }
+      },
+      "easee_assignment": {
+        "name": "Fordonstilldelning",
+        "state": {
+          "unassigned": "Ej tilldelad",
+          "guest": "Gäst / okänd bil",
+          "known": "Manuellt tilldelad",
+          "conflict": "Dubbel tilldelning",
+          "missing_vehicle": "Bilen saknas"
+        }
+      },
+      "easee_power_kw": {
+        "name": "Laddboxens effekt"
+      },
+      "easee_session_kwh": {
+        "name": "Sessionsenergi"
+      },
+      "easee_checked_at": {
+        "name": "Senaste kontroll av HA-källa"
+      },
+      "easee_source_quality": {
+        "name": "Laddboxens källstatus",
+        "state": {
+          "observed": "HA-observation",
+          "unavailable": "Saknas eller inaktuell",
+          "offline": "Frånkopplad från nätet"
+        }
       }
     },
     "binary_sensor": {
@@ -195,12 +263,36 @@
       },
       "soc_fresh": {
         "name": "Bekräftat aktuell batteridata"
+      },
+      "easee_plugged": {
+        "name": "Bil ansluten till laddbox"
+      },
+      "easee_charging": {
+        "name": "Rapporterad laddning"
       }
     },
     "button": {
       "field_report": {
         "name": "Skapa fältrapport"
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tilldela bil",
+        "description": "Välj bilen manuellt, välj Gäst för okänd bil eller rensa tilldelningen. Sparad tilldelning bevisar inte bilens identitet. Kontrollera eller ändra den varje gång en bil kopplas in. Inga laddkommandon skickas. Rensa den tidigare laddboxens tilldelning innan en känd bil flyttas.",
+        "data": {
+          "assignment": "Bil"
+        }
+      }
+    },
+    "error": {
+      "conflict": "Bilen är redan tilldelad en annan laddbox.",
+      "missing_vehicle": "Den valda bilen finns inte längre."
+    },
+    "abort": {
+      "options_not_supported": "Alternativ finns endast för Easee-laddboxar."
     }
   }
 }

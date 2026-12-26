@@ -78,3 +78,21 @@ class StellantisCoordinator(DataUpdateCoordinator[Snapshot]):
                 self.entry, data={**self.entry.data, "observed_telemetry": sorted(capabilities)}
             )
         return data
+
+
+class EaseeCoordinator(DataUpdateCoordinator):
+    """Read the selected cached states, independently of vehicle login."""
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name="wattnav_easee", config_entry=entry,
+                         update_interval=timedelta(seconds=30))
+        self.entry = entry
+
+    async def close(self):
+        pass
+
+    async def _async_update_data(self):
+        from homeassistant.helpers import entity_registry as er
+        from .providers.easee.model import read_snapshot
+
+        return read_snapshot(self.entry.data["sources"], er.async_get(self.hass).async_get,
+                             self.hass.states.get, self.entry.data["source_device"])

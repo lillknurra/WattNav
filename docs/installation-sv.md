@@ -1,6 +1,6 @@
-# WattNav — v0.1.6
+# WattNav — v0.2.0
 
-**Experimentell utvecklingsversion / Volkswagen och Peugeot (via HA) / endast läsning.**
+**Experimentell utvecklingsversion / Volkswagen, Peugeot och Easee (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
 Ingen egen betaltjänst, app, HACS-integration, YAML-hjälpare eller API-nyckel krävs.
 En användare behöver ett Volkswagen-konto med behörighet att läsa bilens data.
@@ -12,10 +12,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.1.6 har publicerats väljer du taggen 0.1.6, inte ett
+slå på reglaget. När v0.2.0 har publicerats väljer du taggen 0.2.0, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.1.6.
+installerad och senaste version båda visar 0.2.0.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -51,6 +51,29 @@ Installera, starta om Home Assistant och lägg till **WattNav** under Inställni
 Ingen styrning av bilen eller det elektriska systemet ingår. Om du vill avinstallera
 testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
 `custom_components/wattnav` och starta om HA normalt.
+
+## Lägg till Easee och tilldela bil
+
+1. Kontrollera att den befintliga Easee-integrationen i HA visar laddboxarna.
+2. Inställningar → Enheter och tjänster → WattNav → Lägg till enhet → **Easee (HA)**.
+3. Ange ett lokalt namn på laddboxen. Välj Easees Status och Effekt för samma
+   box samt, om de finns, Sessionsenergi, Pilotläge (Pilot Mode) och Online.
+   Välj inte Lastvakt/Equalizer, kretsström eller livstidsenergi.
+4. Upprepa för varje laddbox. Öppna Konfigurera på respektive WattNav-post för
+   laddboxen. Välj en tidigare tillagd VW/Peugeot, Gäst (okänd bil) eller ingen
+   tilldelning. En känd bil kan bara tilldelas en box åt gången; rensa den gamla
+   tilldelningen innan bilen flyttas.
+5. Kontrollera laddboxens rapporterade status, kabelstatus, laddning, effekt
+   och eventuell sessionsenergi. Bilens namn visas i tilldelningssensorns
+   attribut. Tilldelningen sparas lokalt men måste kontrolleras när en bil
+   ansluts; den identifierar inte bilen automatiskt.
+
+WattNav läser HA:s cachade tillstånd var 30:e sekund, utan att skicka kommandon
+eller uppdateringsbegäran till Easee. HA-observationer äldre än 10 minuter eller
+okända värden ger otillgängliga signaler, inte noll. HA-observationstid är inte
+en fysisk mättid. En rapporterad laddstatus är inte samma sak som mätt effekt.
+Vid omdöpning av källentiteter: återställ ID:t eller lägg till boxen på nytt.
+Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
 
 ## Sensorer
 

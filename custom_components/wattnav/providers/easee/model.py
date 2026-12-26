@@ -1,0 +1,165 @@
+"""Read-only Easee HA inputs; no physical identity inferred from a charger."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from ..volkswagen.model import number
+
+SOURCE_PLATFORM = "easee"
+SOURCE_KEYS = {
+    "status": ("sensor", "easee_status"),
+    "power_kw": ("sensor", "power"),
+    "session_kwh": ("sensor", "session_energy"),
+    "pilot": ("sensor", "pilot_mode"),
+    "online": ("binary_sensor", "online"),
+}
+REQUIRED = {"status", "power_kw"}
+MAX_OBSERVATION_AGE = timedelta(minutes=10)
+# Upstream Easee status values; transitional/fault states do not prove a plug.
+CONNECTED = {"awaiting_start", "charging", "ready_to_charge", "completed",
+             "awaiting_load_balancing", "awaiting_scheduled_start",
+             "awaiting_smart_start", "paused_due_to_equalizer",
+             "awaiting_authentication", "awaiting_authorization"}
+STATUS_VALUES = CONNECTED | {"disconnected", "error", "offline", "authenticating",
+    "de_authorizing", "erratic_ev", "error_dead_powerboard", "error_overcurrent",
+    "error_pen_fault", "error_temperature_too_high", "searching_for_master",
+    "start_charging", "stop_charging"}
+ASSIGNMENT_NONE = "unassigned"
+ASSIGNMENT_GUEST = "guest"
+
+
+def valid_record(key, entity_id, record, device_id=None):
+    if key not in SOURCE_KEYS or not isinstance(entity_id, str) or record is None:
+        return False
+    domain, translation_key = SOURCE_KEYS[key]
+    return (entity_id.startswith(domain + ".") and record.platform == SOURCE_PLATFORM
+            and getattr(record, "translation_key", None) == translation_key and bool(record.device_id)
+            and (device_id is None or record.device_id == device_id))
+
+
+def validate_sources(sources, lookup):
+    if not REQUIRED <= sources.keys() or set(sources) - SOURCE_KEYS.keys():
+        raise ValueError("Missing or unsupported source")
+    device_id = None
+    for key, entity_id in sources.items():
+        if not isinstance(entity_id, str):
+            raise ValueError("Invalid source")
+        record = lookup(entity_id)
+        if not valid_record(key, entity_id, record, device_id):
+            raise ValueError("Select matching Easee sensors from one charger")
+        device_id = record.device_id
+    return device_id
+
+
+@dataclass(frozen=True)
+class Observation:
+    value: object
+    observed_at: datetime
+
+    def current(self, now):
+        return timedelta(0) <= now - self.observed_at <= MAX_OBSERVATION_AGE
+
+
+def normalize(key, state, now):
+    if state is None:
+        return None
+    # last_reported includes repeated HA state reports; it is not device time.
+    observed = getattr(state, "last_reported", None) or state.last_updated
+    if not isinstance(observed, datetime) or observed.tzinfo is None:
+        return None
+    raw = state.state
+    if key == "status":
+        value = raw if raw in STATUS_VALUES else None
+    elif key == "pilot":
+        value = raw if raw in {"a", "b", "c", "d", "f"} else None
+    elif key == "online":
+        value = {"on": True, "off": False}.get(raw)
+    else:
+        units = {"W": .001, "kW": 1} if key == "power_kw" else {"Wh": .001, "kWh": 1}
+        factor = units.get(state.attributes.get("unit_of_measurement"))
+        raw_number = number(raw, 0, 1000000)
+        value = raw_number * factor if raw_number is not None and factor is not None else None
+        if value is not None and value > (100 if key == "power_kw" else 1000):
+            value = None
+    if value is None:
+        return None
+    result = Observation(value, observed)
+    return result if result.current(now) else None
+
+
+@dataclass(frozen=True)
+class ChargerSnapshot:
+    readings: dict
+    checked_at: datetime
+    online_required: bool
+    pilot_required: bool
+
+    def value(self, key, now=None):
+        now = now or datetime.now(timezone.utc)
+        reading = self.readings.get(key)
+        return reading.value if reading and reading.current(now) else None
+
+    def usable(self, now=None):
+        now = now or datetime.now(timezone.utc)
+        status = self.value("status", now)
+        return (status is not None and status != "offline"
+                and (not self.online_required or self.value("online", now) is True))
+
+    def quality(self, now=None):
+        now = now or datetime.now(timezone.utc)
+        if self.value("status", now) == "offline" or self.value("online", now) is False:
+            return "offline"
+        return "observed" if self.usable(now) else "unavailable"
+
+    def signal(self, key, now=None):
+        now = now or datetime.now(timezone.utc)
+        if not self.usable(now):
+            return None
+        status = self.value("status", now)
+        pilot = self.value("pilot", now)
+        if key == "plugged":
+            reported = True if status in CONNECTED else False if status == "disconnected" else None
+            if self.pilot_required:
+                physical = {"a": False, "b": True, "c": True, "d": True}.get(pilot)
+                if physical is None or (reported is not None and physical != reported):
+                    return None
+                return physical
+            return reported
+        if key == "charging":
+            if status == "charging":
+                return True if not self.pilot_required or pilot == "c" else None
+            if status in (CONNECTED | {"disconnected"}) - {"charging"}:
+                return None if self.pilot_required and (pilot is None or pilot == "c" or self.signal("plugged", now) is None) else False
+            return None
+        return self.value(key, now)
+
+
+def read_snapshot(sources, lookup, get_state, device_id, now=None):
+    now = now or datetime.now(timezone.utc)
+    readings = {}
+    for key, entity_id in sources.items():
+        if valid_record(key, entity_id, lookup(entity_id), device_id):
+            reading = normalize(key, get_state(entity_id), now)
+            if reading is not None:
+                readings[key] = reading
+    return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources)
+
+
+def vehicle_entries(entries):
+    """Known vehicles only; no dependency on vehicle runtime/authentication."""
+    return {entry.entry_id: entry for entry in entries
+            if entry.data.get("provider", "volkswagen") in {"volkswagen", "stellantis"}
+            and not getattr(entry, "disabled_by", None)}
+
+
+def assignment_state(entries, charger, selection=None):
+    """Detect missing and conflicting assignments even after config changes."""
+    selection = charger.options.get("assignment", ASSIGNMENT_NONE) if selection is None else selection
+    if selection in {ASSIGNMENT_NONE, ASSIGNMENT_GUEST}:
+        return selection, None
+    vehicle = vehicle_entries(entries).get(selection)
+    if vehicle is None:
+        return "missing_vehicle", None
+    if any(entry.entry_id != charger.entry_id and entry.data.get("provider") == "easee"
+           and entry.options.get("assignment") == selection for entry in entries):
+        return "conflict", None
+    return "known", vehicle.title

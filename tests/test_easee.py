@@ -1,0 +1,155 @@
+"""Synthetic charger inputs and assignment regressions."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
+import types
+import unittest
+
+package = types.ModuleType("wattnav_easee_tests")
+package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/wattnav/providers")]
+sys.modules[package.__name__] = package
+from wattnav_easee_tests.easee.model import (
+    SOURCE_KEYS, assignment_state, read_snapshot, validate_sources, vehicle_entries,
+)
+
+NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
+SOURCES = {k: f"{d}.test_{k}" for k, (d, _) in SOURCE_KEYS.items()}
+
+
+def state(value, unit=None, age=0):
+    return types.SimpleNamespace(state=value, attributes={"unit_of_measurement": unit},
+                                 last_updated=NOW - timedelta(minutes=age))
+
+
+def entry(key, provider=None, assignment=None, disabled=False):
+    return types.SimpleNamespace(entry_id=key, title=key,
+                                 data={"provider": provider} if provider else {},
+                                 options={"assignment": assignment} if assignment else {},
+                                 disabled_by=disabled)
+
+
+class EaseeTests(unittest.TestCase):
+    def setUp(self):
+        self.records = {SOURCES[k]: types.SimpleNamespace(platform="easee", device_id="charger",
+                         translation_key=t) for k, (_, t) in SOURCE_KEYS.items()}
+        self.states = {SOURCES[k]: state(v, unit) for k, v, unit in [
+            ("status", "charging", None), ("power_kw", "11000", "W"),
+            ("session_kwh", "2400", "Wh"), ("pilot", "c", None), ("online", "on", None)]}
+
+    def snapshot(self, sources=SOURCES):
+        return read_snapshot(sources, self.records.get, self.states.get, "charger", NOW)
+
+    def test_validate_one_device_and_semantic_keys(self):
+        self.assertEqual(validate_sources(SOURCES, self.records.get), "charger")
+        for field, value in [("device_id", "other"), ("platform", "wattnav"),
+                             ("translation_key", "lifetime_energy")]:
+            record = self.records[SOURCES["session_kwh"]]
+            original = getattr(record, field)
+            setattr(record, field, value)
+            with self.assertRaises(ValueError):
+                validate_sources(SOURCES, self.records.get)
+            self.assertIsNone(self.snapshot().signal("session_kwh", NOW))
+            setattr(record, field, original)
+        with self.assertRaises(ValueError):
+            validate_sources({"status": SOURCES["status"]}, self.records.get)
+
+    def test_active_power_and_session_units(self):
+        d = self.snapshot()
+        self.assertTrue(d.signal("plugged", NOW))
+        self.assertTrue(d.signal("charging", NOW))
+        self.assertEqual(d.signal("power_kw", NOW), 11)
+        self.assertEqual(d.signal("session_kwh", NOW), 2.4)
+        self.assertIsNone(d.signal("power_kw", NOW + timedelta(minutes=11)))
+
+    def test_paused_connected_and_disconnected(self):
+        self.states[SOURCES["status"]] = state("awaiting_start")
+        self.states[SOURCES["pilot"]] = state("b")
+        self.states[SOURCES["power_kw"]] = state("0", "kW")
+        d = self.snapshot()
+        self.assertTrue(d.signal("plugged", NOW))
+        self.assertFalse(d.signal("charging", NOW))
+        self.assertEqual(d.signal("power_kw", NOW), 0)
+        self.states[SOURCES["status"]] = state("disconnected")
+        self.states[SOURCES["pilot"]] = state("a")
+        d = self.snapshot()
+        self.assertFalse(d.signal("plugged", NOW))
+        self.assertFalse(d.signal("charging", NOW))
+
+    def test_fault_unknown_without_pilot(self):
+        sources = {k: v for k, v in SOURCES.items() if k != "pilot"}
+        self.states[SOURCES["status"]] = state("error")
+        self.assertIsNone(self.snapshot(sources).signal("plugged", NOW))
+        self.assertIsNone(self.snapshot(sources).signal("charging", NOW))
+        self.assertIsNone(self.snapshot().signal("charging", NOW))
+
+    def test_disagreeing_status_and_pilot(self):
+        self.states[SOURCES["pilot"]] = state("a")
+        self.assertIsNone(self.snapshot().signal("plugged", NOW))
+        self.assertIsNone(self.snapshot().signal("charging", NOW))
+
+    def test_no_pilot_fallback(self):
+        sources = {k: v for k, v in SOURCES.items() if k != "pilot"}
+        self.assertTrue(self.snapshot(sources).signal("plugged", NOW))
+
+    def test_offline_missing_stale_and_future(self):
+        for offline in [state("off"), state("unavailable"), state("on", age=11), state("on", age=-1), None]:
+            self.states[SOURCES["online"]] = offline
+            d = self.snapshot()
+            self.assertIsNone(d.signal("power_kw", NOW))
+            self.assertIsNone(d.signal("plugged", NOW))
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("offline")
+        self.assertIsNone(self.snapshot().signal("power_kw", NOW))
+
+    def test_quality_and_missing_pilot_are_conservative(self):
+        self.assertEqual(self.snapshot().quality(NOW), "observed")
+        self.states[SOURCES["online"]] = state("off")
+        self.assertEqual(self.snapshot().quality(NOW), "offline")
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("awaiting_start")
+        self.states[SOURCES["pilot"]] = state("unknown")
+        self.assertIsNone(self.snapshot().signal("plugged", NOW))
+        self.assertIsNone(self.snapshot().signal("charging", NOW))
+        self.states[SOURCES["status"]] = state("awaiting_start", age=11)
+        self.assertEqual(self.snapshot().quality(NOW), "unavailable")
+
+    def test_bad_values_and_optional_sources(self):
+        for value, unit in [("nan", "kW"), ("-1", "kW"), ("1", "A"), ("101", "kW")]:
+            self.states[SOURCES["power_kw"]] = state(value, unit)
+            self.assertIsNone(self.snapshot().signal("power_kw", NOW))
+        self.assertIsNone(self.snapshot({"status": SOURCES["status"],
+                                         "power_kw": SOURCES["power_kw"]}).signal("session_kwh", NOW))
+
+    def test_observation_not_measurement(self):
+        old = state("charging", age=100)
+        old.last_reported = NOW
+        self.states[SOURCES["status"]] = old
+        d = self.snapshot()
+        self.assertEqual(d.readings["status"].observed_at, NOW)
+        self.assertIsNone(d.signal("charging", NOW + timedelta(minutes=11)))
+
+
+class AssignmentTests(unittest.TestCase):
+    def test_many_chargers_guest_and_known(self):
+        vw, peugeot = entry("vw"), entry("peugeot", "stellantis")
+        c1, c2, c3 = entry("c1", "easee", "vw"), entry("c2", "easee", "peugeot"), entry("c3", "easee", "guest")
+        entries = [vw, peugeot, c1, c2, c3]
+        self.assertEqual(set(vehicle_entries(entries)), {"vw", "peugeot"})
+        self.assertEqual(assignment_state(entries, c1), ("known", "vw"))
+        self.assertEqual(assignment_state(entries, c2), ("known", "peugeot"))
+        self.assertEqual(assignment_state(entries, c3), ("guest", None))
+        self.assertEqual(assignment_state(entries, c3, "vw"), ("conflict", None))
+        self.assertEqual(assignment_state(entries, c3, "unassigned"), ("unassigned", None))
+        self.assertEqual(assignment_state(entries, c1, "c3"), ("missing_vehicle", None))
+        self.assertEqual(assignment_state(entries[1:], c1), ("missing_vehicle", None))
+        vw.disabled_by = True
+        self.assertEqual(assignment_state(entries, c1), ("missing_vehicle", None))
+        vw.disabled_by = False
+        c2.options["assignment"] = "vw"
+        self.assertEqual(assignment_state(entries, c1), ("conflict", None))
+        self.assertEqual(assignment_state(entries, c2), ("conflict", None))
+
+    def test_guests_are_independent(self):
+        a, b = entry("a", "easee", "guest"), entry("b", "easee", "guest")
+        self.assertEqual(assignment_state([a, b], a), ("guest", None))
+        self.assertEqual(assignment_state([a, b], b), ("guest", None))

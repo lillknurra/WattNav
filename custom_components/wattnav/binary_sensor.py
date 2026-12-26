@@ -7,6 +7,10 @@ from .providers.volkswagen.model import telemetry_available
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
+    if entry.data.get("provider") == "easee":
+        from .providers.easee.entities import ChargerSignal
+        async_add_entities([ChargerSignal(c, key) for key in ("plugged", "charging")])
+        return
     diagnostics = [Signal(c, "soc_fresh", "Battery data confirmed fresh", None, True)]
     if entry.data.get("provider") != "stellantis":
         diagnostics.append(Signal(c, "request_detected", "Data request detected", None, True))
