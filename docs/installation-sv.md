@@ -1,4 +1,4 @@
-# WattNav — v0.1.2
+# WattNav — v0.1.3
 
 **Experimentell utvecklingsversion / Volkswagen EU Data Act / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -10,7 +10,12 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 
 Öppna [WattNav i Home Assistants Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=lillknurra&repository=WattNav&category=integration).
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
-av kategorin Integration. Välj version 0.1.2 (visa förhandsversioner vid behov).
+av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
+Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
+slå på reglaget. Välj den publicerade taggen 0.1.3, inte ett commitnummer.
+Om en commit redan är installerad, välj uppdatering eller versionsväljaren
+för att installera taggen uttryckligen. Kontrollera att installerad och
+senaste version båda visar 0.1.3.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -129,6 +134,12 @@ Kör lokalt i källpaketet: `python3 -m unittest discover -s tests -v`
 Syntetiska fixtures och mockad klient, inga riktiga fordonsuppgifter.
 Kompilering av Python-kod och JSON-validering har utförts.
 Ingen faktisk Volkswagen-inloggning eller HA-runtime-verifiering i utvecklingsmiljön.
-Liveprov i en riktig Home Assistant-installation är nästa teststeg. Dela endast nedladdad, redigerad
-HA-diagnostik eller maskerade skärmbilder — aldrig config entries eller rå HAR.
+Liveprov i en riktig Home Assistant-installation är nästa teststeg.
+Vid inloggningsfel kan HA:s logg visa en WattNav-rad med fasta etiketter
+`Volkswagen login: stage=... outcome=...`; dela endast den raden eller
+maskerade skärmbilder/redigerad HA-diagnostik — aldrig config entries,
+rå HAR, inloggningsadresser, cookies eller autentiseringsuppgifter.
+Testa autentiseringen innan någon databegäran skapas eller ändras.
+Vid behov återställ en HA-backup från före testet eller installera föregående
+godkända version 0.1.2 om det är lämpligt för installationen.
 Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.

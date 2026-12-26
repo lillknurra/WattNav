@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.1.2:** Volkswagen EU Data Act telemetry only. No charger,
+> **Experimental v0.1.3:** Volkswagen EU Data Act telemetry only. No charger,
 > inverter, battery or vehicle control. Live authentication and Home Assistant
 > installation still require validation. WattNav is an independent community
 > project, not affiliated with Volkswagen or Home Assistant.
@@ -18,7 +18,11 @@ release is deliberately limited to read-only Volkswagen EV telemetry.
 Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
-Select version 0.1.2 (enable pre-releases or use the version picker if necessary).
+Under Settings → Devices & services → Marketplace, enable the repository's
+Pre-release entity if disabled and turn the switch on. Select the published
+tag 0.1.3 (not a commit SHA). If already installed from a commit, use the update or version picker to
+install the tag explicitly. Verify that both installed and latest versions
+show 0.1.3; keep prereleases enabled while testing experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
 WattNav is not listed in the official Marketplace catalog yet.
