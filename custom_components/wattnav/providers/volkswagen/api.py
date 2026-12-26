@@ -37,6 +37,8 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 # Do not expose session URLs or personal identifiers in transport logs.
 _LOGGER.disabled = True
+# Separate logger: only fixed stage/outcome labels, never identity URLs or bodies.
+_AUTH_LOGGER = logging.getLogger(__name__ + ".auth")
 _LOGIN_REDIRECT_STATUSES = frozenset({301, 302, 303})
 _MAX_LOGIN_REDIRECTS = 10
 
@@ -247,25 +249,71 @@ def _login_headers(
     return headers
 
 
-def _require_owner_action(url: str) -> None:
-    """Stop at known identity consent/terms pages; never submit or skip them.
-
-    Match only the validated VW identity host and URL path, not query strings.
-    No callbacks, user IDs, form fields or session state are needed.
-    """
+def _is_owner_action(url: str) -> bool:
+    """Recognize known identity consent/terms paths on validated hosts."""
     parsed = urlparse(url)
     if parsed.hostname not in IDENTITY_HOSTS:
-        return
+        return False
     _assert_vw_url(url, identity_only=True)
     path = unquote(parsed.path).lower().rstrip("/")
-    if (
+    return (
         (path + "/").startswith("/signin-service/v1/consent/")
         or "/consent/marketing/" in path + "/"
         or "/login/ui/marketing-consent/" in path + "/"
         or "terms-and-conditions" in path.split("/")
         or "termsofuse-page" in path.split("/")
-    ):
+    )
+
+
+def _require_owner_action(url: str) -> None:
+    """Never submit a consent/terms form or replay a POST to one."""
+    if _is_owner_action(url):
         raise ConsentRequiredError("Please review the requested VW account step in the portal")
+
+
+def _is_classic_consent_landing(url: str, client_id: str) -> bool:
+    """Allow only the observed classic landing GET, not consent action URLs."""
+    parsed = urlparse(url)
+    if parsed.hostname != "identity.vwgroup.io":
+        return False
+    _assert_vw_url(url, identity_only=True)
+    # Exact path shape and only the observed passive OIDC query keys.
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    return (
+        re.fullmatch(
+            r"/signin-service/v1/consent/users/[A-Za-z0-9_-]+/" + re.escape(client_id),
+            parsed.path,
+        ) is not None
+        and not parsed.fragment
+        and query.keys() <= {"scopes", "relayState", "callback", "hmac"}
+        and all(len(values) == 1 for values in query.values())
+        and query.get("callback", ["https://identity.vwgroup.io/oidc/v1/oauth/client/callback"])
+        == ["https://identity.vwgroup.io/oidc/v1/oauth/client/callback"]
+    )
+
+
+def _check_consent_landing_response(resp) -> None:
+    """Accept only a server-issued redirect to a known OAuth continuation."""
+    if resp.status in _LOGIN_REDIRECT_STATUSES and (location := resp.headers.get("Location")):
+        target = urljoin(str(resp.url), location)
+        _assert_vw_url(target)
+        parsed = urlparse(target)
+        if (
+            parsed.hostname == "identity.vwgroup.io"
+            and parsed.path == "/oidc/v1/oauth/client/callback"
+        ) or (
+            parsed.hostname == urlparse(BASE_URL).hostname
+            and parsed.path in ("/login", CALLBACK_LOGIN_PATH)
+        ):
+            return
+        raise LoginFlowError("Unexpected Volkswagen consent continuation", status=resp.status)
+    if 200 <= resp.status < 300:
+        # A terminal consent landing is not evidence that consent was granted.
+        # Do not parse, execute, submit or follow any links/forms in its body.
+        raise ConsentRequiredError(
+            "Please review the requested VW account step in the portal", status=resp.status
+        )
+    _raise_login_failure(status=resp.status)
 
 
 def _is_portal_callback(url: str) -> bool:
@@ -371,18 +419,30 @@ class EudaApiClient:
         self._country = (country or DEFAULT_COUNTRY).lower()
         self._language = (language or country or DEFAULT_LANGUAGE).lower()
         self._logged_in = False
+        self._auth_stage = "start"
 
     def _auth_headers(self, referer: str | None = None) -> dict[str, str]:
         return _login_headers(self._country, self._language, referer)
 
     # -- low level ---------------------------------------------------------
 
-    async def _get(self, url: str, *, headers: dict | None = None, allow_redirects: bool = True):
+    async def _get(self, url: str, *, headers: dict | None = None, allow_redirects: bool = True, login: bool = False):
         h = {"User-Agent": USER_AGENT, **(headers or {})}
         for _ in range(_MAX_LOGIN_REDIRECTS + 1):
             _assert_vw_url(url)
-            _require_owner_action(url)
+            consent_landing = login and _is_classic_consent_landing(url, self._brand.client_id)
+            if consent_landing:
+                self._auth_stage = "consent_landing"
+            else:
+                _require_owner_action(url)
             resp = await self._session.get(url, headers=h, allow_redirects=False)
+            if consent_landing:
+                try:
+                    _check_consent_landing_response(resp)
+                except (ApiError, ValueError):
+                    resp.release()
+                    raise
+                _AUTH_LOGGER.debug("Volkswagen login: consent landing redirected at stage=%s", self._auth_stage)
             if not allow_redirects or resp.status not in _LOGIN_REDIRECT_STATUSES:
                 return resp
             location = resp.headers.get("Location")
@@ -421,6 +481,7 @@ class EudaApiClient:
             url,
             headers=self._auth_headers(referer),
             allow_redirects=False,
+            login=True,
         )
         return await self._follow_login_redirects(resp)
 
@@ -447,6 +508,7 @@ class EudaApiClient:
                 redirect_url,
                 headers=self._auth_headers(redirect_referer),
                 allow_redirects=False,
+                login=True,
             )
 
         resp.release()
@@ -459,13 +521,26 @@ class EudaApiClient:
     async def async_login(self) -> None:
         """Run the full OIDC login, populating the session cookie jar."""
         self._logged_in = False
+        self._auth_stage = "portal_start"
         try:
             await self._do_login()
+        except ApiError as err:
+            outcome = (
+                "owner_action" if isinstance(err, ConsentRequiredError)
+                else "credentials_rejected" if isinstance(err, AuthError)
+                else "flow_changed" if isinstance(err, LoginFlowError)
+                else "login_failure"
+            )
+            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=%s", self._auth_stage, outcome)
+            raise
         except aiohttp.ClientError:
+            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=network", self._auth_stage)
             raise LoginError("Network error during Volkswagen login") from None
         except (ValueError, TypeError, AttributeError):
+            _AUTH_LOGGER.warning("Volkswagen login: stage=%s outcome=unexpected_response", self._auth_stage)
             raise LoginFlowError("Unexpected Volkswagen login response") from None
         self._logged_in = True
+        _AUTH_LOGGER.debug("Volkswagen login: outcome=session_established")
 
     async def _portal_authorize_url(self) -> str | None:
         """Ask the portal for the brand's authorize URL, like its login button.
@@ -499,9 +574,11 @@ class EudaApiClient:
                 "Portal login start failed; falling back to the classic identity URL"
             )
             authorize_url = self._authorize_url()
+        self._auth_stage = "authorize"
         async with await self._get(
             authorize_url,
             headers=self._auth_headers(f"{BASE_URL}/"),
+            login=True,
         ) as resp:
             signin_url = str(resp.url)
             signin_html = await resp.text()
@@ -516,6 +593,7 @@ class EudaApiClient:
         # Auth0 Universal Login (CUPRA/SEAT): one page with username+password.
         # Classic VW identity: email identifier step, then password step.
         if _is_auth0_login(signin_url, fields):
+            self._auth_stage = "password"
             await self._do_auth0_login(signin_url, fields, status=signin_status)
         else:
             await self._do_classic_login(
@@ -557,6 +635,7 @@ class EudaApiClient:
         #    and/or the JS templateModel (hmac, _csrf, relayState).
         if "hmac" not in fields or "_csrf" not in fields:
             _raise_login_failure(status=status)
+        self._auth_stage = "identifier"
         fields = dict(fields)
         fields["email"] = self._email
         identifier_action = urljoin(signin_url, action or "")
@@ -575,7 +654,7 @@ class EudaApiClient:
             if resp.status in (301, 302, 303) and resp.headers.get("Location"):
                 target = urljoin(str(resp.url), resp.headers["Location"])
                 resp.release()
-                async with await self._get(target, headers=self._auth_headers(signin_url)) as redirected:
+                async with await self._get(target, headers=self._auth_headers(signin_url), login=True) as redirected:
                     authenticate_url = str(redirected.url)
                     authenticate_html = await redirected.text()
                     auth_status = redirected.status
@@ -602,6 +681,7 @@ class EudaApiClient:
         else:
             authenticate_action = authenticate_url.split("?", 1)[0]
 
+        self._auth_stage = "password"
         # 4. POST credentials; follow the redirect chain back to the portal,
         #    which sets the session cookies via /services/callbacklogin.
         async with await self._post_login_form(
@@ -618,6 +698,7 @@ class EudaApiClient:
         _require_owner_action(landing)
 
         if _is_portal_callback(landing):
+            self._auth_stage = "callback"
             if resp.status >= 400:
                 _raise_login_failure(status=resp.status)
             token_cookie = resp.cookies.get("access_token")
