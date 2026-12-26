@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3 - 2026-12-26 (experimental)
+
+- Allow a read-only GET of the exact classic Volkswagen consent landing and
+  continue only on a server-issued redirect to a known OAuth continuation.
+- Keep owner-operated consent, callback session validation and destination
+  restrictions. No automated acceptance of terms or consent.
+- Add fixed authentication stage/outcome diagnostics without credentials,
+  identity URLs, identifiers, session tokens or page contents.
+- Add synthetic regression tests for existing consent, blocked redirects,
+  HTTP failures and diagnostic privacy.
+- Clarify how to select the tagged prerelease in Marketplace.
+  Live Volkswagen authentication and Home Assistant validation remain pending.
+  No changes to data requests, energy optimization or control.
+
 ## 0.1.2 - 2026-12-26 (experimental)
 
 - Recognize Volkswagen account consent and terms prompts without automatically
