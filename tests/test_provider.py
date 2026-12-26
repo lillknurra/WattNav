@@ -45,7 +45,7 @@ class ReleaseMetadataTests(unittest.TestCase):
         changelog = (ROOT / "CHANGELOG.md").read_text()
         version = manifest["version"]
         self.assertIn(f'"version": "{version}"', diagnostics)
-        self.assertTrue(changelog.startswith(f"# Changelog\\n\\n## {version} - "))
+        self.assertTrue(changelog.splitlines()[2].startswith(f"## {version} - "))
 
 
 class ModelTests(unittest.TestCase):
