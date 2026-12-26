@@ -12,10 +12,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. Välj den publicerade taggen 0.1.6, inte ett commitnummer.
-Om en commit redan är installerad, välj uppdatering eller versionsväljaren
-för att installera taggen uttryckligen. Kontrollera att installerad och
-senaste version båda visar 0.1.6.
+slå på reglaget. När v0.1.6 har publicerats väljer du taggen 0.1.6, inte ett
+commitnummer. Om en commit redan är installerad, välj uppdatering eller
+versionsväljaren för att installera taggen uttryckligen. Kontrollera att
+installerad och senaste version båda visar 0.1.6.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
