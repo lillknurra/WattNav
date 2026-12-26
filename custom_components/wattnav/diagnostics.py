@@ -5,12 +5,15 @@ from .providers.sources import effective_sources
 async def async_get_config_entry_diagnostics(hass, entry):
     c = entry.runtime_data
     d = c.data
+    if entry.data.get("provider") == "ev_advisory":
+        from .energy.ev_runtime import redacted
+        return {"version": "0.3.0", "provider": "ev_advisory", **redacted(d)}
     if entry.data.get("provider") in {"easee", "equalizer"}:
         from .const import DOMAIN
         from .providers.easee.model import assignment_state
         provider = entry.data["provider"]
         return {
-            "version": "0.2.1", "provider": provider,
+            "version": "0.3.0", "provider": provider,
             "last_update_success": c.last_update_success,
             **({"assignment": assignment_state(hass.config_entries.async_entries(DOMAIN), entry)[0]}
                if provider == "easee" else {}),
@@ -21,7 +24,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "timestamp_source": "ha_observation",
         }
     return {
-        "version": "0.2.1",
+        "version": "0.3.0",
         "provider": entry.data.get("provider", "volkswagen"),
         "last_update_success": c.last_update_success,
         "request_status": d.status if d else None,

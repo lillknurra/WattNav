@@ -159,6 +159,28 @@ source device; preserve entry identities and assignment. Removed optional
 fields are hidden without deleting registry identity. User-disabled entities
 stay disabled. Actual HA setup and phase metadata require live verification.
 
+0.3.0 implements the owner-approved EV-first ordering: the independent advisory
+EV entry and pure planner are developed before the battery-only EO-2/3/4
+sequence. It uses EO-1 price contracts and cached provider snapshots, not the
+future battery runtime. Mandatory energy is maximized first, then flexible
+energy, then cost among these feasible allocations. Individual infeasible
+goals are reported, not promised or silently reprioritized. A configurable
+aggregate AC budget is a scenario assumption (not an Equalizer-derived
+electrical limit); per-vehicle limits are manually configured. Only full
+unelapsed, explicitly priced quarter-hour intervals can be used. The result
+uses one price basis. Target above reported vehicle charge limit is flagged;
+unknown actual SOC requires confirmed manual estimate. Guest energy or time
+is a manual remaining need, not verified SOC. Goals require observed connection
+and explicit manual confirmation, expire after 45 minutes and are invalidated
+on observed disconnection/assignment change or HA restart. Replan in detached
+CPU-only executor, no vehicle API calls. Manual energy estimates do not
+automatically subtract actual delivered energy. The local plan attributes
+contain the simulated schedule; shareable diagnostics omit numeric telemetry,
+timestamps, identifiers and private labels.
+Actual price integration/HA and charger behavior require live verification.
+Battery planner EO-2 and household Shadow Mode remain separate future tasks.
+No control or real electrical safety limits are established.
+
 VW timestamp investigation: the supplied continuous data dictionary defines
 unique UUIDs but not report groups linking each signal to a capture-time UUID.
 The flat data export has multiple generic capture-time keys and separate

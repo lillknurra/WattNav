@@ -117,3 +117,41 @@ class EqualizerCoordinator(DataUpdateCoordinator):
         return read_snapshot(effective_sources(self.entry), er.async_get(self.hass).async_get,
                              self.hass.states.get, dr.async_get(self.hass).async_get,
                              self.entry.data["source_device"])
+
+
+class EVAdvisoryCoordinator(DataUpdateCoordinator):
+    """One local advisory entry, independent of all provider authentication."""
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name="wattnav_ev_advisory", config_entry=entry,
+                         update_interval=timedelta(minutes=1))
+        self.entry = entry
+        # Do not silently restore a prior run's session confirmations after an
+        # HA restart. Keep invalidations across options-triggered reloads.
+        confirmations = hass.data.setdefault("wattnav_ev_confirmations", {})
+        existing = entry.options.get("goals", {})
+        self.invalidated = confirmations.setdefault(entry.entry_id, {
+            (key, goal["confirmed_at"]) for key, goal in existing.items()
+        })
+
+    async def close(self):
+        pass
+
+    async def _async_update_data(self):
+        from datetime import datetime, timezone
+        from .energy.ev_inputs import prepare_scenario
+        from .energy.ev_runtime import AdvisorySnapshot, solve
+
+        settings = self.entry.options.get("settings", self.entry.data["settings"])
+        goals = self.entry.options.get("goals", {})
+        now = datetime.now(timezone.utc)
+        if not goals:
+            return AdvisorySnapshot("no_goals", now)
+        try:
+            # Capture HA state/provider data on the event loop; only detached
+            # immutable planner inputs are passed into the executor.
+            prepared = prepare_scenario(self.hass.config_entries.async_entries(DOMAIN),
+                                        goals, settings, self.hass.states.get(settings["price_source"]),
+                                        now, self.invalidated)
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return AdvisorySnapshot("invalid_inputs", now)
+        return await self.hass.async_add_executor_job(solve, prepared, now)

@@ -13,6 +13,12 @@ class FlowBase:
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__()
 
+    async def async_set_unique_id(self, value):
+        self.unique_id = value
+
+    def _abort_if_unique_id_configured(self):
+        pass
+
     def async_show_menu(self, **kwargs):
         return {"type": "menu", **kwargs}
 
@@ -47,7 +53,8 @@ def load_flow():
             entity_registry=Mock(), device_registry=Mock()),
         "homeassistant.helpers.selector": selector,
         "voluptuous": types.SimpleNamespace(Required=lambda key, **kw: key,
-                                             Optional=lambda key, **kw: key, Schema=lambda x: x),
+                                             Optional=lambda key, **kw: key, Schema=lambda x: x,
+                                             Coerce=lambda x: x, In=lambda x: x),
     }
     with patch.dict(sys.modules, modules):
         return importlib.import_module(package.__name__ + ".config_flow")
@@ -95,3 +102,71 @@ class SourceFlowTests(unittest.IsolatedAsyncioTestCase):
         flow.config_entry = types.SimpleNamespace(data={"provider": "volkswagen"})
         self.assertEqual((await flow.async_step_init())["reason"], "options_not_supported")
         self.assertEqual((await flow.async_step_easee_sources())["reason"], "options_not_supported")
+
+
+class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_and_reconfiguration_not_mutating_other_entries(self):
+        module = load_flow()
+        data = {"price_source": "sensor.synthetic", "price_area": "XX1",
+                "price_format": "explicit", "site_kw": 4, "horizon_hours": 24}
+        flow = module.WattNavConfigFlow()
+        flow.hass = types.SimpleNamespace(config=types.SimpleNamespace(time_zone="Europe/Stockholm"))
+        form = await flow.async_step_user({"provider": "ev_advisory"})
+        self.assertEqual(form["step_id"], "ev_advisory")
+        out = await flow.async_step_ev_advisory(data)
+        self.assertEqual(flow.unique_id, "ev_advisory")
+        self.assertEqual(out["data"]["provider"], "ev_advisory")
+        option = module.WattNavOptionsFlow()
+        option.hass = flow.hass
+        option.config_entry = types.SimpleNamespace(data=out["data"], options={"goals": {"x": {"private": True}}})
+        self.assertEqual((await option.async_step_init())["menu_options"],
+                         ["planner_settings", "planner_select", "planner_remove"])
+        edit = await option.async_step_planner_settings({**data, "site_kw": 5})
+        self.assertEqual(edit["data"]["settings"]["site_kw"], 5)
+        self.assertEqual(edit["data"]["goals"], option.config_entry.options["goals"])
+        self.assertEqual(option.config_entry.data["settings"]["site_kw"], 4)
+        bad = await option.async_step_planner_settings({**data, "site_kw": 0})
+        self.assertEqual(bad["errors"]["base"], "invalid_planner_settings")
+
+    async def test_guest_goal_confirm_remove_and_assignment_guard(self):
+        from datetime import datetime, timedelta, timezone
+        from test_ev_advisory import charger, guest_input
+        module = load_flow()
+        now = datetime.now(timezone.utc)
+        c = charger("A", seen=now)
+        option = module.WattNavOptionsFlow()
+        option.config_entry = types.SimpleNamespace(data={"provider":"ev_advisory"}, options={})
+        option.hass = types.SimpleNamespace(config_entries=types.SimpleNamespace(async_entries=lambda _: [c]))
+        self.assertEqual((await option.async_step_planner_select({"charger":"A"}))["step_id"], "planner_guest")
+        data = guest_input(departure=(now + timedelta(hours=2)).isoformat())
+        invalid = await option.async_step_planner_guest({**data, "confirm":False})
+        self.assertEqual(invalid["errors"]["base"], "invalid_planner_goal")
+        saved = await option.async_step_planner_guest(data)
+        self.assertEqual(saved["data"]["goals"]["A"]["assignment"], "guest")
+        option.config_entry.options = saved["data"]
+        result = await option.async_step_planner_remove({"charger":"A"})
+        self.assertEqual(result["data"]["goals"], {})
+        c.options["assignment"] = "unassigned"
+        self.assertEqual((await option.async_step_planner_guest(data))["reason"], "invalid_planner_charger")
+
+    async def test_known_profile_saved_without_reusing_manual_confirmation(self):
+        from datetime import datetime, timedelta, timezone
+        from test_ev_advisory import charger, known_input, vehicle
+        module = load_flow()
+        now = datetime.now(timezone.utc)
+        c = charger("A", "V", seen=now)
+        v = vehicle("V", "ha_observation", None)
+        option = module.WattNavOptionsFlow()
+        option.config_entry = types.SimpleNamespace(data={"provider":"ev_advisory"}, options={})
+        option.hass = types.SimpleNamespace(config_entries=types.SimpleNamespace(async_entries=lambda _: [c,v]))
+        self.assertEqual((await option.async_step_planner_select({"charger":"A"}))["step_id"], "planner_known")
+        data = known_input(departure=(now + timedelta(hours=2)).isoformat(), manual_soc=50)
+        rejected = await option.async_step_planner_known({**data, "target_pct": 90})
+        self.assertEqual(rejected["errors"]["base"], "planner_charge_limit")
+        saved = await option.async_step_planner_known(data)
+        self.assertEqual(saved["data"]["profiles"]["V"]["capacity_kwh"], 40)
+        option.config_entry.options = saved["data"]
+        await option.async_step_planner_select({"charger":"A"})
+        self.assertEqual(option.suggested["capacity_kwh"], 40)
+        self.assertNotIn("manual_soc", option.suggested)
+        self.assertNotIn("confirm", option.suggested)
