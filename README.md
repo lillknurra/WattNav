@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.2.1:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
+> **Experimental v0.3.0:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -21,10 +21,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.2.1 is published,
-select tag 0.2.1 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.3.0 is published,
+select tag 0.3.0 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.2.1; keep prereleases enabled while testing
+installed and latest versions show 0.3.0; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -86,7 +86,7 @@ Status and power remain distinct: reported charging is not proof of energy
 flow, and session energy is not a lifetime meter. If a selected entity is
 renamed or removed, use Configure → Change source entities to update it. No commands, new
 Easee login, load balancing changes or automatic vehicle identification.
-Energy planning remains future work.
+Experimental EV planning is available separately (see below).
 
 ### Easee Equalizer
 
@@ -107,6 +107,25 @@ Clear optional fields to hide their sensors; existing entity IDs, manual
 assignments and user-disabled entities are retained. The change reloads this
 entry only. After an integration upgrade, restart HA and hard-refresh your
 browser if dialog labels show internal keys (HA frontend caches translations).
+
+### Simulated EV charging plan (0.3.0)
+
+Add **EV planning / Laddplanering** as a separate entry. Choose an existing HA
+price sensor, price format and area, a manually assumed aggregate EV AC power
+budget and 24/48-hour horizon. No new vendor access is required. Assign cars or
+guest mode to the existing WattNav Easee entries. Open the planner's Configure
+menu and set/reconfirm a goal for each connected charger. Known car profiles
+save usable capacity, maximum AC power, target and efficiency; optionally enter
+a current manual SOC if vehicle measurement time is not fresh and verified.
+Guests use an explicit remaining energy or equivalent duration at configured
+power; never "guaranteed full". Required deadlines take precedence over flexible
+energy. The planner displays only a simulation, deficit and estimated price
+basis; no service calls or live controls.
+
+See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
+formats, the local plan view, reconfirmation rules and limitations. The
+Equalizer reports measured observations separately; no spare headroom or
+phase constraints are calculated from it. Existing protection remains in charge.
 
 ### Entities and privacy
 

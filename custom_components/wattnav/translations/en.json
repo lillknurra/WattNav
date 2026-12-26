@@ -84,6 +84,17 @@
           "max_current_a": "Max continuous current (A)",
           "online": "Online"
         }
+      },
+      "ev_advisory": {
+        "title": "Simulated EV planning",
+        "description": "Choose a price sensor with explicit 15-minute price intervals. Raw spot must be excluding VAT. The site budget is a manual simulation assumption, not measured headroom. No control.",
+        "data": {
+          "price_source": "Price sensor",
+          "price_area": "Price area (e.g. SE4)",
+          "price_format": "Price format",
+          "site_kw": "Simulated total EV power budget (kW)",
+          "horizon_hours": "Planning horizon (hours)"
+        }
       }
     },
     "error": {
@@ -98,7 +109,8 @@
       "login_flow_changed": "Volkswagen returned an unexpected login response. Your credentials could not be verified; retry later or report the integration issue.",
       "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle.",
       "invalid_easee_sources": "Select the matching Easee sensors from one charger. Check that the selected sensors represent status, actual power and the optional fields, not circuit or lifetime values.",
-      "invalid_equalizer_sources": "Select matching original Easee Equalizer entities from the same device."
+      "invalid_equalizer_sources": "Select matching original Easee Equalizer entities from the same device.",
+      "invalid_planner_settings": "Check the price format, area, power budget and horizon."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -305,6 +317,25 @@
       },
       "equalizer_voltage_l3": {
         "name": "Reported voltage L3–N"
+      },
+      "ev_plan_status": {
+        "name": "Simulated charging plan",
+        "state": {
+          "no_goals": "No goals",
+          "invalid_inputs": "Invalid inputs",
+          "waiting_for_prices": "Waiting for prices",
+          "partial": "Partial plan",
+          "simulated": "Simulated plan"
+        }
+      },
+      "ev_plan_energy": {
+        "name": "Planned AC energy"
+      },
+      "ev_plan_cost": {
+        "name": "Estimated charging cost"
+      },
+      "ev_plan_checked": {
+        "name": "Last plan calculation"
       }
     },
     "binary_sensor": {
@@ -382,6 +413,64 @@
           "max_current_a": "Max continuous current (A)",
           "online": "Online"
         }
+      },
+      "planner_settings": {
+        "title": "Simulated EV planning",
+        "description": "Choose a price sensor with explicit 15-minute price intervals. Raw spot must be excluding VAT. The site budget is a manual simulation assumption, not measured headroom. No control.",
+        "data": {
+          "price_source": "Price sensor",
+          "price_area": "Price area (e.g. SE4)",
+          "price_format": "Price format",
+          "site_kw": "Simulated total EV power budget (kW)",
+          "horizon_hours": "Planning horizon (hours)"
+        }
+      },
+      "planner_menu": {
+        "title": "Charging plan",
+        "menu_options": {
+          "planner_settings": "Price source and budget",
+          "planner_select": "Set or reconfirm charging goal",
+          "planner_remove": "Remove charging goal"
+        }
+      },
+      "planner_select": {
+        "title": "Choose charger",
+        "description": "Assign the actual vehicle or guest in the charger's WattNav settings first.",
+        "data": {
+          "charger": "Charger"
+        }
+      },
+      "planner_remove": {
+        "title": "Remove scenario goal",
+        "data": {
+          "charger": "Charger"
+        }
+      },
+      "planner_known": {
+        "title": "Known vehicle goal",
+        "description": "Use usable battery capacity in kWh. A manual SOC is used only if a fresh vehicle measurement is missing; the scenario is an estimate. Reconfirm after 45 minutes or a connection/assignment change. A mandatory goal needs a departure. No controls.",
+        "data": {
+          "max_kw": "Assumed maximum AC charging power (kW)",
+          "departure": "Departure with UTC offset (optional, e.g. 2027-01-15T07:00+01:00)",
+          "required": "Mandatory target before departure",
+          "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
+          "capacity_kwh": "Usable battery capacity (kWh)",
+          "efficiency_pct": "Assumed AC charging efficiency (%)",
+          "target_pct": "Target battery level (%)",
+          "manual_soc": "Confirmed manual battery level (%) (optional)"
+        }
+      },
+      "planner_guest": {
+        "title": "Unknown vehicle goal",
+        "description": "Enter remaining AC energy or duration at configured maximum power. The result cannot guarantee full charging. No automatic deduction of actual delivered energy; reconfirm revised assumptions within 45 minutes. A mandatory goal needs a departure.",
+        "data": {
+          "max_kw": "Assumed maximum AC charging power (kW)",
+          "departure": "Departure with UTC offset (optional, e.g. 2027-01-15T07:00+01:00)",
+          "required": "Mandatory target before departure",
+          "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
+          "guest_mode": "Quantity type",
+          "guest_amount": "Remaining energy (kWh) or duration (h)"
+        }
       }
     },
     "error": {
@@ -389,10 +478,17 @@
       "missing_vehicle": "The selected vehicle is no longer available.",
       "invalid_easee_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_stellantis_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
-      "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed."
+      "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
+      "invalid_planner_settings": "Check price format, area, budget and horizon.",
+      "invalid_planner_charger": "Choose a charger with a valid manual vehicle/guest assignment.",
+      "invalid_planner_goal": "Check connection, assignment, confirmation, values and departure (within 48 hours).",
+      "planner_charge_limit": "Target exceeds the reported vehicle charge limit. No setting was changed."
     },
     "abort": {
-      "options_not_supported": "Source options are only available for HA-based providers."
+      "options_not_supported": "Source options are only available for HA-based providers.",
+      "invalid_planner_charger": "The assignment changed or is invalid.",
+      "no_planner_chargers": "Add an Easee charger first.",
+      "no_planner_goals": "No goals to remove."
     }
   }
 }

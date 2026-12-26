@@ -39,6 +39,10 @@ _ENUM_OPTIONS = {'soc_quality': ['missing',
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
+    if entry.data.get("provider") == "ev_advisory":
+        from .energy.ev_entities import EVPlanSensor
+        async_add_entities([EVPlanSensor(c, key) for key in ("status", "energy", "cost", "checked")])
+        return
     if entry.data.get("provider") == "easee":
         from .providers.easee.entities import ChargerSensor
         keys = ["status", "power_kw", "assignment", "checked_at", "source_quality"]

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 - 2026-12-27 (experimental)
+
+- Add independent read-only EV planning with known vehicle profiles, explicit
+  owner-confirmed goals, guest energy/duration, required departure priority,
+  and a configurable simulated aggregate AC charging budget.
+- Read explicit quarter-hour price attributes from an existing HA sensor;
+  use a single price basis and never schedule missing or elapsed quarters.
+- Deterministic multi-vehicle allocation, per-goal unmet energy, local plan
+  sensor attributes, energy and estimated cost; no electrical control.
+- Reject conflicting/changed assignments, expired confirmations, missing
+  observations and targets above reported vehicle limits. Manual SOC is an
+  estimate; no automatic deduction of delivered energy from manual goals.
+- Document onboarding, price format, limitations and rollback. Live HA
+  setup, source compatibility and actual charging remain unverified.
+
 ## 0.2.1 - 2026-12-26 (experimental)
 
 - Add read-only Equalizer entry with import/export power, optional explicit phase

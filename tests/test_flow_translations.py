@@ -36,3 +36,20 @@ class FlowTranslationsTests(unittest.TestCase):
             self.assertEqual(set(data["options"]["step"]["init"]["menu_options"]),
                              {"assignment", "easee_sources"})
             self.assertTrue(data["options"]["step"]["assignment"]["data"]["assignment"])
+
+
+    def test_planner_setup_options_and_entity_labels(self):
+        for lang in ("en", "sv"):
+            data = json.loads((ROOT / "translations" / f"{lang}.json").read_text())
+            settings = {"price_source", "price_area", "price_format", "site_kw", "horizon_hours"}
+            self.assertEqual(set(data["config"]["step"]["ev_advisory"]["data"]), settings)
+            steps = data["options"]["step"]
+            self.assertEqual(set(steps["planner_settings"]["data"]), settings)
+            self.assertEqual(set(steps["planner_menu"]["menu_options"]),
+                             {"planner_settings", "planner_select", "planner_remove"})
+            common = {"max_kw","departure","required","confirm"}
+            self.assertEqual(set(steps["planner_known"]["data"]), common |
+                             {"capacity_kwh","efficiency_pct","target_pct","manual_soc"})
+            self.assertEqual(set(steps["planner_guest"]["data"]), common | {"guest_mode","guest_amount"})
+            self.assertTrue(all(f"ev_plan_{k}" in data["entity"]["sensor"]
+                                for k in ("status","energy","cost","checked")))

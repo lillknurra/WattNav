@@ -17,6 +17,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import DOMAIN, PORTAL
+from datetime import datetime, timezone
+from .energy.ev_inputs import validate_settings, charger_entries, validate_goal, MAX_GOALS, ChargeLimitError
 from .providers.easee import model as easee
 from .providers.equalizer import model as equalizer
 from .providers.sources import effective_sources, updated_source_options
@@ -129,6 +131,8 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
+            if user_input.get("provider") == "ev_advisory":
+                return await self.async_step_ev_advisory()
             if user_input.get("provider") == "equalizer":
                 return await self.async_step_equalizer()
             if user_input.get("provider") == "easee":
@@ -143,6 +147,7 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                 SelectOptionDict(value="stellantis", label="Peugeot / Stellantis (HA)"),
                 SelectOptionDict(value="easee", label="Easee (HA)"),
                 SelectOptionDict(value="equalizer", label="Easee Equalizer (HA)"),
+                SelectOptionDict(value="ev_advisory", label="EV planning / Laddplanering"),
             ]))
         }))
 
@@ -150,6 +155,20 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         return WattNavOptionsFlow()
+
+    async def async_step_ev_advisory(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                settings = validate_settings(user_input, self.hass.config.time_zone)
+            except (ValueError, KeyError, TypeError):
+                errors["base"] = "invalid_planner_settings"
+            else:
+                await self.async_set_unique_id("ev_advisory")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title="WattNav EV planning", data={
+                    "provider": "ev_advisory", "settings": settings})
+        return self.async_show_form(step_id="ev_advisory", data_schema=planner_schema(), errors=errors)
 
     async def async_step_easee(self, user_input=None):
         return await self._ha_source_step("easee", user_input)
@@ -268,16 +287,161 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                                     data_schema=credentials_schema(entry.data))
 
 
+def planner_schema():
+    return vol.Schema({
+        vol.Required("price_source"): EntitySelector(EntitySelectorConfig(domain="sensor")),
+        vol.Required("price_area"): TextSelector(),
+        vol.Required("price_format"): SelectSelector(SelectSelectorConfig(options=[
+            SelectOptionDict(value="explicit", label="WattNav price attributes (SEK/kWh)"),
+            SelectOptionDict(value="raw_spot", label="raw_today/raw_tomorrow (spot excl. VAT only)"),
+        ])),
+        vol.Required("site_kw"): vol.Coerce(float),
+        vol.Required("horizon_hours", default=24): vol.In([24, 48]),
+    })
+
+
+def goal_schema(known):
+    fields = {
+        vol.Required("max_kw"): vol.Coerce(float),
+        vol.Optional("departure"): TextSelector(),
+        vol.Required("required", default=False): bool,
+        vol.Required("confirm", default=False): bool,
+    }
+    if known:
+        fields.update({
+            vol.Required("capacity_kwh"): vol.Coerce(float),
+            vol.Required("efficiency_pct"): vol.Coerce(float),
+            vol.Required("target_pct"): vol.Coerce(float),
+            vol.Optional("manual_soc"): vol.Coerce(float),
+        })
+    else:
+        fields.update({
+            vol.Required("guest_mode"): SelectSelector(SelectSelectorConfig(options=[
+                SelectOptionDict(value="energy", label="Energy (kWh)"),
+                SelectOptionDict(value="duration", label="Duration at configured power (h)"),
+            ])),
+            vol.Required("guest_amount"): vol.Coerce(float),
+        })
+    return vol.Schema(fields)
+
+
 class WattNavOptionsFlow(OptionsFlowWithReload):
     """Modify local source mappings and association; reload only this entry."""
 
     async def async_step_init(self, user_input=None):
         provider = self.config_entry.data.get("provider")
+        if provider == "ev_advisory":
+            return self.async_show_menu(step_id="planner_menu", menu_options=[
+                "planner_settings", "planner_select", "planner_remove"])
         if provider == "easee":
             return self.async_show_menu(step_id="init", menu_options=["assignment", "easee_sources"])
         if provider in ("stellantis", "equalizer"):
             return await self._source_step(provider, None)
         return self.async_abort(reason="options_not_supported")
+
+    def _planner_entries(self):
+        return self.hass.config_entries.async_entries(DOMAIN)
+
+    async def async_step_planner_settings(self, user_input=None):
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        errors = {}
+        if user_input is not None:
+            try:
+                settings = validate_settings(user_input, self.hass.config.time_zone)
+            except (ValueError, KeyError, TypeError):
+                errors["base"] = "invalid_planner_settings"
+            else:
+                return self.async_create_entry(title="", data={**self.config_entry.options,
+                    "settings": settings})
+        current = self.config_entry.options.get("settings", self.config_entry.data["settings"])
+        return self.async_show_form(step_id="planner_settings", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(planner_schema(), current))
+
+    async def async_step_planner_select(self, user_input=None):
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        entries = self._planner_entries()
+        chargers = charger_entries(entries)
+        errors = {}
+        if user_input is not None:
+            charger_id = user_input.get("charger")
+            charger = chargers.get(charger_id)
+            goals = self.config_entry.options.get("goals", {})
+            if charger is not None and (charger_id in goals or len(goals) < MAX_GOALS):
+                status, _ = easee.assignment_state(entries, charger)
+                if status in {"known", "guest"}:
+                    self._planner_charger = charger_id
+                    self._planner_assignment = charger.options["assignment"]
+                    return await self._planner_goal(status == "known", None)
+            errors["base"] = "invalid_planner_charger"
+        if not chargers:
+            return self.async_abort(reason="no_planner_chargers")
+        return self.async_show_form(step_id="planner_select", errors=errors, data_schema=vol.Schema({
+            vol.Required("charger"): SelectSelector(SelectSelectorConfig(options=[
+                SelectOptionDict(value=k, label=c.title) for k, c in chargers.items()]))}))
+
+    async def async_step_planner_known(self, user_input=None):
+        return await self._planner_goal(True, user_input)
+
+    async def async_step_planner_guest(self, user_input=None):
+        return await self._planner_goal(False, user_input)
+
+    async def _planner_goal(self, known, user_input):
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        entries = self._planner_entries()
+        charger_id = getattr(self, "_planner_charger", None)
+        charger = charger_entries(entries).get(charger_id)
+        if charger is None or charger.options.get("assignment") != getattr(self, "_planner_assignment", None):
+            return self.async_abort(reason="invalid_planner_charger")
+        status, _ = easee.assignment_state(entries, charger)
+        if status != ("known" if known else "guest"):
+            return self.async_abort(reason="invalid_planner_charger")
+        goals = dict(self.config_entry.options.get("goals", {}))
+        profiles = dict(self.config_entry.options.get("profiles", {}))
+        errors = {}
+        if user_input is not None:
+            try:
+                if charger_id not in goals and len(goals) >= MAX_GOALS:
+                    raise ValueError("Too many goals")
+                goal = validate_goal(user_input, charger, entries, datetime.now(timezone.utc), known)
+            except ChargeLimitError:
+                errors["base"] = "planner_charge_limit"
+            except (ValueError, TypeError, KeyError):
+                errors["base"] = "invalid_planner_goal"
+            else:
+                goals[charger_id] = goal
+                if known:
+                    profiles[goal["assignment"]] = {k: goal[k] for k in
+                        ("capacity_kwh", "efficiency_pct", "target_pct", "max_kw")}
+                return self.async_create_entry(title="", data={**self.config_entry.options,
+                    "goals": goals, "profiles": profiles})
+        # Physical confirmation and manual SOC are never reused as defaults.
+        previous = goals.get(charger_id, {})
+        if previous.get("assignment") != self._planner_assignment:
+            previous = {}
+        suggested = {**(profiles.get(self._planner_assignment, {}) if known else {}), **previous}
+        for key in ("confirmed_at", "manual_soc", "assignment", "confirm"):
+            suggested.pop(key, None)
+        schema = self.add_suggested_values_to_schema(goal_schema(known), suggested)
+        return self.async_show_form(step_id="planner_known" if known else "planner_guest",
+                                    errors=errors, data_schema=schema)
+
+    async def async_step_planner_remove(self, user_input=None):
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        goals = dict(self.config_entry.options.get("goals", {}))
+        if not goals:
+            return self.async_abort(reason="no_planner_goals")
+        if user_input is not None and user_input.get("charger") in goals:
+            goals.pop(user_input["charger"])
+            return self.async_create_entry(title="", data={**self.config_entry.options, "goals": goals})
+        chargers = charger_entries(self._planner_entries())
+        return self.async_show_form(step_id="planner_remove", data_schema=vol.Schema({
+            vol.Required("charger"): SelectSelector(SelectSelectorConfig(options=[
+                SelectOptionDict(value=k, label=chargers[k].title if k in chargers else "Removed charger")
+                for k in goals]))}))
 
     async def async_step_easee_sources(self, user_input=None):
         return await self._source_step("easee", user_input)
