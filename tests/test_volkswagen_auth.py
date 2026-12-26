@@ -165,6 +165,68 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.session.get.await_count, 3)
                 self.assertEqual(self.session.post.call_count, 2)
 
+    async def test_classic_callback_success_redirect_is_followed_as_get(self):
+        for suffix in ("", "/"):
+            for status in (302, 307, 308):
+                with self.subTest(suffix=suffix, status=status):
+                    self.session.reset_mock()
+                    success = (IDP + "/oidc/v1/oauth/client/callback/success"
+                               + suffix
+                               + "?relayState=synthetic&hmac=synthetic"
+                               "&client_id=synthetic&scopes=openid%20cars%20profile")
+                    consent = Response(CONSENT, status, location=success)
+                    self.setup_classic(consent)
+                    self.session.get.side_effect = [
+                        Response(BASE_URL, 302, location=SIGNIN),
+                        Response(SIGNIN, html=FORM),
+                        consent,
+                        Response(success, 302, location=CALLBACK),
+                        Response(CALLBACK, 302, cookies={"access_token": "fixture"}),
+                    ]
+
+                    await self.client.async_login()
+
+                    self.assertTrue(self.client._logged_in)
+                    self.assertEqual(self.session.post.call_count, 2)
+                    self.assertEqual(self.session.get.await_count, 5)
+                    self.assertEqual(self.session.get.call_args_list[3].args[0], success)
+                    self.assertTrue(all(not call.kwargs["allow_redirects"]
+                                        for call in self.session.get.call_args_list))
+
+    async def test_callback_success_route_still_requires_portal_session_cookie(self):
+        success = IDP + "/oidc/v1/oauth/client/callback/success?relayState=synthetic"
+        consent = Response(CONSENT, 302, location=success)
+        self.setup_classic(consent)
+        self.session.get.side_effect = [
+            Response(BASE_URL, 302, location=SIGNIN),
+            Response(SIGNIN, html=FORM),
+            consent,
+            Response(success, 302, location=CALLBACK),
+            Response(CALLBACK, 302),
+        ]
+
+        with self.assertRaises(LoginFlowError):
+            await self.client.async_login()
+
+        self.assertFalse(self.client._logged_in)
+        self.assertEqual(self.client._auth_callback_cookie, "missing")
+        self.assertEqual(self.session.post.call_count, 2)
+
+    async def test_callback_success_near_misses_remain_blocked(self):
+        for target in (
+            IDP + "/oidc/v1/oauth/client/callback/success/approve",
+            IDP + "/oidc/v1/oauth/client/callback/success//",
+            IDP + "/oidc/v1/oauth/client/callback/success%2F",
+            IDP + "/oidc/v1/oauth/client/callback/success;private",
+            "https://group.identity.vwgroup.io/oidc/v1/oauth/client/callback/success",
+        ):
+            with self.subTest(target=target):
+                consent = Response(CONSENT, 302, location=target)
+                self.setup_classic(consent)
+                with self.assertRaises(LoginFlowError):
+                    await self.client.async_login()
+                self.assertFalse(self.client._logged_in)
+
     async def test_passive_get_method_preserving_redirects(self):
         for status in (307, 308):
             with self.subTest(status=status):

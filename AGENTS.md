@@ -10,6 +10,28 @@
 - Work on one bounded task. Avoid unrelated cleanup and speculative refactoring.
 - Never reset user changes, force-push or rewrite published history.
 
+## Agent delegation and model budget
+
+- The primary agent is the orchestrator. Keep it on the configured lightweight
+  model and low reasoning effort; it triages, assigns work, checks results and
+  reports decisions. Do not escalate the orchestrator just because one subtask is hard.
+- Start with one agent. Do not delegate routine Git status, branch, diff,
+  commit or PR metadata work to a stronger model. Use the `routine` agent only
+  when a bounded routine task benefits from a separate context.
+- Delegate only independent, well-scoped work. Do not have agents edit the same
+  files in parallel. Set a clear deliverable and ask for a concise evidence-based
+  summary; keep concurrency to the configured limit.
+- Route simple documentation, Git metadata and repeatable checks to the
+  lightweight `routine` agent. Handle ordinary isolated code changes with the
+  default lightweight setup unless complexity justifies more.
+- Use the `specialist` agent only for a bounded task involving difficult
+  cross-component reasoning, authentication, security, architecture or a
+  high-risk review. It uses a stronger model and higher reasoning effort.
+- Subagents add token use. Skip them when one agent can finish the task cleanly.
+  Choose only models available in the active client; if a configured model is
+  unavailable, use the simplest available model and keep the same routing policy.
+- Agent delegation does not grant authorization. Follow the approval gates below.
+
 ## Quality and evidence
 
 - Add or update focused tests as appropriate; run the applicable project checks.
