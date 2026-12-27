@@ -1,5 +1,6 @@
 """Conservative, read-only adapters for EV planning scenarios."""
 from datetime import datetime, timedelta, timezone
+from math import fsum
 from zoneinfo import ZoneInfo
 from .model import PriceInterval, PriceSnapshot, finite, utc, QUARTER
 from .validation import PriceHorizon, select_price_horizon
@@ -150,23 +151,42 @@ def vehicle_limit(vehicle, now):
     return None
 
 
-def validate_goal(data, charger, entries, now, known, market_zone=None):
+def validate_goal(data, charger, entries, now, known, market_zone=None,
+                  assignment=None, assignment_generation=0, assignments=None):
     """Confirm manual intent only for currently observed connection."""
     now = utc(now)
-    status, _ = assignment_state(entries, charger)
+    selected_assignment = (getattr(assignment, "vehicle_id", assignment)
+                           if assignment is not None else charger.options.get("assignment"))
+    status, _ = assignment_state(entries, charger, selected_assignment, assignments)
     if status != ("known" if known else "guest") or data.get("confirm") is not True or not connected(charger, now):
         raise ValueError("Confirm connection and assignment")
-    if not isinstance(data.get("required", False), bool):
+    explicit_strategy = data.get("strategy")
+    legacy_required = data.get("required", False)
+    if not isinstance(legacy_required, bool):
         raise ValueError("Invalid goal priority")
+    if explicit_strategy is None:
+        strategy = "finish_by" if legacy_required else "economic"
+        required = legacy_required
+    else:
+        strategy = explicit_strategy
+        if strategy not in {"economic", "finish_by", "asap"}:
+            raise ValueError("Unknown charging strategy")
+        required = strategy == "finish_by"
+        if "required" in data and legacy_required != required:
+            raise ValueError("Strategy and required priority disagree")
     deadline = ((local_departure(data["departure"], market_zone) if market_zone else
                  iso_time(data["departure"])) if data.get("departure") else None)
     if deadline is not None and not now < deadline <= now + timedelta(hours=48):
         raise ValueError("Departure outside horizon")
-    if data.get("required") and deadline is None:
-        raise ValueError("Required goal needs departure")
-    goal = {"assignment": charger.options["assignment"], "confirmed_at": now.isoformat(),
-            "departure": deadline.isoformat() if deadline else "", "required": bool(data.get("required")),
-            "max_kw": bounded(data["max_kw"], .1, 100)}
+    if strategy == "finish_by" and deadline is None:
+        raise ValueError("Finish-by goal needs departure")
+    if explicit_strategy is not None and strategy != "finish_by" and deadline is not None:
+        raise ValueError("Only finish-by goals may have a deadline")
+    if not isinstance(assignment_generation, int) or assignment_generation < 0:
+        raise ValueError("Invalid assignment generation")
+    goal = {"assignment": selected_assignment, "assignment_generation": assignment_generation,
+            "confirmed_at": now.isoformat(), "departure": deadline.isoformat() if deadline else "",
+            "required": required, "strategy": strategy, "max_kw": bounded(data["max_kw"], .1, 100)}
     if known:
         capacity = bounded(data["capacity_kwh"], 1, 250)
         efficiency = bounded(data["efficiency_pct"], 50, 100) / 100
@@ -179,19 +199,47 @@ def validate_goal(data, charger, entries, now, known, market_zone=None):
             raise ChargeLimitError("Vehicle charge limit")
         goal.update(capacity_kwh=capacity, efficiency_pct=efficiency*100,
                     target_pct=target, manual_soc=soc)
+        snapshot = runtime_snapshot(vehicle)
+        reading = snapshot.readings.get("soc") if snapshot else None
+        measured_fresh = (reading is not None and reading.quality(now) == "fresh"
+                          and reading.measured_at <= now and reading.value is not None)
+        if measured_fresh:
+            goal["confirmation_basis"] = "measured"
+            # A manual value entered alongside fresh telemetry must not be
+            # retained and later mistaken for a fresh measurement.
+            goal["manual_soc"] = None
+        elif soc is not None:
+            goal["confirmation_basis"] = "manual_estimate"
+        else:
+            goal["confirmation_basis"] = "unknown"
+            if explicit_strategy is not None:
+                raise ValueError("Fresh battery data or a confirmed manual SOC is required")
     else:
         mode = data["guest_mode"]
         if mode not in {"energy", "duration"}:
             raise ValueError("Invalid guest mode")
         goal.update(guest_mode=mode, guest_amount=bounded(data["guest_amount"], .1, 250 if mode == "energy" else 48))
+        goal["confirmation_basis"] = "manual_estimate"
     return goal
 
 
 def known_need(goal, vehicle, now):
     snapshot = runtime_snapshot(vehicle)
     reading = snapshot.readings.get("soc") if snapshot else None
-    if (reading is not None and reading.quality(now) == "fresh" and reading.measured_at <= now
-            and reading.value is not None):
+    basis = goal.get("confirmation_basis")
+    measured = (reading is not None and reading.quality(now) == "fresh"
+                and reading.measured_at <= now and reading.value is not None)
+    if basis == "manual_estimate":
+        if goal.get("manual_soc") is None:
+            return None, "soc_unconfirmed"
+        soc = bounded(goal["manual_soc"], 0, 100)
+        quality = "manual_estimate"
+    elif basis == "measured":
+        if not measured:
+            return None, "soc_unconfirmed"
+        soc = bounded(reading.value, 0, 100)
+        quality = "measured"
+    elif measured:
         soc = bounded(reading.value, 0, 100)
         quality = "measured"
     elif goal.get("manual_soc") is not None:
@@ -215,15 +263,41 @@ def equalizer_context(entries, now):
     if snapshot is None:
         return {"status": "unavailable"}
     context = {"status": snapshot.quality(now), "timestamp_source": "ha_observation"}
+    observed_at = {}
     for key in ("import_kw", "export_kw", "current_l1", "current_l2", "current_l3",
                 "max_current_a"):
         value = snapshot.signal(key, now)
         if value is not None:
             context[key] = value
+            reading = snapshot.readings.get(key)
+            if reading is not None:
+                observed_at[key] = reading.observed_at.isoformat()
+    context["observed_at"] = observed_at
     return context
 
 
-def prepare_scenario(entries, goals, settings, price_state, now, invalidated=None):
+def actual_ev_power(entries, now):
+    """Sum current AC charger readings only when every configured charger is known."""
+    chargers = [entry for entry in entries if entry.data.get("provider") == "easee"
+                and not getattr(entry, "disabled_by", None)]
+    if not chargers:
+        return {"status": "missing", "power_kw": None, "sources": 0, "observed_at": []}
+    values, times = [], []
+    for charger in chargers:
+        snapshot = runtime_snapshot(charger)
+        power = snapshot.signal("power_kw", now) if snapshot else None
+        reading = snapshot.readings.get("power_kw") if snapshot else None
+        if power is None or reading is None:
+            return {"status": "partial", "power_kw": None, "sources": len(values),
+                    "chargers": len(chargers), "observed_at": times}
+        values.append(power)
+        times.append(reading.observed_at.isoformat())
+    return {"status": "observed", "power_kw": fsum(values), "sources": len(values),
+            "chargers": len(chargers), "observed_at": times}
+
+
+def prepare_scenario(entries, goals, settings, price_state, now, invalidated=None,
+                     assignments=None):
     """Return local display data only; no commands or durable telemetry."""
     now = utc(now)
     entries = tuple(entries)
@@ -246,8 +320,13 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         if charger is None:
             invalidated.add(token)
             continue
-        status, _ = assignment_state(entries, charger)
-        if status not in {"known", "guest"} or charger.options.get("assignment") != goal["assignment"]:
+        assignment_record = (assignments or {}).get(charger_id)
+        current_assignment = (getattr(assignment_record, "vehicle_id", assignment_record)
+                              if assignment_record is not None else charger.options.get("assignment"))
+        current_generation = getattr(assignment_record, "generation", 0)
+        status, _ = assignment_state(entries, charger, current_assignment, assignments)
+        if (status not in {"known", "guest"} or current_assignment != goal["assignment"]
+                or goal.get("assignment_generation", 0) != current_generation):
             detail["status"] = "assignment_changed"
             invalidated.add(token)
             continue
@@ -280,11 +359,23 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             invalidated.add(token)
             detail["status"] = "confirmation_expired"
             continue
+        charger_cap = charger.options.get("simulation_max_kw")
+        if charger_cap is not None:
+            try:
+                charger_cap = bounded(charger_cap, .1, 100)
+            except (ValueError, TypeError):
+                detail["status"] = "invalid_charger_power_limit"
+                continue
+        effective_kw = min(goal["max_kw"], charger_cap) if charger_cap is not None else goal["max_kw"]
         detail.update(status=quality, required_kwh=need, departure=deadline.isoformat(),
                       confirmed_at=confirmed.isoformat(), required=goal["required"],
-                      max_kw=goal["max_kw"])
+                      strategy=goal.get("strategy", "finish_by" if goal["required"] else "economic"),
+                      target_pct=goal.get("target_pct") if status == "known" else None,
+                      confirmation_basis=goal.get("confirmation_basis", "unknown"),
+                      max_kw=effective_kw)
         if need is not None:
-            jobs.append(EVJob(alias, need, deadline, goal["max_kw"], goal["required"]))
+            strategy = goal.get("strategy", "finish_by" if goal["required"] else "economic")
+            jobs.append(EVJob(alias, need, deadline, effective_kw, goal["required"], strategy))
     if isinstance(price_state, PriceHorizon):
         if (price_state.as_of != now or price_state.area != settings["price_area"]
                 or price_state.market_zone != settings["market_zone"]
@@ -294,4 +385,6 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         horizon = price_state
     else:
         horizon = price_horizon(price_state, settings, now)
-    return horizon, tuple(jobs), settings["site_kw"], tuple(details), equalizer_context(entries, now)
+    context = equalizer_context(entries, now)
+    context["actual_ev_power"] = actual_ev_power(entries, now)
+    return horizon, tuple(jobs), settings["site_kw"], tuple(details), context

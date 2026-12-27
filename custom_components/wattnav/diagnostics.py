@@ -7,15 +7,21 @@ async def async_get_config_entry_diagnostics(hass, entry):
     d = c.data
     if entry.data.get("provider") == "ev_advisory":
         from .energy.ev_runtime import redacted
-        return {"version": "0.3.2", "provider": "ev_advisory", "last_update_success": c.last_update_success, **redacted(d)}
+        return {"version": "0.3.3", "provider": "ev_advisory", "last_update_success": c.last_update_success, **redacted(d)}
     if entry.data.get("provider") in {"easee", "equalizer"}:
         from .const import DOMAIN
+        from .energy.assignment_store import get_assignment_store
         from .providers.easee.model import assignment_state
+        assignments = get_assignment_store(hass)
+        await assignments.async_load()
         provider = entry.data["provider"]
         return {
-            "version": "0.3.2", "provider": provider,
+            "version": "0.3.3", "provider": provider,
             "last_update_success": c.last_update_success,
-            **({"assignment": assignment_state(hass.config_entries.async_entries(DOMAIN), entry)[0]}
+            **({"assignment": assignment_state(
+                hass.config_entries.async_entries(DOMAIN), entry,
+                assignments.assignment(entry.entry_id).vehicle_id,
+                assignments.snapshot())[0]}
                if provider == "easee" else {}),
             "configured_fields": sorted(effective_sources(entry)),
             "available_fields": sorted(k for k in d.readings if d.value(k) is not None) if d else [],
@@ -24,7 +30,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "timestamp_source": "ha_observation",
         }
     return {
-        "version": "0.3.2",
+        "version": "0.3.3",
         "provider": entry.data.get("provider", "volkswagen"),
         "last_update_success": c.last_update_success,
         "request_status": d.status if d else None,

@@ -154,7 +154,7 @@ def vehicle_entries(entries):
             and not getattr(entry, "disabled_by", None)}
 
 
-def assignment_state(entries, charger, selection=None):
+def assignment_state(entries, charger, selection=None, assignments=None):
     """Detect missing and conflicting assignments even after config changes."""
     selection = charger.options.get("assignment", ASSIGNMENT_NONE) if selection is None else selection
     if selection in {ASSIGNMENT_NONE, ASSIGNMENT_GUEST}:
@@ -162,7 +162,12 @@ def assignment_state(entries, charger, selection=None):
     vehicle = vehicle_entries(entries).get(selection)
     if vehicle is None:
         return "missing_vehicle", None
-    if any(entry.entry_id != charger.entry_id and entry.data.get("provider") == "easee"
-           and entry.options.get("assignment") == selection for entry in entries):
+    if assignments is not None:
+        conflict = any(key != charger.entry_id and getattr(value, "vehicle_id", value) == selection
+                       for key, value in assignments.items())
+    else:
+        conflict = any(entry.entry_id != charger.entry_id and entry.data.get("provider") == "easee"
+                       and entry.options.get("assignment") == selection for entry in entries)
+    if conflict:
         return "conflict", None
     return "known", vehicle.title

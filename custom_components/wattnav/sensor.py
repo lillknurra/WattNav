@@ -41,16 +41,17 @@ async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
     if entry.data.get("provider") == "ev_advisory":
         from .energy.ev_entities import EVPlanSensor
-        async_add_entities([EVPlanSensor(c, key) for key in ("status", "energy", "cost", "checked", "price_coverage")])
+        async_add_entities([EVPlanSensor(c, key) for key in (
+            "status", "network_import", "actual_ev_power", "energy", "cost", "checked", "price_coverage")])
         return
     if entry.data.get("provider") == "easee":
-        from .providers.easee.entities import ChargerSensor
+        from .providers.easee.entities import AssignedVehicleSoc, ChargerSensor
         keys = ["status", "power_kw", "assignment", "checked_at", "source_quality"]
         optional = {"session_kwh", "equalizer_limit_a"}
         selected = optional & effective_sources(entry).keys()
         reconcile_configured_entities(hass, entry, "sensor", optional, selected)
         keys.extend(sorted(selected))
-        async_add_entities([ChargerSensor(c, key) for key in keys])
+        async_add_entities([ChargerSensor(c, key) for key in keys] + [AssignedVehicleSoc(c)])
         return
     if entry.data.get("provider") == "equalizer":
         from .providers.equalizer.entities import EqualizerSensor

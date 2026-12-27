@@ -2,11 +2,14 @@ from dataclasses import FrozenInstanceError, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
+import types
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/wattnav"))
+ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
+package = sys.modules.setdefault("offline_wattnav_pure", types.ModuleType("offline_wattnav_pure"))
+package.__path__ = [str(ROOT)]
 
-from energy.model import (
+from offline_wattnav_pure.energy.model import (
     BatteryConfig, EVRequirement, InputSnapshot, Observation, Quality,
     Signal, TimestampKind,
 )

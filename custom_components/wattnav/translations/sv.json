@@ -330,6 +330,7 @@
         "state": {
           "no_goals": "Inga laddmål",
           "invalid_inputs": "Ogiltiga indata",
+          "inputs_changed": "Indata ändrades under beräkningen",
           "waiting_for_prices": "Väntar på priser",
           "partial": "Ofullständig plan",
           "simulated": "Simulerad plan"
@@ -341,11 +342,16 @@
       "ev_plan_cost": {
         "name": "Beräknad laddkostnad"
       },
+      "ev_plan_network_import": {"name": "Nätimport"},
+      "ev_plan_actual_ev_power": {"name": "Faktisk laddeffekt för elbilar"},
       "ev_plan_checked": {
         "name": "Senaste planberäkning"
       },
       "ev_plan_price_coverage": {
         "name": "Pristäckning"
+      },
+      "easee_assigned_vehicle_soc": {
+        "name": "Tilldelad bils batterinivå"
       }
     },
     "binary_sensor": {
@@ -371,6 +377,37 @@
     "button": {
       "field_report": {
         "name": "Skapa fältrapport"
+      },
+      "ev_confirm_goal": {"name": "Bekräfta eller förnya simulerat mål"},
+      "ev_save_profile": {"name": "Spara fordonsprofil"},
+      "ev_remove_goal": {"name": "Ta bort aktivt simulerat mål"}
+    },
+    "number": {
+      "ev_capacity_control": {"name": "Användbar batterikapacitet"},
+      "ev_efficiency_control": {"name": "Antagen AC-laddverkningsgrad"},
+      "ev_target_control": {"name": "Målnivå för batteriet"},
+      "ev_manual_soc_control": {"name": "Manuellt bekräftad batterinivå"},
+      "ev_max_power_control": {"name": "Antagen maximal AC-laddeffekt"},
+      "ev_guest_amount_control": {"name": "Gästbilens återstående energi eller tid"},
+      "ev_site_budget_control": {"name": "Total simulerad laddeffektbudget för elbilar"},
+      "ev_charger_power_cap": {"name": "Simulerad effektgräns per laddbox"}
+    },
+    "datetime": {
+      "ev_deadline_control": {"name": "Färdig senast (lokalt datum och tid)"}
+    },
+    "select": {
+      "charger_assignment": {"name": "Biltilldelning"},
+      "ev_strategy_control": {
+        "name": "Laddstrategi",
+        "options": {"economic": "Ekonomisk", "finish_by": "Färdig senast", "asap": "Snarast möjligt"}
+      },
+      "ev_guest_mode_control": {
+        "name": "Gästbilens måltyp",
+        "options": {"energy": "Energi (kWh)", "duration": "Tid (timmar)"}
+      },
+      "ev_horizon_control": {
+        "name": "Planeringshorisont",
+        "options": {"24": "24 timmar", "48": "48 timmar"}
       }
     }
   },
@@ -385,7 +422,7 @@
       },
       "assignment": {
         "title": "Tilldela bil",
-        "description": "Välj bilen manuellt, välj Gäst för okänd bil eller rensa tilldelningen. Sparad tilldelning bevisar inte bilens identitet. Kontrollera eller ändra den varje gång en bil kopplas in. Inga laddkommandon skickas. Rensa den tidigare laddboxens tilldelning innan en känd bil flyttas.",
+        "description": "Välj bilen manuellt, välj Gäst för okänd bil eller rensa tilldelningen. Sparad tilldelning bevisar inte bilens identitet. Kontrollera eller ändra den varje gång en bil kopplas in. Inga laddkommandon skickas. En känd bil som redan är tilldelad flyttas automatiskt och atomiskt.",
         "data": {
           "assignment": "Bil"
         }
@@ -494,6 +531,7 @@
     "error": {
       "conflict": "Bilen är redan tilldelad en annan laddbox.",
       "missing_vehicle": "Den valda bilen finns inte längre.",
+      "invalid_assignment": "Tilldelningen kunde inte ändras säkert. Lös befintliga konflikter och försök igen.",
       "invalid_easee_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
       "invalid_stellantis_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
       "invalid_equalizer_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",

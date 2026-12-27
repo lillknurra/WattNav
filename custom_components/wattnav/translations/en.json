@@ -330,6 +330,7 @@
         "state": {
           "no_goals": "No goals",
           "invalid_inputs": "Invalid inputs",
+          "inputs_changed": "Inputs changed during calculation",
           "waiting_for_prices": "Waiting for prices",
           "partial": "Partial plan",
           "simulated": "Simulated plan"
@@ -341,11 +342,16 @@
       "ev_plan_cost": {
         "name": "Estimated charging cost"
       },
+      "ev_plan_network_import": {"name": "Grid import"},
+      "ev_plan_actual_ev_power": {"name": "Actual EV charging power"},
       "ev_plan_checked": {
         "name": "Last plan calculation"
       },
       "ev_plan_price_coverage": {
         "name": "Price coverage"
+      },
+      "easee_assigned_vehicle_soc": {
+        "name": "Assigned vehicle battery level"
       }
     },
     "binary_sensor": {
@@ -371,6 +377,37 @@
     "button": {
       "field_report": {
         "name": "Create field report"
+      },
+      "ev_confirm_goal": {"name": "Confirm or renew simulated goal"},
+      "ev_save_profile": {"name": "Save vehicle profile"},
+      "ev_remove_goal": {"name": "Remove active simulated goal"}
+    },
+    "number": {
+      "ev_capacity_control": {"name": "Usable battery capacity"},
+      "ev_efficiency_control": {"name": "Assumed AC charging efficiency"},
+      "ev_target_control": {"name": "Target battery level"},
+      "ev_manual_soc_control": {"name": "Manually confirmed battery level"},
+      "ev_max_power_control": {"name": "Assumed maximum AC charging power"},
+      "ev_guest_amount_control": {"name": "Guest remaining energy or duration"},
+      "ev_site_budget_control": {"name": "Total simulated EV power budget"},
+      "ev_charger_power_cap": {"name": "Simulated charger power cap"}
+    },
+    "datetime": {
+      "ev_deadline_control": {"name": "Finish by (local date and time)"}
+    },
+    "select": {
+      "charger_assignment": {"name": "Vehicle assignment"},
+      "ev_strategy_control": {
+        "name": "Charging strategy",
+        "options": {"economic": "Economic", "finish_by": "Finish by", "asap": "As soon as possible"}
+      },
+      "ev_guest_mode_control": {
+        "name": "Guest goal type",
+        "options": {"energy": "Energy (kWh)", "duration": "Duration (hours)"}
+      },
+      "ev_horizon_control": {
+        "name": "Planning horizon",
+        "options": {"24": "24 hours", "48": "48 hours"}
       }
     }
   },
@@ -385,7 +422,7 @@
       },
       "assignment": {
         "title": "Assign vehicle",
-        "description": "Choose the car manually, use Guest for an unknown vehicle, or clear the assignment. A saved assignment is not proof of vehicle identity. Verify or change it whenever a car is connected. No charger commands are sent. Clear another charger's assignment first to move a known car.",
+        "description": "Choose the car manually, use Guest for an unknown vehicle, or clear the assignment. A saved assignment is not proof of vehicle identity. Verify or change it whenever a car is connected. No charger commands are sent. Selecting a known car already assigned elsewhere moves the assignment atomically.",
         "data": {
           "assignment": "Vehicle"
         }
@@ -494,6 +531,7 @@
     "error": {
       "conflict": "This vehicle is already assigned to another charger.",
       "missing_vehicle": "The selected vehicle is no longer available.",
+      "invalid_assignment": "Assignment could not be changed safely. Resolve existing conflicts and try again.",
       "invalid_easee_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_stellantis_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",

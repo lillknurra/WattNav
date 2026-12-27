@@ -10,8 +10,14 @@
 > WattNav is an independent community project, not affiliated with Volkswagen
 > or Home Assistant.
 
+> **v0.3.3 development candidate:** the current feature branch adds native
+> dashboard controls and EV strategies. It is not a published release; do not
+> select or install it from Marketplace before owner approval and release.
+
 WattNav is intended to bring vehicle telemetry, charging coordination, energy
-prices and household energy optimization together in one integration. This release remains read-only vehicle and charger telemetry.
+prices and household energy optimization together in one integration. The
+published v0.3.2 remains read-only telemetry/advisory; v0.3.3's controls are
+local simulation settings only and do not control physical devices.
 
 ## Install
 
@@ -71,8 +77,9 @@ Direct end-user API access is [available on request](https://developer.groupe-ps
    WattNav verifies upstream platform, device and semantic translation keys.
 3. Repeat for each charger. Open Configure on each WattNav charger entry and
    choose Assign vehicle, then select a configured VW/Peugeot, Guest (unknown vehicle), or clear assignment.
-   A known car cannot be assigned to two chargers; clear the old assignment
-   before moving it. Guest assignments are independent for each charger.
+   In v0.3.2, clear the old assignment before moving a known car. The v0.3.3
+   candidate swaps a known car's assignment automatically. Guest assignments
+   are independent for each charger.
 4. Check the charger device's assignment (vehicle name in attributes), reported
    status, plug, charging, AC power and optional session energy against Easee.
 
@@ -108,23 +115,23 @@ assignments and user-disabled entities are retained. The change reloads this
 entry only. After an integration upgrade, restart HA and hard-refresh your
 browser if dialog labels show internal keys (HA frontend caches translations).
 
-### Simulated EV charging plan (0.3.2)
+### Simulated EV charging plan (0.3.3 development candidate)
 
-Add **EV planning / Laddplanering** as a separate entry. Choose official Nord Pool (automatically found for the selected area; no sensor or helper required) or an existing compatible HA price sensor, price format and area, a manually assumed aggregate EV AC power
-budget and 24/48-hour horizon. No new vendor access is required. Assign cars or
-guest mode to the existing WattNav Easee entries. Open the planner's Configure
-menu and set/reconfirm a goal for each connected charger. Known car profiles
-save usable capacity, maximum AC power, target, efficiency and the last departure clock/priority as suggestions; optionally enter
-a current manual SOC if vehicle measurement time is not fresh and verified.
-Guests use an explicit remaining energy or equivalent duration at configured
-power; never "guaranteed full". Required deadlines take precedence over flexible
-energy. The planner displays only a simulation, deficit and estimated price
-basis; the optional Nord Pool price retrieval is a read-only HA service call, never a control command.
+Add **EV planning / Laddplanering** as a separate entry. Choose official Nord
+Pool or a compatible HA price sensor, area, assumed simulated AC power budget
+and 24/48-hour horizon. The v0.3.3 candidate adds a local dashboard for charger
+assignment, vehicle profiles, guest needs, target, strategy, deadline,
+confirmation and budget. Draft edits do not activate goals. Its Economic,
+Finish by and ASAP strategies are simulation priorities only. No new vendor
+access or physical charger controls are added.
 
 See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
 formats, the local plan view, reconfirmation rules and limitations. The
 Equalizer reports measured observations separately; no spare headroom or
 phase constraints are calculated from it. Existing protection remains in charge.
+See the [native EV dashboard guide](docs/dashboard-ev-planning-sv.md) for
+local entity mapping, strategy controls and dashboard generation; its v0.3.3
+functionality remains unmerged/unreleased until separately approved.
 Download the planner diagnostic to compare accepted quarter prices, observed
 price revision times, coverage and anonymous per-goal simulated allocations.
 Review the report before sharing: energy/deadline patterns and custom marginal

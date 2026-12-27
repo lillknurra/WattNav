@@ -146,6 +146,9 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
 
         settings = self.entry.options.get("settings", self.entry.data["settings"])
         goals = self.entry.options.get("goals", {})
+        from .energy.assignment_store import get_assignment_store
+        assignment_store = get_assignment_store(self.hass)
+        await assignment_store.async_load()
         now = datetime.now(timezone.utc)
         try:
             # Capture HA state/provider data on the event loop; only detached
@@ -156,7 +159,13 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
             else:
                 source = self.hass.states.get(settings["price_source"])
             prepared = prepare_scenario(self.hass.config_entries.async_entries(DOMAIN),
-                                        goals, settings, source, now, self.invalidated)
+                                        goals, settings, source, now, self.invalidated,
+                                        assignment_store.snapshot())
         except (ValueError, KeyError, TypeError, OverflowError):
             return AdvisorySnapshot("invalid_inputs", now)
-        return await self.hass.async_add_executor_job(solve, prepared, now)
+        assignment_versions = {key: value.generation for key, value in assignment_store.snapshot().items()}
+        result = await self.hass.async_add_executor_job(solve, prepared, now)
+        if assignment_versions != {key: value.generation
+                                   for key, value in assignment_store.snapshot().items()}:
+            return AdvisorySnapshot("inputs_changed", datetime.now(timezone.utc))
+        return result

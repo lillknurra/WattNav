@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.3 - 2026-12-27 (experimental)
+
+- Add local dashboard controls for assignment, vehicle profiles, guest needs,
+  goal strategy, confirmation/removal, charger simulation caps, budget and
+  24/48-hour horizon. Controls change WattNav's internal simulation only.
+- Move known-car charger assignments through one atomic local store, including
+  simultaneous swaps and generation-based invalidation of old goals/drafts.
+  Existing v0.3.2 assignments are read as migration fallback.
+- Add deterministic ASAP strategy after mandatory energy and before economic
+  goals, preserving existing required/economic flow behavior; add exact oracle
+  and mixed-strategy regression cases.
+- Add current assigned-vehicle SOC quality/time attributes, complete-data
+  aggregate actual EV power and a time-aligned quarter-price/energy matrix.
+- Add bilingual native HA controls and a generic local Lovelace renderer using
+  only built-in cards. UI/entity matching and live runtime remain pending WN-03.
+- Do not add hardware control, external dashboard dependencies, migration of
+  private HA files, release tag or release publication.
+
 ## 0.3.2 - 2026-12-27 (experimental)
 
 - Fix the missing EV advisory options menu handler exposed in real HA 2026.12.3.
