@@ -124,7 +124,11 @@ Utvecklarverktyg → Tillstånd finns:
   samt aktuell HA-observation från Lastvakten (endast när exakt en är vald i
   WattNav). De styr inte beräkningen av fysisk ledig kapacitet.
 - `goals`: lokal laddbox/bil, status, energibehov och avresa.
-- `goal_summary`: planerad/återstående energi, beräknad kostnad och första/sista simulerade laddkvart per bil; mellan kvartar kan det finnas pauser.
+- `goal_summary`: planerad/återstående energi, beräknad kostnad och
+  första/sista simulerade laddkvart per planmål. `charger_id` är laddboxens
+  stabila lokala config-entry-ID för dashboarduppslag; det tidigare `charger`-
+  namnattributet behålls för kompatibilitet. Identifieraren ingår inte i den
+  delbara anonymiserade diagnostiken.
 - `unmet_kwh`: resterande energi som inte ryms i simuleringen.
 - `price_basis`: `marginal_buy` eller `spot_only`.
 - `missing_price_slots` / `usable_price_slots`: täckning i vald horisont.

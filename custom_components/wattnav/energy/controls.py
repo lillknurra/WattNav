@@ -36,10 +36,16 @@ def default_draft(hass, charger):
     saved.pop("confirmed_at", None)
     saved.pop("manual_soc", None)
     saved.pop("guest_amount", None)
-    if saved and saved.get("assignment") != assignment.vehicle_id:
+    # Older saved goals have no generation marker; keep those compatible when
+    # their explicit assignment still matches. Newer goals must match both the
+    # selected vehicle and this charger's assignment generation.
+    if saved and (saved.get("assignment") != assignment.vehicle_id
+                  or ("assignment_generation" in saved
+                      and saved["assignment_generation"] != assignment.generation)):
         saved = {}
-    strategy = saved.get("strategy", profile.get(
-        "strategy", "finish_by" if saved.get("required", profile.get("required", False)) else "economic"))
+    strategy = saved.get("strategy", profile.get("strategy"))
+    if strategy is None:
+        strategy = "finish_by" if saved.get("required", profile.get("required", False)) else "economic"
     departure = saved.get("departure")
     if not departure and profile.get("departure_clock"):
         zone = ZoneInfo(hass.config.time_zone)

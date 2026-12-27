@@ -181,7 +181,7 @@ def render(config):
         text["cost_note"],
         "{% if goals %}",
         "{% for g in goals %}",
-        f"- {text['charger']} {{{{ names.get(g.charger, g.charger) }}}} · {{{{ g.alias }}}} · {{{{ g.strategy or {unknown} }}}} · {text['planned']} {{{{ g.planned_kwh if g.planned_kwh is not none else {missing} }}}} kWh · {text['shortfall']} {{{{ g.unmet_kwh if g.unmet_kwh is not none else {missing} }}}} kWh · {text['cost']} {{{{ g.estimated_cost_sek if g.estimated_cost_sek is not none else {missing} }}}} SEK · {text['first_last']} {{{{ g.first_slot_utc or {unknown} }}}} / {{{{ g.last_slot_end_utc or {unknown} }}}}",
+        f"- {text['charger']} {{{{ names.get(g.charger_id, g.charger_id or g.charger) }}}} · {{{{ g.alias }}}} · {{{{ g.strategy or {unknown} }}}} · {text['planned']} {{{{ g.planned_kwh if g.planned_kwh is not none else {missing} }}}} kWh · {text['shortfall']} {{{{ g.unmet_kwh if g.unmet_kwh is not none else {missing} }}}} kWh · {text['cost']} {{{{ g.estimated_cost_sek if g.estimated_cost_sek is not none else {missing} }}}} SEK · {text['first_last']} {{{{ g.first_slot_utc or {unknown} }}}} / {{{{ g.last_slot_end_utc or {unknown} }}}}",
         "{% endfor %}",
         "{% else %}" + text["no_goals"] + "{% endif %}",
         text["simulation_note"],

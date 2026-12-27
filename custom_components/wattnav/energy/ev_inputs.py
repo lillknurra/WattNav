@@ -345,7 +345,8 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
     for index, (charger_id, goal) in enumerate(sorted(goals.items()), 1):
         charger = chargers.get(charger_id)
         alias = f"EV {index}"
-        detail = {"alias": alias, "charger": charger.title if charger else "Removed charger",
+        detail = {"alias": alias, "charger_id": charger_id,
+                  "charger": charger.title if charger else "Removed charger",
                   "status": "unavailable", "required_kwh": None}
         details.append(detail)
         token = (charger_id, goal["confirmed_at"])

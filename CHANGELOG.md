@@ -21,6 +21,10 @@
   keep session confirmation, manual SOC and guest needs out of vehicle profiles.
 - Put the compact overview and charger cards before the plan summary; move the
   detailed quarter table to its own dashboard view and map plan aliases by charger.
+- Ignore confirmed goals from earlier assignment generations when rebuilding a
+  draft, while retaining generation-less legacy goals for compatibility.
+- Add a stable local `charger_id` to plan summaries while retaining the display
+  name; keep local config-entry IDs out of the shareable redacted diagnostic.
 - Do not add hardware control, external dashboard dependencies, migration of
   private HA files, release tag or release publication.
 

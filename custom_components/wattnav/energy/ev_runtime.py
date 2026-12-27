@@ -117,7 +117,8 @@ def display_attributes(data):
     for detail in data.details:
         alias = detail["alias"]
         rows = [a for a in result.allocations if a.alias == alias]
-        summary.append({"alias": alias, "charger": detail["charger"], "vehicle": detail.get("vehicle"),
+        summary.append({"alias": alias, "charger_id": detail["charger_id"],
+                        "charger": detail["charger"], "vehicle": detail.get("vehicle"),
                         "status": detail["status"], "strategy": detail.get("strategy"),
                         "target_pct": detail.get("target_pct"),
                         "confirmation_basis": detail.get("confirmation_basis"),

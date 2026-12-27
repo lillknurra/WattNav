@@ -74,7 +74,7 @@ def make_vehicle():
     return entry("vehicle", "volkswagen", title="Synthetic vehicle",
                  snapshot=Snapshot("data_received", readings={
                      "soc": Reading(50, seen, "field_timestamp"),
-                     "target_soc": Reading(80, seen, "field_timestamp"),
+                     "target_soc": Reading(100, seen, "field_timestamp"),
                  }))
 
 
@@ -167,6 +167,56 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         controls.set_draft(self.hass, "charger-a", "target_pct", 101)
         with self.assertRaises(ValueError):
             await controls.save_profile(self.hass, self.first)
+
+    async def test_profile_wins_over_stale_session_after_two_assignment_moves(self):
+        # A: 80% confirmation, then move to B, confirm the newer 90% profile,
+        # then move back. The first charger still has a matching vehicle ID but
+        # its goal belongs to an older assignment generation.
+        controls.set_draft(self.hass, "charger-a", "target_pct", 80)
+        await controls.confirm_goal(self.hass, self.first)
+        original_goal = self.ev.options["goals"]["charger-a"]
+        original_goal["manual_soc"] = 43  # model an older session-specific value
+        self.assertEqual(original_goal["assignment_generation"], 0)
+
+        await self.store.async_assign("charger-b", "vehicle")
+        controls.get_draft(self.hass, self.second)
+        controls.set_draft(self.hass, "charger-b", "target_pct", 90)
+        controls.set_draft(self.hass, "charger-b", "strategy", "finish_by")
+        from datetime import datetime, timedelta, timezone
+        departure = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(microsecond=0)
+        controls.set_draft(self.hass, "charger-b", "departure", departure.isoformat())
+        await controls.confirm_goal(self.hass, self.second)
+
+        latest_profile = self.ev.options["profiles"]["vehicle"]
+        self.assertEqual(latest_profile["target_pct"], 90)
+        self.assertEqual(latest_profile["strategy"], "finish_by")
+        self.assertEqual(latest_profile["departure_clock"], departure.strftime("%H:%M:%S"))
+        self.assertNotIn("manual_soc", latest_profile)
+
+        await self.store.async_assign("charger-a", "vehicle")
+        returned = controls.get_draft(self.hass, self.first)
+
+        self.assertEqual(returned["assignment_generation"], 2)
+        self.assertEqual(returned["target_pct"], 90)
+        self.assertEqual(returned["strategy"], "finish_by")
+        self.assertEqual(returned["departure_clock"], departure.strftime("%H:%M:%S"))
+        self.assertIsNotNone(returned["departure"])
+        self.assertNotIn("manual_soc", returned)
+        self.assertNotIn("confirmed_at", returned)
+        self.assertNotIn("confirmation_basis", returned)
+        self.assertEqual(original_goal["target_pct"], 80)
+        self.assertEqual(original_goal["assignment_generation"], 0)
+
+    async def test_legacy_goal_without_generation_remains_compatible(self):
+        self.ev.options["goals"]["charger-a"] = {
+            "assignment": "vehicle", "target_pct": 75, "max_kw": 6,
+            "capacity_kwh": 40, "efficiency_pct": 90, "strategy": "asap",
+            "required": False, "departure": "", "confirmed_at": "legacy-session",
+        }
+        draft = controls.get_draft(self.hass, self.first)
+        self.assertEqual(draft["target_pct"], 75)
+        self.assertEqual(draft["strategy"], "asap")
+        self.assertNotIn("confirmed_at", draft)
 
     def test_profile_validator_never_accepts_session_only_fields(self):
         result = vehicle_profile({
