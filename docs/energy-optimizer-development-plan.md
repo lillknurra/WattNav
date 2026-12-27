@@ -100,6 +100,7 @@ implement the following step.
 | 0.2.1 | Read-only Equalizer and editable HA source mappings; preserve entry identities and manual assignment |
 | 0.3.0 | Advisory EV scheduling with departure times, charge targets, price inputs and simulated scheduling |
 | 0.3.3 | Generic native dashboard and local EV planning controls; three strategies and safer assignment swaps; no physical control |
+| 0.3.4 | Packaged HA Custom Dashboard Strategy, registry-driven dashboard mapping, compact native views and sidebar options; no physical control |
 | 0.4.0 | Household coordination with Solis/Dyness, household load, and read-only energy recommendations |
 
 Vehicle providers normalize SOC, charge limit, charging status, optional
@@ -199,15 +200,19 @@ energy/departure information before sharing.
 Battery planner EO-2 and household Shadow Mode remain separate future tasks.
 No control or real electrical safety limits are established.
 
-0.3.3 adds local-only dashboard controls over the existing EV planning model:
+0.3.3 added local-only dashboard controls over the existing EV planning model:
 one atomic assignment store and generation invalidation, explicitly confirmed
 goal actions, vehicle-keyed saved profiles, charger-keyed simulation caps, and
 economic / finish-by / ASAP strategies. The optimizer preserves mandatory
 energy first, then maximizes ASAP delivery, then economic energy, and chooses
 earliest ASAP intervals before minimizing the price objective. These are
-simulation assumptions, not electrical limits. A native HA Lovelace renderer
-uses a private local entity-ID map; no HACS cards are required. WN-03 live
-rendering and device/source verification remain a separate owner-led task.
+simulation assumptions, not electrical limits. In 0.3.4, a packaged HA Custom
+Dashboard Strategy uses authenticated registry lookup and the same Python
+renderer as the compatibility CLI. HA's strategy dialog owns dashboard name,
+URL, icon and sidebar settings. Existing v0.3.3 dashboards remain untouched;
+user takeover produces a normal HA dashboard that is no longer strategy-updated.
+No HACS cards or physical controls are added. Actual HA runtime and visual
+rendering remain separate verification classes.
 EO-2 is still independent and must not begin automatically.
 
 VW timestamp investigation: the supplied continuous data dictionary defines

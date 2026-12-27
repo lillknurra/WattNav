@@ -17,9 +17,35 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
             coordinator.close = AsyncMock()
         package = types.ModuleType("offline_wattnav_lifecycle")
         package.__path__ = [str(ROOT)]
+        package.__file__ = str(ROOT / "__init__.py")
+        websocket_api = types.SimpleNamespace(
+            websocket_command=lambda schema: (lambda fn: fn),
+            async_response=lambda fn: fn,
+            async_register_command=Mock(),
+        )
+        frontend = types.SimpleNamespace(add_extra_js_url=Mock(), remove_extra_js_url=Mock())
+        http = types.SimpleNamespace(StaticPathConfig=lambda *args: args)
+        components = types.ModuleType("homeassistant.components")
+        components.websocket_api = websocket_api
+        helpers = types.ModuleType("homeassistant.helpers")
+        helpers.entity_registry = types.SimpleNamespace(async_get=Mock())
         modules = {
             "homeassistant": types.ModuleType("homeassistant"),
-            "homeassistant.config_entries": types.SimpleNamespace(ConfigEntry=object),
+            "homeassistant.auth": types.ModuleType("homeassistant.auth"),
+            "homeassistant.auth.permissions": types.ModuleType("homeassistant.auth.permissions"),
+            "homeassistant.auth.permissions.const": types.SimpleNamespace(POLICY_READ="read"),
+            "homeassistant.components": components,
+            "homeassistant.components.frontend": frontend,
+            "homeassistant.components.http": http,
+            "homeassistant.components.websocket_api": websocket_api,
+            "homeassistant.helpers": helpers,
+            "homeassistant.helpers.entity_registry": types.SimpleNamespace(async_get=Mock()),
+            "probatio": types.SimpleNamespace(Required=lambda *a, **k: a[0],
+                                               Optional=lambda *a, **k: a[0],
+                                               In=lambda x: x),
+            "homeassistant.config_entries": types.SimpleNamespace(ConfigEntry=object,
+                                                                   ConfigEntryState=types.SimpleNamespace(LOADED="loaded")),
+            "homeassistant.exceptions": types.SimpleNamespace(Unauthorized=Exception),
             "homeassistant.core": types.SimpleNamespace(HomeAssistant=object),
             package.__name__: package,
             package.__name__ + ".coordinator": types.SimpleNamespace(
@@ -35,18 +61,25 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(package)
         assignment_store = types.SimpleNamespace(async_load=AsyncMock())
+        static_paths = AsyncMock()
         config_entries = types.SimpleNamespace(async_forward_entry_setups=AsyncMock(),
                                                 async_unload_platforms=AsyncMock(return_value=True))
         hass = types.SimpleNamespace(config_entries=config_entries,
-                                     data={"wattnav.vehicle_assignments": assignment_store})
-        entries = [types.SimpleNamespace(data={}), types.SimpleNamespace(data={"provider": "stellantis"}),
-                   types.SimpleNamespace(data={"provider": "easee"}),
-                   types.SimpleNamespace(data={"provider": "equalizer"}),
-                   types.SimpleNamespace(data={"provider": "ev_advisory"})]
+                                     data={"wattnav.vehicle_assignments": assignment_store},
+                                     http=types.SimpleNamespace(async_register_static_paths=static_paths))
+        self.assertTrue(await package.async_setup(hass, {}))
+        static_paths.assert_awaited_once()
+        websocket_api.async_register_command.assert_called_once()
+        entries = [types.SimpleNamespace(data={}, entry_id="vw"),
+                   types.SimpleNamespace(data={"provider": "stellantis"}, entry_id="peugeot"),
+                   types.SimpleNamespace(data={"provider": "easee"}, entry_id="charger"),
+                   types.SimpleNamespace(data={"provider": "equalizer"}, entry_id="meter"),
+                   types.SimpleNamespace(data={"provider": "ev_advisory"}, entry_id="planner")]
         for entry, coordinator in zip(entries, (vw, peugeot, charger, meter, planner)):
             self.assertTrue(await package.async_setup_entry(hass, entry))
             self.assertIs(entry.runtime_data, coordinator)
             coordinator.async_config_entry_first_refresh.assert_awaited_once()
+        frontend.add_extra_js_url.assert_called_once()
         self.assertTrue(await package.async_unload_entry(hass, entries[1]))
         peugeot.close.assert_awaited_once()
         vw.close.assert_not_awaited()
@@ -61,3 +94,4 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         planner.close.assert_not_awaited()
         self.assertTrue(await package.async_unload_entry(hass, entries[4]))
         planner.close.assert_awaited_once()
+        frontend.remove_extra_js_url.assert_called_once()
