@@ -111,7 +111,13 @@ def load_flow():
                                              Coerce=lambda x: x, In=lambda x: x),
     }
     with patch.dict(sys.modules, modules):
-        return importlib.import_module(package.__name__ + ".config_flow")
+        flow = importlib.import_module(package.__name__ + ".config_flow")
+    # Later async-step calls perform lazy imports. Keep only the offline
+    # package aliases alive so those imports do not need HA installed.
+    sys.modules[package.__name__] = package
+    sys.modules[energy_package.__name__] = energy_package
+    sys.modules[assignment_store.__name__] = assignment_store
+    return flow
 
 
 class SourceFlowTests(unittest.IsolatedAsyncioTestCase):
