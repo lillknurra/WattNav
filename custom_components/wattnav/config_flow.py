@@ -19,7 +19,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .const import DOMAIN, PORTAL
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from .energy.ev_inputs import validate_settings, charger_entries, validate_goal, MAX_GOALS, ChargeLimitError, iso_time, local_departure
+from .energy.ev_inputs import (validate_settings, charger_entries, validate_goal,
+                               MAX_GOALS, ChargeLimitError, iso_time,
+                               local_departure, vehicle_profile)
 from .energy.nordpool import configured_areas, eligible_entries
 from .providers.easee import model as easee
 from .providers.equalizer import model as equalizer
@@ -418,10 +420,16 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
             charger = chargers.get(charger_id)
             goals = self.config_entry.options.get("goals", {})
             if charger is not None and (charger_id in goals or len(goals) < MAX_GOALS):
-                status, _ = easee.assignment_state(entries, charger)
+                from .energy.assignment_store import get_assignment_store
+                assignments = get_assignment_store(self.hass)
+                await assignments.async_load()
+                current_assignment = assignments.assignment(charger_id)
+                status, _ = easee.assignment_state(entries, charger,
+                    current_assignment.vehicle_id, assignments.snapshot())
                 if status in {"known", "guest"}:
                     self._planner_charger = charger_id
-                    self._planner_assignment = charger.options["assignment"]
+                    self._planner_assignment = current_assignment.vehicle_id
+                    self._planner_assignment_generation = current_assignment.generation
                     return await self._planner_goal(status == "known", None)
             errors["base"] = "invalid_planner_charger"
         if not chargers:
@@ -442,9 +450,17 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         entries = self._planner_entries()
         charger_id = getattr(self, "_planner_charger", None)
         charger = charger_entries(entries).get(charger_id)
-        if charger is None or charger.options.get("assignment") != getattr(self, "_planner_assignment", None):
+        if charger is None:
             return self.async_abort(reason="invalid_planner_charger")
-        status, _ = easee.assignment_state(entries, charger)
+        from .energy.assignment_store import get_assignment_store
+        assignment_store = get_assignment_store(self.hass)
+        await assignment_store.async_load()
+        current_assignment = assignment_store.assignment(charger_id)
+        assignments = assignment_store.snapshot()
+        if (current_assignment.vehicle_id != getattr(self, "_planner_assignment", None)
+                or current_assignment.generation != getattr(self, "_planner_assignment_generation", None)):
+            return self.async_abort(reason="invalid_planner_charger")
+        status, _ = easee.assignment_state(entries, charger, current_assignment.vehicle_id, assignments)
         if status != ("known" if known else "guest"):
             return self.async_abort(reason="invalid_planner_charger")
         goals = dict(self.config_entry.options.get("goals", {}))
@@ -455,7 +471,10 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                 if charger_id not in goals and len(goals) >= MAX_GOALS:
                     raise ValueError("Too many goals")
                 goal = validate_goal(user_input, charger, entries, datetime.now(timezone.utc), known,
-                                     self.hass.config.time_zone)
+                                     self.hass.config.time_zone,
+                                     assignment=current_assignment.vehicle_id,
+                                     assignment_generation=current_assignment.generation,
+                                     assignments=assignments)
             except ChargeLimitError:
                 errors["base"] = "planner_charge_limit"
             except (ValueError, TypeError, KeyError):
@@ -463,11 +482,11 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
             else:
                 goals[charger_id] = goal
                 if known:
-                    profiles[goal["assignment"]] = {k: goal[k] for k in
-                        ("capacity_kwh", "efficiency_pct", "target_pct", "max_kw", "required")}
-                    if goal["departure"]:
-                        profiles[goal["assignment"]]["departure_clock"] = iso_time(goal["departure"]).astimezone(
-                            ZoneInfo(self.hass.config.time_zone)).strftime("%H:%M:%S")
+                    vehicle_id = goal["assignment"]
+                    profiles[vehicle_id] = {
+                        **profiles.get(vehicle_id, {}),
+                        **vehicle_profile(goal, self.hass.config.time_zone),
+                    }
                 return self.async_create_entry(title="", data={**self.config_entry.options,
                     "goals": goals, "profiles": profiles})
         # Physical confirmation and manual SOC are never reused as defaults.
@@ -552,14 +571,21 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                        for entry in easee.vehicle_entries(entries).values())
         if user_input is not None:
             selection = user_input["assignment"]
-            status, _ = easee.assignment_state(entries, self.config_entry, selection)
-            if status in {"conflict", "missing_vehicle"}:
-                errors["base"] = status
+            try:
+                from .energy.assignment_store import get_assignment_store
+                changed = await get_assignment_store(self.hass).async_assign(
+                    self.config_entry.entry_id, selection)
+            except ValueError:
+                errors["base"] = "invalid_assignment"
             else:
-                return self.async_create_entry(title="", data={
-                    **self.config_entry.options, "assignment": selection,
-                })
-        selected = self.config_entry.options.get("assignment", easee.ASSIGNMENT_NONE)
+                for entry in entries:
+                    if entry.entry_id in changed and getattr(entry, "runtime_data", None):
+                        await entry.runtime_data.async_request_refresh()
+                return self.async_create_entry(title="", data=self.config_entry.options)
+        from .energy.assignment_store import get_assignment_store
+        store = get_assignment_store(self.hass)
+        await store.async_load()
+        selected = store.assignment(self.config_entry.entry_id).vehicle_id
         if selected not in {option["value"] for option in options}:
             selected = easee.ASSIGNMENT_NONE
         return self.async_show_form(step_id="assignment", errors=errors, data_schema=vol.Schema({

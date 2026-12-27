@@ -60,12 +60,45 @@ class FlowBase:
 def load_flow():
     package = types.ModuleType("offline_wattnav_source_flow")
     package.__path__ = [str(ROOT)]
+    energy_package = types.ModuleType(package.__name__ + ".energy")
+    energy_package.__path__ = [str(ROOT / "energy")]
+    assignment_store = types.ModuleType(package.__name__ + ".energy.assignment_store")
+
+    class AssignmentStore:
+        """Use legacy synthetic entry options as the migrated store fallback."""
+        def __init__(self, hass):
+            self.hass = hass
+
+        async def async_load(self):
+            return None
+
+        def assignment(self, charger_id):
+            entries = self.hass.config_entries.async_entries("wattnav")
+            charger = next(entry for entry in entries if entry.entry_id == charger_id)
+            return types.SimpleNamespace(
+                vehicle_id=charger.options.get("assignment", "unassigned"), generation=0)
+
+        def snapshot(self):
+            entries = self.hass.config_entries.async_entries("wattnav")
+            return {entry.entry_id: types.SimpleNamespace(
+                vehicle_id=entry.options.get("assignment", "unassigned"), generation=0)
+                for entry in entries if entry.data.get("provider") == "easee"}
+
+        async def async_assign(self, charger_id, selection):
+            entries = self.hass.config_entries.async_entries("wattnav")
+            charger = next(entry for entry in entries if entry.entry_id == charger_id)
+            charger.options["assignment"] = selection
+            return frozenset({charger_id})
+
+    assignment_store.get_assignment_store = AssignmentStore
     selector = types.SimpleNamespace(**{key: dict for key in (
         "SelectOptionDict", "SelectSelectorConfig", "TextSelectorConfig", "EntitySelectorConfig", "NumberSelectorConfig")},
         SelectSelector=lambda x: x, TextSelector=lambda x=None: x,
         EntitySelector=lambda x: x, DateTimeSelector=lambda: "datetime", NumberSelector=lambda x: x, NumberSelectorMode=types.SimpleNamespace(BOX="box"), TextSelectorType=types.SimpleNamespace(PASSWORD="password"))
     modules = {
         package.__name__: package,
+        energy_package.__name__: energy_package,
+        assignment_store.__name__: assignment_store,
         "homeassistant": types.ModuleType("homeassistant"),
         "homeassistant.config_entries": types.SimpleNamespace(
             ConfigFlow=FlowBase, ConfigFlowResult=dict, OptionsFlowWithReload=FlowBase),
@@ -78,7 +111,13 @@ def load_flow():
                                              Coerce=lambda x: x, In=lambda x: x),
     }
     with patch.dict(sys.modules, modules):
-        return importlib.import_module(package.__name__ + ".config_flow")
+        flow = importlib.import_module(package.__name__ + ".config_flow")
+    # Later async-step calls perform lazy imports. Keep only the offline
+    # package aliases alive so those imports do not need HA installed.
+    sys.modules[package.__name__] = package
+    sys.modules[energy_package.__name__] = energy_package
+    sys.modules[assignment_store.__name__] = assignment_store
+    return flow
 
 
 class SourceFlowTests(unittest.IsolatedAsyncioTestCase):

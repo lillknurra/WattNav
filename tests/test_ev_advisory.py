@@ -132,6 +132,85 @@ class AdapterTests(unittest.TestCase):
         goal = validate_goal(known_input(manual_soc=40), c, [c,v], NOW, True)
         self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
 
+    def test_strategy_goals_and_assignment_generation(self):
+        from offline_ev_advisory.energy.assignment_store import Assignment
+        v, c = vehicle("V"), charger("A", "V")
+        assignments = {"A": Assignment("V", 4)}
+        for strategy in ("economic", "asap"):
+            goal = validate_goal({**known_input(required=False), "departure": None,
+                                  "strategy": strategy, "required": False},
+                                 c, [c, v], NOW, True, assignment="V",
+                                 assignment_generation=4, assignments=assignments)
+            self.assertEqual(goal["strategy"], strategy)
+            self.assertFalse(goal["required"])
+            prepared = prepare_scenario([c, v], {"A": goal}, settings(), price_state(), NOW,
+                                        assignments={"A": Assignment("V", 5)})
+            self.assertEqual(prepared[3][0]["status"], "assignment_changed")
+            self.assertEqual(prepared[1], ())
+        with self.assertRaises(ValueError):
+            validate_goal({**known_input(required=False), "departure": None,
+                           "strategy": "finish_by", "required": True},
+                          c, [c, v], NOW, True, assignment="V",
+                          assignment_generation=4, assignments=assignments)
+
+    def test_actual_ev_power_requires_all_current_configured_chargers(self):
+        from offline_ev_advisory.energy.ev_inputs import actual_ev_power
+        first, second = charger("A"), charger("B")
+        first.runtime_data.data.readings["power_kw"] = Observation(3.2, NOW)
+        second.runtime_data.data.readings["power_kw"] = Observation(1.1, NOW)
+        self.assertAlmostEqual(actual_ev_power([first, second], NOW)["power_kw"], 4.3)
+        second.runtime_data.data.readings["power_kw"] = Observation(1.1, NOW - timedelta(minutes=11))
+        self.assertIsNone(actual_ev_power([first, second], NOW)["power_kw"])
+
+    def test_charger_simulation_cap_is_independent_of_vehicle_power_limit(self):
+        c = charger("A")
+        c.options["simulation_max_kw"] = 2
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        _, jobs, _, _, _ = prepare_scenario([c], {"A": goal}, settings(), price_state(), NOW)
+        self.assertEqual(jobs[0].max_kw, 2)
+
+    def test_dashboard_draft_is_separate_and_invalidated_by_assignment_generation(self):
+        from offline_ev_advisory.energy.assignment_store import Assignment
+        from offline_ev_advisory.energy.controls import get_draft, set_draft
+        vehicle_entry = vehicle("V")
+        c = charger("A", "V")
+        ev = entry("EV", "ev_advisory", data={"settings": {"market_zone": "UTC"}},
+                   options={"profiles": {"V": {"capacity_kwh": 40, "target_pct": 80,
+                                                  "efficiency_pct": 90, "max_kw": 7}},
+                            "goals": {}})
+        records = {"A": Assignment("V", 0)}
+        store = types.SimpleNamespace(
+            assignment=lambda key: records.get(key, Assignment()),
+            snapshot=lambda: dict(records))
+        entries = [ev, c, vehicle_entry]
+        hass = types.SimpleNamespace(
+            data={"wattnav.vehicle_assignments": store},
+            config=types.SimpleNamespace(time_zone="UTC"),
+            config_entries=types.SimpleNamespace(async_entries=lambda domain: entries),
+        )
+        draft = get_draft(hass, c)
+        self.assertEqual(draft["target_pct"], 80)
+        set_draft(hass, "A", "target_pct", 95)
+        set_draft(hass, "A", "manual_soc", 42)
+        self.assertEqual(get_draft(hass, c)["target_pct"], 95)
+        records["A"] = Assignment("V", 1)
+        reset = get_draft(hass, c)
+        self.assertEqual(reset["target_pct"], 80)
+        self.assertIsNone(reset.get("manual_soc"))
+        records["A"] = Assignment("guest", 2)
+        guest = get_draft(hass, c)
+        self.assertEqual(guest["assignment_status"], "guest")
+        self.assertIsNone(guest.get("manual_soc"))
+        self.assertIsNone(guest.get("guest_amount"))
+
+    def test_planning_controls_have_no_hardware_service_calls(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
+        sources = "\n".join((root / name).read_text() for name in (
+            "number.py", "select.py", "datetime.py", "button.py", "energy/controls.py"))
+        self.assertNotIn("hass.services.call", sources)
+        self.assertNotIn("async_call", sources)
+
     def test_multi_vehicle_priority_and_deficit(self):
         v, a, b = vehicle("V"), charger("A", "V"), charger("B")
         entries = [v,a,b]
@@ -145,6 +224,8 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(attrs["price_basis"], "marginal_buy")
         self.assertEqual(attrs["slot_columns"], ["price_sek_kwh","EV 1","EV 2"])
         self.assertTrue(all(sum(row[1:]) <= 1.00001 for row in attrs["schedule"].values()))
+        self.assertEqual(len(attrs["timeline"]), 96)
+        self.assertIsNone(attrs["timeline"][8]["price_sek_kwh"])
         # No private titles, values or source IDs in downloaded diagnostics.
         self.assertNotIn("Local", str(redacted(snapshot)))
         self.assertNotIn("required_kwh", str(redacted(snapshot)))
@@ -275,6 +356,10 @@ class AdapterTests(unittest.TestCase):
         state = price_state("raw_spot", n=8)
         state.attributes["raw_today"][0]["value"] = -.25
         snapshot = simulate(entries, goals, settings("raw_spot"), state, NOW)
+        local = display_attributes(snapshot)
+        self.assertEqual(local["goal_summary"][0]["target_pct"], 60)
+        self.assertEqual(local["goal_summary"][0]["confirmation_basis"], "measured")
+        self.assertEqual(local["goal_summary"][1]["confirmation_basis"], "manual_estimate")
         report = redacted(snapshot)
         encoded = json.dumps(report, allow_nan=False)
         for secret in ("private-", "Local", "confirmed_at", "manual_soc", "target_pct",
@@ -314,7 +399,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.2")
+        self.assertEqual(output["version"], "0.3.3")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

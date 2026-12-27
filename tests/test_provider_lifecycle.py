@@ -34,9 +34,11 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
                                                        submodule_search_locations=[str(ROOT)])
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(package)
+        assignment_store = types.SimpleNamespace(async_load=AsyncMock())
         config_entries = types.SimpleNamespace(async_forward_entry_setups=AsyncMock(),
                                                 async_unload_platforms=AsyncMock(return_value=True))
-        hass = types.SimpleNamespace(config_entries=config_entries)
+        hass = types.SimpleNamespace(config_entries=config_entries,
+                                     data={"wattnav.vehicle_assignments": assignment_store})
         entries = [types.SimpleNamespace(data={}), types.SimpleNamespace(data={"provider": "stellantis"}),
                    types.SimpleNamespace(data={"provider": "easee"}),
                    types.SimpleNamespace(data={"provider": "equalizer"}),

@@ -79,9 +79,34 @@ def display_attributes(data):
     attrs = {"simulation_only": True, "goals": list(data.details),
              "assumed_ev_budget_kw": data.site_kw, "equalizer_observation": data.site_context,
              "price_summary": price_summary(data.prices)}
+    aliases = [d["alias"] for d in data.details]
+    if result is not None:
+        allocated = {(a.start, a.alias): a.kwh for a in result.allocations}
+        timeline = []
+        for slot in data.prices.slots if data.prices else ():
+            interval = slot.interval
+            price = None if interval is None else (
+                interval.buy_sek_kwh if result.price_basis == "marginal_buy"
+                else interval.spot_sek_kwh)
+            timeline.append({
+                "start_utc": slot.start.isoformat(),
+                "price_sek_kwh": round(price, 5) if price is not None else None,
+                "energy_kwh_by_ev": {
+                    alias: round(allocated.get((slot.start, alias), 0.0), 4)
+                    for alias in aliases
+                },
+            })
+        attrs["timeline"] = timeline
+    else:
+        attrs["timeline"] = [{
+            "start_utc": slot.start.isoformat(),
+            "price_sek_kwh": None if slot.interval is None else round(
+                slot.interval.buy_sek_kwh if slot.interval.buy_sek_kwh is not None
+                else slot.interval.spot_sek_kwh, 5),
+            "energy_kwh_by_ev": {},
+        } for slot in data.prices.slots] if data.prices else []
     if result is None:
         return attrs
-    aliases = [d["alias"] for d in data.details]
     start = next_quarter(data.checked_at)
     slots = {}
     for allocation in result.allocations:
@@ -92,8 +117,12 @@ def display_attributes(data):
     for detail in data.details:
         alias = detail["alias"]
         rows = [a for a in result.allocations if a.alias == alias]
-        summary.append({"alias": alias, "charger": detail["charger"], "vehicle": detail.get("vehicle"),
-                        "status": detail["status"], "planned_kwh": round(sum(a.kwh for a in rows), 3) if alias in result.unmet_kwh and result.usable_price_slots else None,
+        summary.append({"alias": alias, "charger_id": detail["charger_id"],
+                        "charger": detail["charger"], "vehicle": detail.get("vehicle"),
+                        "status": detail["status"], "strategy": detail.get("strategy"),
+                        "target_pct": detail.get("target_pct"),
+                        "confirmation_basis": detail.get("confirmation_basis"),
+                        "planned_kwh": round(sum(a.kwh for a in rows), 3) if alias in result.unmet_kwh and result.usable_price_slots else None,
                         "unmet_kwh": (round(result.unmet_kwh[alias], 3) if alias in result.unmet_kwh else None),
                         "estimated_cost_sek": round(sum(a.kwh * a.price_sek_kwh for a in rows), 2) if alias in result.unmet_kwh and result.usable_price_slots else None,
                         "first_slot_utc": min((a.start for a in rows), default=None).isoformat() if rows else None,
@@ -142,6 +171,8 @@ def redacted(data):
         goal = {
             "alias": aliases[alias],
             "status": detail["status"],
+            "strategy": detail.get("strategy", "finish_by" if detail.get("required") else "economic"),
+            "confirmation_basis": detail.get("confirmation_basis", "unknown"),
             "energy_needed_kwh": detail["required_kwh"],
             "required": detail.get("required"),
             "max_kw": detail.get("max_kw"),

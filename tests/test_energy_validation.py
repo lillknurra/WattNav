@@ -2,13 +2,16 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import sys
+import types
 import unittest
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/wattnav"))
+ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
+package = sys.modules.setdefault("offline_wattnav_pure", types.ModuleType("offline_wattnav_pure"))
+package.__path__ = [str(ROOT)]
 
-from energy.model import PriceInterval, PriceSnapshot, QUARTER, delivery_bounds
-from energy.validation import PriceHorizon, PriceSlot, select_price_horizon
+from offline_wattnav_pure.energy.model import PriceInterval, PriceSnapshot, QUARTER, delivery_bounds
+from offline_wattnav_pure.energy.validation import PriceHorizon, PriceSlot, select_price_horizon
 
 ZONE = "Europe/Stockholm"
 DAY = date(2030, 1, 2)

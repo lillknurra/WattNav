@@ -2,7 +2,8 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.3.2:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
+> Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer use
+> existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -10,8 +11,10 @@
 > WattNav is an independent community project, not affiliated with Volkswagen
 > or Home Assistant.
 
-WattNav is intended to bring vehicle telemetry, charging coordination, energy
-prices and household energy optimization together in one integration. This release remains read-only vehicle and charger telemetry.
+WattNav brings vehicle telemetry, charging coordination, energy prices and
+household energy optimization together in one integration. Dashboard planning
+controls change only WattNav's local simulation settings; they do not control
+physical vehicles or electrical equipment.
 
 ## Install
 
@@ -21,11 +24,12 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.3.2 is published,
-select tag 0.3.2 (not a commit SHA). If already installed from a commit, use the
-update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.3.2; keep prereleases enabled while testing
-experimental builds.
+Pre-release entity if disabled and turn the switch on. Choose a published
+release tag explicitly, not a commit SHA. To install v0.3.3, first confirm that
+tag 0.3.3 is published and available in Marketplace. If already installed from
+a commit, use the update or version picker to select the intended published tag.
+Verify that both installed and latest versions show the selected tag. Keep
+prereleases enabled only when testing experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
 WattNav is not listed in the official Marketplace catalog yet.
@@ -71,8 +75,8 @@ Direct end-user API access is [available on request](https://developer.groupe-ps
    WattNav verifies upstream platform, device and semantic translation keys.
 3. Repeat for each charger. Open Configure on each WattNav charger entry and
    choose Assign vehicle, then select a configured VW/Peugeot, Guest (unknown vehicle), or clear assignment.
-   A known car cannot be assigned to two chargers; clear the old assignment
-   before moving it. Guest assignments are independent for each charger.
+   Selecting a known car already assigned elsewhere swaps the assignments
+   automatically. Guest assignments are independent for each charger.
 4. Check the charger device's assignment (vehicle name in attributes), reported
    status, plug, charging, AC power and optional session energy against Easee.
 
@@ -108,23 +112,22 @@ assignments and user-disabled entities are retained. The change reloads this
 entry only. After an integration upgrade, restart HA and hard-refresh your
 browser if dialog labels show internal keys (HA frontend caches translations).
 
-### Simulated EV charging plan (0.3.2)
+### Simulated EV charging plan
 
-Add **EV planning / Laddplanering** as a separate entry. Choose official Nord Pool (automatically found for the selected area; no sensor or helper required) or an existing compatible HA price sensor, price format and area, a manually assumed aggregate EV AC power
-budget and 24/48-hour horizon. No new vendor access is required. Assign cars or
-guest mode to the existing WattNav Easee entries. Open the planner's Configure
-menu and set/reconfirm a goal for each connected charger. Known car profiles
-save usable capacity, maximum AC power, target, efficiency and the last departure clock/priority as suggestions; optionally enter
-a current manual SOC if vehicle measurement time is not fresh and verified.
-Guests use an explicit remaining energy or equivalent duration at configured
-power; never "guaranteed full". Required deadlines take precedence over flexible
-energy. The planner displays only a simulation, deficit and estimated price
-basis; the optional Nord Pool price retrieval is a read-only HA service call, never a control command.
+Add **EV planning / Laddplanering** as a separate entry. Choose official Nord
+Pool or a compatible HA price sensor, area, assumed simulated AC power budget
+and 24/48-hour horizon. The local dashboard provides charger assignment,
+vehicle profiles, guest needs, target, strategy, deadline, confirmation and
+budget controls. Draft edits do not activate goals. Its Economic,
+Finish by and ASAP strategies are simulation priorities only. No new vendor
+access or physical charger controls are added.
 
 See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
 formats, the local plan view, reconfirmation rules and limitations. The
 Equalizer reports measured observations separately; no spare headroom or
 phase constraints are calculated from it. Existing protection remains in charge.
+See the [native EV dashboard guide](docs/dashboard-ev-planning-sv.md) for
+local entity mapping, strategy controls and dashboard generation.
 Download the planner diagnostic to compare accepted quarter prices, observed
 price revision times, coverage and anonymous per-goal simulated allocations.
 Review the report before sharing: energy/deadline patterns and custom marginal

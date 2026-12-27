@@ -4,9 +4,11 @@ from homeassistant.core import HomeAssistant
 
 from .const import PLATFORMS
 from .coordinator import EnergyCoordinator, StellantisCoordinator, EaseeCoordinator, EqualizerCoordinator, EVAdvisoryCoordinator
+from .energy.assignment_store import get_assignment_store
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await get_assignment_store(hass).async_load()
     coordinator = {"stellantis": StellantisCoordinator, "easee": EaseeCoordinator,
                    "equalizer": EqualizerCoordinator, "ev_advisory": EVAdvisoryCoordinator}.get(
         entry.data.get("provider"), EnergyCoordinator)(hass, entry)
@@ -14,6 +16,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        for entities in hass.data.get("wattnav.control_entities", {}).values():
+            for entity in entities:
+                entity.async_write_ha_state()
     except BaseException:
         await coordinator.close()
         raise

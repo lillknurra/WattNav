@@ -52,12 +52,24 @@ class FlowTranslationsTests(unittest.TestCase):
                     self.assertNotEqual(form["data"][key], key)
             self.assertEqual(set(steps["planner_menu"]["menu_options"]),
                              {"planner_settings", "planner_select", "planner_remove"})
+            self.assertTrue(data["options"]["step"]["assignment"]["description"])
+            self.assertTrue(data["options"]["error"]["invalid_assignment"])
             common = {"max_kw","departure","required","confirm"}
             self.assertEqual(set(steps["planner_known"]["data"]), common |
                              {"capacity_kwh","efficiency_pct","target_pct","manual_soc"})
             self.assertEqual(set(steps["planner_guest"]["data"]), common | {"guest_mode","guest_amount"})
             self.assertTrue(all(f"ev_plan_{k}" in data["entity"]["sensor"]
                                 for k in ("status","energy","cost","checked","price_coverage")))
+            self.assertTrue(all(f"ev_plan_{k}" in data["entity"]["sensor"]
+                                for k in ("network_import", "actual_ev_power")))
+            self.assertTrue(all(k in data["entity"]["button"] for k in (
+                "ev_confirm_goal", "ev_save_profile", "ev_remove_goal")))
+            self.assertIn("easee_assigned_vehicle_soc", data["entity"]["sensor"])
+            self.assertTrue(all(k in data["entity"]["number"] for k in (
+                "ev_site_budget_control", "ev_target_control", "ev_guest_amount_control",
+                "ev_charger_power_cap")))
+            self.assertEqual(set(data["entity"]["select"]["ev_strategy_control"]["state"]),
+                             {"economic", "finish_by", "asap"})
 
             self.assertEqual(set(data["selector"]["planner_price_format"]["options"]),
                              {"nordpool","explicit","raw_spot"})

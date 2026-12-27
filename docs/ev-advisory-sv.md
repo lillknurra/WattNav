@@ -1,8 +1,32 @@
-# Simulerad laddplan (0.3.2, experimentell)
+# Simulerad laddplan (0.3.3, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
 bil-, laddbox-, växelriktar- eller batteristyrning införs.
+
+## v0.3.3: dashboard och lokala planeringskontroller
+
+Se [dashboardens installations- och kontrollguide](./dashboard-ev-planning-sv.md).
+En lokal native-HA-dashboard kan ändra WattNav-utkast, spara fordonsprofil,
+byta manuell laddbox-/biltilldelning, bekräfta/förnya/ta bort ett simulerat mål
+samt ändra planeringsbudget och horisont. Dessa åtgärder skriver endast
+WattNavs lokala alternativ/inställningar; de anropar inga Easee-, bil-, Solis-,
+Dyness- eller Lastvaktskommandon. Redigering av ett utkast aktiverar inte ett
+laddmål; använd bekräftelseknappen efter att anslutning och tilldelning har
+kontrollerats.
+
+Tilldelningarna lagras i en gemensam atomisk WattNav-store. En redan tilldelad
+känd bil flyttas/byts sammanhållet till den valda laddboxen; fordonsprofilen
+följer bilen, medan laddboxens simuleringsgräns följer laddboxen. Aktiva mål
+och manuella SOC-värden är sessionsdata, inte fordonsprofil. En
+tilldelningsändring ökar generationen och gör gammalt mål/utkast ogiltigt.
+Gästbilens kvarvarande energibehov flyttas aldrig mellan laddboxar.
+
+Strategierna är **Ekonomisk**, **Färdig senast** och **Snarast möjligt**. Vid
+blandning skyddas först obligatorisk energileverans, sedan maximeras tidig
+ASAP-leverans, därefter ekonomisk energi; tidigaste ASAP-intervall väljs före
+kostnadsminimering. Saknade priser fortsätter vara okända och aldrig noll.
+Detta är en simuleringsprioritet, inte fysisk laddstyrning.
 
 ## Förbered priskällan
 
@@ -100,7 +124,11 @@ Utvecklarverktyg → Tillstånd finns:
   samt aktuell HA-observation från Lastvakten (endast när exakt en är vald i
   WattNav). De styr inte beräkningen av fysisk ledig kapacitet.
 - `goals`: lokal laddbox/bil, status, energibehov och avresa.
-- `goal_summary`: planerad/återstående energi, beräknad kostnad och första/sista simulerade laddkvart per bil; mellan kvartar kan det finnas pauser.
+- `goal_summary`: planerad/återstående energi, beräknad kostnad och
+  första/sista simulerade laddkvart per planmål. `charger_id` är laddboxens
+  stabila lokala config-entry-ID för dashboarduppslag; det tidigare `charger`-
+  namnattributet behålls för kompatibilitet. Identifieraren ingår inte i den
+  delbara anonymiserade diagnostiken.
 - `unmet_kwh`: resterande energi som inte ryms i simuleringen.
 - `price_basis`: `marginal_buy` eller `spot_only`.
 - `missing_price_slots` / `usable_price_slots`: täckning i vald horisont.
@@ -136,8 +164,9 @@ content: |
   {% endif %}
 ```
 
-Planen maximerar först sammanlagd levererad obligatorisk energi, därefter
-flexibel energi och minimerar sedan kostnaden. Vid otillräcklig budget eller
+Planen maximerar först sammanlagd obligatorisk energi. Från 0.3.3 maximeras
+därefter Snarast möjligt-energi, sedan Ekonomisk energi; tidigaste
+ASAP-fördelning väljs och kostnaden minimeras sist. Vid otillräcklig budget eller
 pristäckning syns underskott per bil; inget enskilt mål garanteras.
 Planeraren antar kontinuerligt delbar effekt mellan noll och inställd maxeffekt.
 Den räknar inte minsta verkliga laddström, fasfördelning, fysisk ledig
@@ -177,8 +206,13 @@ delning; lägg aldrig en verklig diagnostikfil i det publika repot.
 
 ## Återställning
 
-0.3.2 ändrar inte konfigurationspostens format; ingen migration eller ny
-konfiguration behövs. Vid nedgradering till 0.3.1 återkommer det kända
+0.3.3 läser befintliga v0.3.2 tilldelningar som migrationsfallback och ändrar
+inte fordons-/laddboxarnas entity unique IDs. Nya tilldelningsbyten skrivs i
+WattNavs separata lokala HA Store; nya profil-/strategiinställningar och
+laddboxens simuleringsgräns sparas lokalt. Ta en HA-backup före uppgradering.
+Vid nedgradering till 0.3.2 ska du återställa backupen för att återställa
+tidigare tilldelningar och options; radera eller ändra inte `.storage` manuellt.
+Vid nedgradering till 0.3.1 återkommer det kända
 menyfelet. Efter uppgradering starta om HA och gör hård omladdning av
 webbläsaren för att ladda de uppdaterade översättningarna. Om råa fältnamn
 fortfarande visas, rapportera HA/frontend-version och skärmbild.

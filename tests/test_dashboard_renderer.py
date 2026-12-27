@@ -1,0 +1,110 @@
+"""Dashboard renderer tests using only synthetic Home Assistant entity IDs."""
+import sys
+import json
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import render_dashboard
+from test_ev_advisory import NOW, charger, guest_input, price_state, settings
+from offline_ev_advisory.energy.ev_inputs import validate_goal
+from offline_ev_advisory.energy.ev_runtime import display_attributes, redacted, simulate
+
+
+def config(count=2):
+    planning = {key: f"sensor.wattnav_{key}" for key in (
+        "status", "network_import", "actual_ev_power", "coverage", "budget",
+        "horizon", "plan", "energy", "cost")}
+    chargers = []
+    for i in range(count):
+        fields = (
+            ("assignment", "select"), ("assignment_status", "sensor"),
+            ("charger_status", "sensor"), ("charger_power", "sensor"),
+            ("connected", "binary_sensor"), ("assigned_soc", "sensor"),
+            ("target", "number"), ("strategy", "select"), ("deadline", "datetime"),
+            ("confirm", "button"), ("save_profile", "button"), ("remove_goal", "button"),
+            ("capacity", "number"), ("efficiency", "number"), ("max_power", "number"),
+            ("manual_soc", "number"), ("charger_limit", "number"),
+            ("guest_mode", "select"), ("guest_amount", "number"),
+        )
+        chargers.append({"title": f"Test charger {i + 1}", "charger_id": f"charger-entry-{i + 1}", **{
+            key: f"{domain}.test_{key}_{i + 1}" for key, domain in fields
+        }})
+    return {"language": "sv", "planning": planning, "chargers": chargers}
+
+
+class DashboardRendererTests(unittest.TestCase):
+    def test_native_responsive_dashboard_supports_arbitrary_charger_count(self):
+        dashboard = render_dashboard.render(config(4))
+        self.assertEqual(json.loads(json.dumps(dashboard)), dashboard)
+        main = dashboard["views"][0]
+        self.assertEqual(len(main["sections"]), 6)  # overview, four chargers, summary
+        self.assertEqual(dashboard["views"][0]["max_columns"], 3)
+        self.assertEqual(dashboard["views"][1]["title"], "Kvartspriser och simulerad laddning")
+        self.assertEqual(dashboard["views"][2]["title"], "EV-profiler")
+        self.assertEqual(main["sections"][1]["cards"][0]["type"], "vertical-stack")
+        self.assertNotIn("Tid (UTC)", str(main["sections"][0]))
+        self.assertIn("Tid (UTC)", str(dashboard["views"][1]))
+        self.assertIn("charger-entry-1", str(main["sections"][-1]))
+        self.assertIn("Test charger 1", str(main["sections"][-1]))
+        self.assertIn("names.get(g.charger_id, g.charger_id or g.charger)",
+                      str(main["sections"][-1]))
+        self.assertNotIn("sensor.wattnav_energy", str(main["sections"][0]))
+        self.assertIn("sensor.wattnav_energy", str(main["sections"][-1]))
+        self.assertNotIn("Tilldelad bil", str(main))
+        header = main["sections"][1]["cards"][0]["cards"][0]["cards"][0]
+        self.assertEqual(header["type"], "horizontal-stack")
+        self.assertEqual([card["type"] for card in header["cards"]], ["heading", "entities"])
+        serialized = str(dashboard)
+        self.assertIn("finish_by", serialized)
+        self.assertIn("guest", serialized)
+        self.assertNotIn("custom:", serialized)
+
+    def test_renderer_rejects_bad_entity_ids_and_unknown_language(self):
+        bad = config(1)
+        bad["chargers"][0]["assignment"] = "sensor.invalid Entity"
+        with self.assertRaises(ValueError):
+            render_dashboard.render(bad)
+        with self.assertRaises(ValueError):
+            render_dashboard.render({**config(1), "language": "xx"})
+        english = render_dashboard.render({**config(1), "language": "en"})
+        self.assertIn("Time (UTC)", str(english["views"][1]))
+        self.assertIn("Plan is simulated", str(english["views"][0]))
+        bad = config(1)
+        bad["chargers"][0]["charger_id"] = ""
+        with self.assertRaises(ValueError):
+            render_dashboard.render(bad)
+
+    def test_synthetic_plan_output_resolves_by_stable_charger_id(self):
+        config_id = "private-config-entry-17"
+        registered_name = "HA registered charger label"
+        dashboard_name = "Dashboard display label"
+        charger_entry = charger(config_id)
+        charger_entry.title = registered_name
+        goal = validate_goal(guest_input(), charger_entry, [charger_entry], NOW, False)
+        plan = simulate([charger_entry], {config_id: goal}, settings(), price_state(), NOW)
+        actual = display_attributes(plan)["goal_summary"][0]
+
+        self.assertEqual(actual["charger_id"], config_id)
+        self.assertEqual(actual["charger"], registered_name)  # retained legacy attribute
+        mapping = config(1)
+        mapping["chargers"][0]["charger_id"] = config_id
+        mapping["chargers"][0]["title"] = dashboard_name
+        dashboard = render_dashboard.render(mapping)
+        private_name_map = {item["charger_id"]: item["title"] for item in mapping["chargers"]}
+        displayed = private_name_map.get(actual["charger_id"],
+                                         actual["charger_id"] or actual["charger"])
+
+        self.assertEqual(displayed, dashboard_name)
+        self.assertNotEqual(displayed, registered_name)
+        summary = str(dashboard["views"][0]["sections"][-1])
+        self.assertIn(config_id, summary)
+        self.assertIn(dashboard_name, summary)
+        self.assertIn("names.get(g.charger_id, g.charger_id or g.charger)", summary)
+        self.assertNotIn(config_id, json.dumps(redacted(plan)))
+        self.assertNotIn(registered_name, json.dumps(redacted(plan)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -5,14 +5,17 @@ from itertools import product
 from pathlib import Path
 import random
 import sys
+import types
 import unittest
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/wattnav"))
+ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
+package = sys.modules.setdefault("offline_wattnav_pure", types.ModuleType("offline_wattnav_pure"))
+package.__path__ = [str(ROOT)]
 
-from energy.ev_planner import EVJob, plan_ev
-from energy.model import PriceInterval, QUARTER
-from energy.validation import PriceHorizon, PriceSlot
+from offline_wattnav_pure.energy.ev_planner import EVJob, plan_ev
+from offline_wattnav_pure.energy.model import PriceInterval, QUARTER
+from offline_wattnav_pure.energy.validation import PriceHorizon, PriceSlot
 
 START = datetime(2030, 1, 2, tzinfo=timezone.utc)
 
@@ -27,8 +30,8 @@ def horizon(prices, *, as_of=START, start=START, buy=True):
     return PriceHorizon(as_of, "test-area", "Europe/Stockholm", "synthetic", tuple(slots))
 
 
-def job(alias, energy, end, kw=4, required=True):
-    return EVJob(alias, energy, START + end * QUARTER, kw, required)
+def job(alias, energy, end, kw=4, required=True, strategy=None):
+    return EVJob(alias, energy, START + end * QUARTER, kw, required, strategy)
 
 
 class EVPlannerTests(unittest.TestCase):
@@ -70,6 +73,43 @@ class EVPlannerTests(unittest.TestCase):
         result = plan_ev(prices, jobs, 4)
         self.assertEqual(dict(result.unmet_kwh), {"required": 0, "flex": 2})
         self.assert_limits(result, jobs, 4, prices)
+
+    def test_asap_uses_earliest_known_quarters_after_mandatory_goals(self):
+        prices = horizon([9, -4, 1, 0])
+        jobs = (
+            job("finish", 1, 2, required=True),
+            job("asap", 1, 4, required=False, strategy="asap"),
+            job("economic", 1, 4, required=False, strategy="economic"),
+        )
+        result = plan_ev(prices, jobs, 4)
+        by_alias = {alias: [a for a in result.allocations if a.alias == alias]
+                    for alias in ("finish", "asap", "economic")}
+        self.assertAlmostEqual(sum(a.kwh for a in by_alias["finish"]), 1)
+        self.assertAlmostEqual(sum(a.kwh for a in by_alias["asap"]), 1)
+        self.assertAlmostEqual(sum(a.kwh for a in by_alias["economic"]), 1)
+        self.assertEqual(min(a.start for a in by_alias["asap"]), START)
+        self.assertEqual(min(a.start for a in by_alias["finish"]), START + QUARTER)
+        self.assertEqual(min(a.start for a in by_alias["economic"]), START + 3 * QUARTER)
+        self.assert_limits(result, jobs, 4, prices)
+
+    def test_asap_uses_known_early_price_before_cheaper_later_price(self):
+        prices = horizon([3, None, -5, 1])
+        asap = job("asap", 1, 4, required=False, strategy="asap")
+        result = plan_ev(prices, (asap,), 4)
+        self.assertEqual([a.start for a in result.allocations], [START])
+        self.assertEqual(result.unmet_kwh["asap"], 0)
+        self.assertEqual(result.missing_price_slots, 1)
+        self.assert_limits(result, (asap,), 4, prices)
+
+    def test_asap_cannot_reduce_mandatory_delivery_and_is_deterministic(self):
+        prices = horizon([8, 1, 7])
+        mandatory = job("must-finish", 2, 2, required=True)
+        asap = job("soon", 2, 3, required=False, strategy="asap")
+        result = plan_ev(prices, (asap, mandatory), 4)
+        self.assertEqual(result.unmet_kwh["must-finish"], 0)
+        self.assertEqual(result.unmet_kwh["soon"], 1)
+        self.assertEqual(result, plan_ev(prices, (mandatory, asap), 4))
+        self.assert_limits(result, (asap, mandatory), 4, prices)
 
     def test_infeasible_deadline_has_explicit_unmet(self):
         prices = horizon([1, 2, 3])
@@ -173,9 +213,10 @@ class EVPlannerTests(unittest.TestCase):
         rng = random.Random(30)
         for _ in range(30):
             prices = horizon([rng.randint(-3, 5) for _ in range(3)])
+            strategies = [rng.choice(["finish_by", "asap", "economic"]) for _ in range(2)]
             jobs = tuple(job(str(i), rng.randint(1, 3), rng.randint(1, 3),
-                             kw=rng.choice([4, 8]), required=rng.choice([True, False]))
-                         for i in range(2))
+                             kw=rng.choice([4, 8]), required=strategies[i] == "finish_by",
+                             strategy=strategies[i]) for i in range(2))
             site = rng.choice([4, 8])
             result = plan_ev(prices, jobs, site)
             best = None
@@ -189,14 +230,21 @@ class EVPlannerTests(unittest.TestCase):
                            for t in range(3)) for i, j in enumerate(jobs)):
                     continue
                 req = sum(totals[i] for i, j in enumerate(jobs) if j.required)
-                flex = sum(totals[i] for i, j in enumerate(jobs) if not j.required)
+                asap = sum(totals[i] for i, j in enumerate(jobs) if j.strategy == "asap")
+                economic = sum(totals[i] for i, j in enumerate(jobs) if j.strategy == "economic")
+                asap_time = sum(values[i*3+t] * t for i, j in enumerate(jobs)
+                                if j.strategy == "asap" for t in range(3))
                 cost = sum(values[i*3+t] * prices.slots[t].interval.buy_sek_kwh
                            for i in range(2) for t in range(3))
-                objective = (-req, -flex, cost)
+                objective = (-req, -asap, -economic, asap_time, cost)
                 best = objective if best is None else min(best, objective)
             req = sum(j.required_kwh-result.unmet_kwh[j.alias] for j in jobs if j.required)
-            flex = sum(j.required_kwh-result.unmet_kwh[j.alias] for j in jobs if not j.required)
-            self.assertEqual((-req, -flex, result.total_cost_sek), best)
+            asap = sum(j.required_kwh-result.unmet_kwh[j.alias] for j in jobs if j.strategy == "asap")
+            economic = sum(j.required_kwh-result.unmet_kwh[j.alias] for j in jobs if j.strategy == "economic")
+            asap_time = sum(a.kwh * int((a.start - START) / QUARTER)
+                            for a in result.allocations
+                            if next(j for j in jobs if j.alias == a.alias).strategy == "asap")
+            self.assertEqual((-req, -asap, -economic, asap_time, result.total_cost_sek), best)
             self.assertEqual(result, plan_ev(prices, tuple(reversed(jobs)), site))
             self.assert_limits(result, jobs, site, prices)
 

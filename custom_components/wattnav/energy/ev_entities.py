@@ -2,7 +2,7 @@
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.const import UnitOfEnergy
+from homeassistant.const import UnitOfEnergy, UnitOfPower
 from ..const import DOMAIN
 
 
@@ -16,7 +16,11 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
         self._attr_translation_key = f"ev_plan_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.entry.unique_id)},
                                             name=coordinator.entry.title, manufacturer="WattNav")
-        if key == "energy":
+        if key in {"actual_ev_power", "network_import"}:
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+            self._attr_suggested_display_precision = 2
+        elif key == "energy":
             self._attr_device_class = SensorDeviceClass.ENERGY
             self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
         elif key == "price_coverage":
@@ -27,7 +31,7 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
         elif key == "status":
             self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_options = ["no_goals", "invalid_inputs", "waiting_for_prices", "partial", "simulated"]
+            self._attr_options = ["no_goals", "invalid_inputs", "inputs_changed", "waiting_for_prices", "partial", "simulated"]
 
     @property
     def native_value(self):
@@ -43,6 +47,14 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
                 return None
             total = data.result.usable_price_slots + data.result.missing_price_slots
             return round(100 * data.result.usable_price_slots / total, 1) if total else None
+        if self.key == "actual_ev_power":
+            observation = (data.site_context or {}).get("actual_ev_power", {})
+            return observation.get("power_kw") if observation.get("status") == "observed" else None
+        if self.key == "network_import":
+            observation = (data.site_context or {}).get("equalizer_observation", {})
+            return observation.get("import_kw")
+        if self.key == "status":
+            return data.status
         if data.result is None or data.result.usable_price_slots == 0 or not data.result.unmet_kwh:
             return None
         if self.key == "energy":
@@ -56,7 +68,17 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data
-        if self.key != "status" or data is None:
+        if data is None:
+            return {}
+        if self.key == "actual_ev_power":
+            observation = (data.site_context or {}).get("actual_ev_power", {})
+            return {**observation, "timestamp_source": "ha_observation"}
+        if self.key == "network_import":
+            observation = (data.site_context or {}).get("equalizer_observation", {})
+            return {"data_quality": observation.get("status"),
+                    "observed_at": observation.get("observed_at", {}).get("import_kw"),
+                    "timestamp_source": "ha_observation"}
+        if self.key != "status":
             return {}
         from .ev_runtime import display_attributes
         return display_attributes(data)

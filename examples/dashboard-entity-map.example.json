@@ -1,0 +1,39 @@
+{
+  "language": "sv",
+  "planning": {
+    "status": "sensor.wattnav_simulated_plan",
+    "network_import": "sensor.wattnav_grid_import",
+    "actual_ev_power": "sensor.wattnav_actual_ev_charging_power",
+    "coverage": "sensor.wattnav_price_coverage",
+    "budget": "number.wattnav_total_simulated_ev_power_budget",
+    "horizon": "select.wattnav_planning_horizon",
+    "plan": "sensor.wattnav_simulated_plan",
+    "energy": "sensor.wattnav_planned_ac_energy",
+    "cost": "sensor.wattnav_estimated_charging_cost"
+  },
+  "chargers": [
+    {
+      "title": "Example charger A",
+      "charger_id": "synthetic-config-entry-a",
+      "assignment": "select.wattnav_assignment_example_charger_a",
+      "assignment_status": "sensor.wattnav_example_charger_a_assignment_status",
+      "charger_status": "sensor.wattnav_charger_example_a_status",
+      "charger_power": "sensor.wattnav_charger_example_a_power",
+      "connected": "binary_sensor.wattnav_charger_example_a_connected",
+      "assigned_soc": "sensor.wattnav_charger_example_a_assigned_vehicle_soc",
+      "target": "number.wattnav_target_pct_example_charger_a",
+      "strategy": "select.wattnav_strategy_control_example_charger_a",
+      "deadline": "datetime.wattnav_departure_example_charger_a",
+      "confirm": "button.wattnav_confirm_example_charger_a",
+      "save_profile": "button.wattnav_save_profile_example_charger_a",
+      "remove_goal": "button.wattnav_remove_example_charger_a",
+      "capacity": "number.wattnav_capacity_kwh_example_charger_a",
+      "efficiency": "number.wattnav_efficiency_pct_example_charger_a",
+      "max_power": "number.wattnav_max_kw_example_charger_a",
+      "manual_soc": "number.wattnav_manual_soc_example_charger_a",
+      "charger_limit": "number.wattnav_simulation_power_cap_example_charger_a",
+      "guest_mode": "select.wattnav_guest_mode_control_example_charger_a",
+      "guest_amount": "number.wattnav_guest_amount_example_charger_a"
+    }
+  ]
+}
