@@ -33,11 +33,23 @@ regenererar inte layouten. Efter en WattNav-uppdatering ladda HA-frontendens
 resurs om genom att uppdatera sidan omedelbart efter omstart.
 
 Den genererar inbyggda HA-kort: en kompakt gemensam
-energiöversikt, laddboxsektioner (högst tre kolumner på bred skärm), en
+energiöversikt, laddboxsektioner (upp till tre kolumner på bred skärm), en
 simulerad plan, kvartstabell, fordonsprofiler och diagnostik. SOC visas kompakt
 med kvalitetsinformation; status, manuell tilldelning och fysisk anslutning är
 åtskilda. Lastvaktens tillgängliga värden visas som observationer, aldrig som
-ny laddkapacitet. Saknade värden fabriceras inte som noll.
+ny laddkapacitet. Översikten använder kompakta inbyggda tile-kort och laddboxar
+ligger i separata HA-sektioner så att HA kan lägga upp till tre bredvid
+varandra och minska kolumnantalet på smalare ytor. SOC har textbaserad procent-
+och kvalitetsvisning; ingen anpassad batteristapel införs eftersom en stabil,
+kompakt horisontell indikator inte ingår i de valda inbyggda korten. Saknade
+värden fabriceras inte som noll.
+
+En laddbox kan visas även när vissa WattNav-entiteter saknas eller är
+inaktiverade. Varje kontroll byggs bara när dess entitet kan identifieras och
+läsas; exempelvis visas deadline endast för strategin "Färdig senast" och
+borttagning av laddmål endast när HA rapporterar WattNav-knappen tillgänglig.
+Tilldelningsväljaren är den befintliga WattNav-entiteten och behåller alla
+fordonsval och den atomiska bytesfunktionen.
 
 När WattNav får nya konfigurerade enheter regenererar HA dashboarden efter att
 entity-registret ändras och vid nästa dashboardladdning. Om användaren tar över
@@ -60,8 +72,20 @@ förrän WattNav installeras igen.
 Dashboardskapande och redigering följer HA:s ordinarie behörighetsmodell.
 Sidomenydöljning är inte åtkomstkontroll. Admin-only-inställningen begränsar
 visningen enligt HA:s dashboardfunktion, men ger inte WattNav möjlighet att
-kringgå användarbehörigheter. WebSocket-kommandot är HA-autentiserat och
-returnerar endast mappningsdata för WattNav-entiteter.
+kringgå användarbehörigheter. Det autentiserade WebSocket-kommandot använder
+HA:s entity-level `POLICY_READ` för aktuell användare, även för administratörer.
+Entiteter med nekad eller okänd behörighet, registerposter som inte tillhör
+den matchade WattNav-konfigurationsposten och poster som inte är laddade tas
+bort från mappningen. Om ingen läsbar WattNav-entitet finns nekas kommandot.
+Home Assistant tillämpar behörighet per entitet, inte per attribut; användare
+som får läsa en planentitet kan fortfarande läsa dess attribut enligt HA:s
+normala modell.
+
+Diagnostik skiljer mellan senaste källkontroll, faktisk mättid och HA:s
+observationstid, samt visar tidsstämpelkälla och datakvalitet där befintliga
+entiteter tillhandahåller dem. En genomförd kontroll betyder inte att mätvärdet
+är färskt. Saknade eller gamla data märks som saknade/inaktuella och beskrivs
+inte som aktuella.
 
 ## Befintlig dashboard från v0.3.3
 
@@ -75,9 +99,10 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
 
 - Om WattNav inte visas bland Community dashboards: kontrollera att minst en
   WattNav-post är laddad, starta om HA och gör en hård omladdning av webbläsaren.
-- Om en laddbox saknar nödvändiga registerentiteter visas den inte som en
-  användbar kontrollsektion; kontrollera att dess WattNav-post och entiteter är
-  aktiva. Namnändrade entity_id hanteras via unique_id i registret.
+- En laddbox visas så länge minst en entitet som hör till dess laddade
+  WattNav-konfigurationspost är läsbar. Saknade kontroller utelämnas; kontrollera
+  att posten är laddad och att relevanta entiteter är aktiva. Namnändrade
+  entity_id hanteras via unique_id i registret.
 - Om planeringspost eller Lastvakt saknas utelämnas motsvarande mappning och
   värden. Strategin visar inte falska nollor.
 - För återställning, ta bort den skapade dashboarden själv från HA:s

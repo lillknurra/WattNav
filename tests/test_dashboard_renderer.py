@@ -41,19 +41,26 @@ class DashboardRendererTests(unittest.TestCase):
         dashboard = render_dashboard.render(config(4))
         self.assertEqual(json.loads(json.dumps(dashboard)), dashboard)
         main = dashboard["views"][0]
-        self.assertEqual(len(main["sections"]), 6)  # overview, four chargers, summary
+        self.assertEqual(len(main["sections"]), 6)  # compact overview, four charger sections, summary
         self.assertEqual(dashboard["views"][0]["max_columns"], 3)
         self.assertEqual(dashboard["views"][1]["title"], "Kvartspriser och simulerad laddning")
         self.assertEqual(dashboard["views"][2]["title"], "Fordonsprofiler")
         self.assertEqual(dashboard["views"][3]["title"], "Diagnostik")
-        self.assertEqual(main["sections"][0]["column_span"], 3)
-        self.assertEqual(main["sections"][1]["cards"][0]["type"], "vertical-stack")
+        overview = main["sections"][0]
+        self.assertEqual(overview["type"], "grid")
+        self.assertEqual(overview["column_span"], 3)
+        self.assertTrue(all(card["type"] == "tile" for card in overview["cards"][:-1]))
+        self.assertEqual(overview["cards"][-1]["type"], "entities")
+        self.assertEqual(overview["cards"][-1]["entities"], ["sensor.wattnav_budget", "sensor.wattnav_horizon"])
+        charger_sections = main["sections"][1:5]
+        self.assertTrue(all(section["type"] == "grid" for section in charger_sections))
+        self.assertTrue(all(section["cards"][0]["type"] == "vertical-stack" for section in charger_sections))
         self.assertNotIn("Tid (UTC)", str(main["sections"][0]))
         self.assertIn("Tid (UTC)", str(dashboard["views"][1]))
         self.assertIn("charger-entry-1", str(main["sections"][-1]))
         self.assertIn("Test charger 1", str(main["sections"][-1]))
-        self.assertIn("names.get(g.charger_id, g.charger_id or g.charger)",
-                      str(main["sections"][-1]))
+        self.assertIn("g.charger_id in names", str(main["sections"][-1]))
+        self.assertNotIn("names.get(g.charger_id", str(main["sections"][-1]))
         self.assertNotIn("sensor.wattnav_energy", str(main["sections"][0]))
         self.assertIn("sensor.wattnav_energy", str(main["sections"][-1]))
         self.assertNotIn("Tilldelad bil", str(main))
@@ -108,7 +115,8 @@ class DashboardRendererTests(unittest.TestCase):
         summary = str(dashboard["views"][0]["sections"][-1])
         self.assertIn(config_id, summary)
         self.assertIn(dashboard_name, summary)
-        self.assertIn("names.get(g.charger_id, g.charger_id or g.charger)", summary)
+        self.assertIn("g.charger_id in names", summary)
+        self.assertNotIn("g.charger_id or g.charger", summary)
         self.assertNotIn(config_id, json.dumps(redacted(plan)))
         self.assertNotIn(registered_name, json.dumps(redacted(plan)))
 
@@ -133,6 +141,45 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertIn("Lastvakt · observationer", str(dashboard["views"][0]))
         self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
         self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
+        diagnostics = str(dashboard["views"][3])
+        self.assertIn("measured_at", diagnostics)
+        self.assertIn("observed_at", diagnostics)
+        self.assertIn("timestamp_source", diagnostics)
+
+    def test_partial_charger_mapping_keeps_available_status_but_hides_missing_controls(self):
+        mapping = config(0)
+        mapping["chargers"] = [{"title": "Box", "charger_id": "entry-safe",
+                                "charger_status": "sensor.box_status",
+                                "charger_power": "sensor.box_power"}]
+        dashboard = render_dashboard.dashboard_generator.render(mapping)
+        main_text = str(dashboard["views"][0])
+        self.assertIn("sensor.box_status", main_text)
+        self.assertIn("sensor.box_power", main_text)
+        for absent in ("sensor.test_assignment_status_1", "sensor.test_assigned_soc_1",
+                       "number.test_target_1", "select.test_strategy_1",
+                       "datetime.test_deadline_1", "button.test_remove_goal_1"):
+            self.assertNotIn(absent, main_text)
+
+    def test_deadline_and_remove_goal_are_conditionally_presented(self):
+        dashboard = render_dashboard.dashboard_generator.render(config(1))
+        main_text = str(dashboard["views"][0])
+        self.assertIn("'state': 'finish_by'", main_text)
+        self.assertIn("'state_not': 'unavailable'", main_text)
+        self.assertIn("button.test_remove_goal_1", main_text)
+
+    def test_overview_and_charger_cards_use_native_compact_types(self):
+        main = render_dashboard.dashboard_generator.render(config(3))["views"][0]
+        overview = main["sections"][0]
+        self.assertEqual(overview["type"], "grid")
+        self.assertEqual(overview["column_span"], 3)
+        self.assertTrue(all(card["type"] == "tile" for card in overview["cards"][:-1]))
+        self.assertEqual(overview["cards"][-1]["type"], "entities")
+        self.assertEqual(len(main["sections"][1:4]), 3)
+        for section in main["sections"][1:4]:
+            header = section["cards"][0]["cards"][0]["cards"][0]
+            self.assertEqual(header["type"], "horizontal-stack")
+            self.assertEqual(header["cards"][0]["type"], "heading")
+            self.assertEqual(header["cards"][1]["type"], "entities")
 
     def test_missing_planner_keeps_chargers_without_inventing_plan_data(self):
         mapping = config(1)

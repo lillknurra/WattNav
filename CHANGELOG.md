@@ -5,12 +5,15 @@
 - Package a Home Assistant Custom Dashboard Strategy and shared dependency-free
   Python generator; retain the existing CLI as a compatibility wrapper.
 - Register one packaged frontend resource across WattNav config entries and
-  remove the registration only after the final entry unloads. Use an
-  authenticated HA WebSocket and stable entity-registry unique IDs for dynamic
-  charger, planner and Equalizer mapping; omit incomplete entities.
+  remove the registration only after the final entry unloads. Use HA's
+  per-user `POLICY_READ` check and stable entity-registry unique IDs for dynamic
+  charger, planner and Equalizer mapping; keep partially mapped chargers and
+  omit only inaccessible or unavailable controls.
 - Generate compact responsive native-card views for energy, charger assignment,
   SOC quality, simulated summary, quarter prices, profiles and diagnostics.
-  Preserve the existing local-only controls and never imply hardware control.
+  Show compact tile overview and up to three charger sections per row; separate
+  source checks from measured/HA-observed timestamps in diagnostics. Preserve
+  the existing local-only controls and never imply hardware control.
 - Create dashboards through HA's documented Community dashboard strategy flow.
   Keep the v0.3.3/manual dashboards untouched; HA-owned dashboards remain after
   WattNav unload or uninstall and can be manually taken over in HA.

@@ -1,9 +1,12 @@
 """Authenticated Home Assistant dashboard-strategy data adapter."""
 from __future__ import annotations
 
-import voluptuous as vol
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
+from probatio import In, Optional, Required
 
 from .const import DOMAIN
 from .dashboard_generator import render
@@ -43,31 +46,53 @@ _CHARGER_SUFFIXES = {
 }
 
 
-def _lookup(registry, domain, unique_id):
+def _can_read(user, entity_id):
+    """Use HA's per-entity read policy; unavailable auth context fails closed."""
+    permissions = getattr(user, "permissions", None) if user is not None else None
+    check_entity = getattr(permissions, "check_entity", None)
+    if not callable(check_entity):
+        return False
+    try:
+        return check_entity(entity_id, POLICY_READ) is True
+    except Exception:
+        return False
+
+
+def _lookup(registry, domain, unique_id, user, config_entry_id=None):
     """Resolve by integration platform and stable unique_id, never by label."""
     entity_id = registry.async_get_entity_id(domain, DOMAIN, unique_id)
     if entity_id is None:
         return None
     record = registry.async_get(entity_id)
-    if record is None or record.disabled_by is not None:
+    if (record is None or record.disabled_by is not None
+            or (config_entry_id is not None and record.config_entry_id != config_entry_id)
+            or not _can_read(user, entity_id)):
         return None
     return entity_id
 
 
-def _entry_entity(registry, entry, domain, identity):
+def _entry_entity(registry, entry, domain, identity, user):
     if identity.startswith("entry_"):
         unique_id = f"{entry.entry_id}_{identity.removeprefix('entry_')}"
     else:
         unique_id = f"{entry.unique_id}_{identity.removeprefix('unique_')}"
-    return _lookup(registry, domain, unique_id)
+    return _lookup(registry, domain, unique_id, user, entry.entry_id)
 
 
-def build_dashboard_data(entries, registry, language="sv"):
+def build_dashboard_data(entries, registry, user, language="sv"):
     """Build a minimal per-entry entity map from HA registry identities."""
     if language not in {"sv", "en"}:
         language = "en"
+    labels = ({"source_quality": "Källkvalitet", "checked_at": "Senaste källkontroll",
+               "equalizer_limit_a": "Rapporterad strömgräns", "plan_status": "Planstatus",
+               "price_coverage": "Pristäckning", "checked": "Senaste planberäkning"}
+              if language == "sv" else
+              {"source_quality": "Source quality", "checked_at": "Latest source check",
+               "equalizer_limit_a": "Reported current limit", "plan_status": "Plan status",
+               "price_coverage": "Price coverage", "checked": "Latest plan calculation"})
     active = [entry for entry in entries if entry.domain == DOMAIN
-              and not getattr(entry, "disabled_by", None)]
+              and not getattr(entry, "disabled_by", None)
+              and getattr(entry, "state", None) == ConfigEntryState.LOADED]
     planning_entry = next((entry for entry in active
                            if entry.data.get("provider") == "ev_advisory"), None)
     planning = None
@@ -76,10 +101,11 @@ def build_dashboard_data(entries, registry, language="sv"):
         for key, (domain, identity) in _PLANNING_IDS.items():
             unique_id = (identity.removeprefix("ev_advisory_")
                          if identity.startswith("ev_advisory_") else identity)
-            value = _lookup(registry, domain, f"{planning_entry.unique_id}_{unique_id}")
+            value = _lookup(registry, domain, f"{planning_entry.unique_id}_{unique_id}",
+                            user, planning_entry.entry_id)
             if value is not None:
                 planning[key] = value
-        if set(planning) != set(_PLANNING_IDS):
+        if not planning:
             planning = None
 
     chargers = []
@@ -90,24 +116,23 @@ def build_dashboard_data(entries, registry, language="sv"):
             continue
         values = {"title": entry.title, "charger_id": entry.entry_id}
         for key, (domain, identity) in _CHARGER_SUFFIXES.items():
-            value = _entry_entity(registry, entry, domain, identity)
+            value = _entry_entity(registry, entry, domain, identity, user)
             if value is not None:
                 values[key] = value
-        if set(values) >= set(_CHARGER_SUFFIXES) | {"title", "charger_id"}:
+        # A visible, safely associated WattNav entity is required before entry
+        # identifiers or labels are included in the response.
+        if len(values) > 2:
             values["diagnostics"] = [
                 {"entity": entity_id, "name": label}
-                for key, label in (("source_quality", "Source quality"),
-                                   ("checked_at", "Last observation"),
-                                   ("equalizer_limit_a", "Reported current limit"))
+                for key in ("source_quality", "checked_at", "equalizer_limit_a")
+                for label in (labels[key],)
                 if (entity_id := _lookup(
                     registry,
                     "sensor",
-                    f"{entry.unique_id}_{key}",
+                    f"{entry.unique_id}_{key}", user, entry.entry_id,
                 )) is not None
             ]
             chargers.append(values)
-        else:
-            incomplete.append(entry.title)
 
     lastvakt = {}
     for entry in active:
@@ -116,22 +141,24 @@ def build_dashboard_data(entries, registry, language="sv"):
         for key, label in (("current_l1", "L1"), ("current_l2", "L2"),
                            ("current_l3", "L3"), ("import_kw", "Import"),
                            ("export_kw", "Export")):
-            entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}")
+            entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}",
+                                user, entry.entry_id)
             if entity_id:
                 lastvakt[key] = {"entity": entity_id, "name": label}
-        for key, label in (("source_quality", "Source quality"),
-                           ("checked_at", "Last observation"),
-                           ("max_current_a", "Reported current limit")):
-            entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}")
+        for key in ("source_quality", "checked_at", "max_current_a"):
+            entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}",
+                                user, entry.entry_id)
             if entity_id:
-                diagnostics.append({"entity": entity_id, "name": f"{entry.title} · {label}"})
+                label_key = "equalizer_limit_a" if key == "max_current_a" else key
+                diagnostics.append({"entity": entity_id, "name": f"{entry.title} · {labels[label_key]}"})
 
     if planning_entry:
-        for key, label in (("status", "Plan status"), ("price_coverage", "Price coverage"),
-                           ("checked", "Last calculation")):
-            entity_id = _lookup(registry, "sensor", f"{planning_entry.unique_id}_{key}")
+        for key, label_key in (("status", "plan_status"), ("price_coverage", "price_coverage"),
+                               ("checked", "checked")):
+            entity_id = _lookup(registry, "sensor", f"{planning_entry.unique_id}_{key}",
+                                user, planning_entry.entry_id)
             if entity_id:
-                diagnostics.append({"entity": entity_id, "name": label})
+                diagnostics.append({"entity": entity_id, "name": labels[label_key]})
 
     return {"language": language, "planning": planning, "chargers": chargers,
             "incomplete_chargers": incomplete, "lastvakt": lastvakt,
@@ -144,15 +171,20 @@ def async_register_dashboard_command(hass):
         return
 
     @websocket_api.websocket_command({
-        vol.Required("type"): "wattnav/dashboard/config",
-        vol.Optional("language", default="en"): vol.In({"en", "sv"}),
+        Required("type"): In({"wattnav/dashboard/config"}),
+        Optional("language", default="en"): In({"en", "sv"}),
     })
     @websocket_api.async_response
     async def dashboard_config(_hass, connection, msg):
+        user = getattr(connection, "user", None)
+        if user is None or not callable(getattr(getattr(user, "permissions", None), "check_entity", None)):
+            raise Unauthorized()
         registry = er.async_get(hass)
         data = build_dashboard_data(
-            hass.config_entries.async_entries(DOMAIN), registry, msg["language"]
+            hass.config_entries.async_entries(DOMAIN), registry, user, msg.get("language", "en")
         )
+        if not (data["planning"] or data["chargers"] or data["lastvakt"] or data["diagnostics"]):
+            raise Unauthorized()
         connection.send_result(msg["id"], render(data))
 
     websocket_api.async_register_command(hass, dashboard_config)
