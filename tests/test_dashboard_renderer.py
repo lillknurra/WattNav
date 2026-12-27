@@ -24,7 +24,7 @@ def config(count=2):
             ("manual_soc", "number"), ("charger_limit", "number"),
             ("guest_mode", "select"), ("guest_amount", "number"),
         )
-        chargers.append({"title": f"Test charger {i + 1}", **{
+        chargers.append({"title": f"Test charger {i + 1}", "charger_id": f"charger-entry-{i + 1}", **{
             key: f"{domain}.test_{key}_{i + 1}" for key, domain in fields
         }})
     return {"language": "sv", "planning": planning, "chargers": chargers}
@@ -34,11 +34,23 @@ class DashboardRendererTests(unittest.TestCase):
     def test_native_responsive_dashboard_supports_arbitrary_charger_count(self):
         dashboard = render_dashboard.render(config(4))
         self.assertEqual(json.loads(json.dumps(dashboard)), dashboard)
-        self.assertEqual(len(dashboard["views"][0]["sections"]), 5)
+        main = dashboard["views"][0]
+        self.assertEqual(len(main["sections"]), 6)  # overview, four chargers, summary
         self.assertEqual(dashboard["views"][0]["max_columns"], 3)
-        self.assertEqual(dashboard["views"][1]["title"], "EV-profiler")
-        self.assertEqual(dashboard["views"][0]["sections"][1]["cards"][0]["type"], "vertical-stack")
-        self.assertIn("Tid (UTC)", str(dashboard["views"][0]["sections"][0]))
+        self.assertEqual(dashboard["views"][1]["title"], "Kvartspriser och simulerad laddning")
+        self.assertEqual(dashboard["views"][2]["title"], "EV-profiler")
+        self.assertEqual(main["sections"][1]["cards"][0]["type"], "vertical-stack")
+        self.assertNotIn("Tid (UTC)", str(main["sections"][0]))
+        self.assertIn("Tid (UTC)", str(dashboard["views"][1]))
+        self.assertIn("charger-entry-1", str(main["sections"][-1]))
+        self.assertIn("Test charger 1", str(main["sections"][-1]))
+        self.assertIn("names.get(g.charger, g.charger)", str(main["sections"][-1]))
+        self.assertNotIn("sensor.wattnav_energy", str(main["sections"][0]))
+        self.assertIn("sensor.wattnav_energy", str(main["sections"][-1]))
+        self.assertNotIn("Tilldelad bil", str(main))
+        header = main["sections"][1]["cards"][0]["cards"][0]["cards"][0]
+        self.assertEqual(header["type"], "horizontal-stack")
+        self.assertEqual([card["type"] for card in header["cards"]], ["heading", "entities"])
         serialized = str(dashboard)
         self.assertIn("finish_by", serialized)
         self.assertIn("guest", serialized)
@@ -52,9 +64,12 @@ class DashboardRendererTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_dashboard.render({**config(1), "language": "xx"})
         english = render_dashboard.render({**config(1), "language": "en"})
-        content = str(english["views"][0]["sections"][0])
-        self.assertIn("Time (UTC)", content)
-        self.assertIn("Plan is simulated", content)
+        self.assertIn("Time (UTC)", str(english["views"][1]))
+        self.assertIn("Plan is simulated", str(english["views"][0]))
+        bad = config(1)
+        bad["chargers"][0]["charger_id"] = ""
+        with self.assertRaises(ValueError):
+            render_dashboard.render(bad)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,12 @@
   aggregate actual EV power and a time-aligned quarter-price/energy matrix.
 - Add bilingual native HA controls and a generic local Lovelace renderer using
   only built-in cards. UI/entity matching and live runtime remain pending WN-03.
+- Fix registered-vehicle assignment dropdown labels, including duplicate or
+  reserved names, and refresh both selector entities after an atomic swap.
+- Persist validated known-vehicle preferences on successful goal confirmation;
+  keep session confirmation, manual SOC and guest needs out of vehicle profiles.
+- Put the compact overview and charger cards before the plan summary; move the
+  detailed quarter table to its own dashboard view and map plan aliases by charger.
 - Do not add hardware control, external dashboard dependencies, migration of
   private HA files, release tag or release publication.
 

@@ -39,19 +39,28 @@ class AssignmentSelect(SelectEntity):
     def options(self):
         entries = self.hass.config_entries.async_entries(DOMAIN)
         vehicles = vehicle_entries(entries)
-        labels = {}
-        for entry in vehicles.values():
-            label = entry.title
-            labels[label] = labels.get(label, 0) + 1
         language = getattr(self.hass.config, "language", "en")
-        labels = ("Ej tilldelad", "Gästbil / okänd") if isinstance(language, str) and language.startswith("sv") else ("Unassigned", "Guest / unknown")
-        self._options_map = {labels[0]: ASSIGNMENT_NONE, labels[1]: ASSIGNMENT_GUEST}
-        for vehicle_id, vehicle in vehicles.items():
-            suffix = "bil" if isinstance(language, str) and language.startswith("sv") else "vehicle"
-            label = vehicle.title if labels[vehicle.title] == 1 else f"{vehicle.title} ({suffix} {sorted(vehicles).index(vehicle_id) + 1})"
-            if label in self._options_map:
-                label += f" ({suffix})"
-            self._options_map[label] = vehicle_id
+        swedish = isinstance(language, str) and language.startswith("sv")
+        reserved = (("Ej tilldelad", ASSIGNMENT_NONE),
+                    ("Gästbil / okänd", ASSIGNMENT_GUEST)) if swedish else (
+                    ("Unassigned", ASSIGNMENT_NONE),
+                    ("Guest / unknown", ASSIGNMENT_GUEST))
+        vehicle_name_counts = {}
+        for vehicle in vehicles.values():
+            vehicle_name_counts[vehicle.title] = vehicle_name_counts.get(vehicle.title, 0) + 1
+
+        self._options_map = dict(reserved)
+        reserved_labels = set(self._options_map)
+        for index, (vehicle_id, vehicle) in enumerate(sorted(vehicles.items()), 1):
+            suffix = "bil" if swedish else "vehicle"
+            label = vehicle.title
+            if vehicle_name_counts[label] > 1 or label in reserved_labels:
+                label = f"{label} ({suffix} {index})"
+            candidate, duplicate = label, 2
+            while candidate in self._options_map:
+                candidate = f"{label} ({duplicate})"
+                duplicate += 1
+            self._options_map[candidate] = vehicle_id
         return list(self._options_map)
 
     @property
@@ -71,7 +80,22 @@ class AssignmentSelect(SelectEntity):
         changed = await get_assignment_store(self.hass).async_assign(
             self.charger.entry_id, self._options_map[option])
         await refresh_planning(self.hass, changed)
-        self.async_write_ha_state()
+        selectors = self.hass.data.setdefault(f"{DOMAIN}.assignment_selects", {})
+        for charger_id in changed:
+            for entity in selectors.get(charger_id, ()):
+                entity.async_write_ha_state()
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        selectors = self.hass.data.setdefault(f"{DOMAIN}.assignment_selects", {})
+        selectors.setdefault(self.charger.entry_id, []).append(self)
+
+    async def async_will_remove_from_hass(self):
+        selectors = self.hass.data.setdefault(f"{DOMAIN}.assignment_selects", {})
+        entities = selectors.get(self.charger.entry_id, [])
+        if self in entities:
+            entities.remove(self)
+        await super().async_will_remove_from_hass()
 
 
 class PlanningSelect(ChargerControl, SelectEntity):

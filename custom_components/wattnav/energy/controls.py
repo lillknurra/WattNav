@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from ..const import DOMAIN
 from ..providers.easee.model import ASSIGNMENT_GUEST, assignment_state
 from .assignment_store import get_assignment_store
-from .ev_inputs import MAX_GOALS, charger_entries, validate_goal
+from .ev_inputs import MAX_GOALS, charger_entries, validate_goal, vehicle_profile
 
 _DRAFTS = f"{DOMAIN}.ev_drafts"
 _LOCKS = f"{DOMAIN}.options_locks"
@@ -131,28 +131,7 @@ async def save_profile(hass, charger):
     if status != "known":
         raise ValueError("A known vehicle must be assigned")
     draft = get_draft(hass, charger)
-    from .ev_inputs import bounded
-    bounded(draft.get("capacity_kwh"), 1, 250)
-    bounded(draft.get("efficiency_pct"), 50, 100)
-    bounded(draft.get("target_pct"), 0, 100)
-    bounded(draft.get("max_kw"), .1, 100)
-    if draft.get("strategy") not in {"economic", "finish_by", "asap"}:
-        raise ValueError("Invalid charging strategy")
-    profile = {key: draft[key] for key in (
-        "capacity_kwh", "efficiency_pct", "target_pct", "max_kw", "strategy")
-        if draft.get(key) is not None}
-    if draft.get("strategy") == "finish_by":
-        value = draft.get("departure")
-        if not value:
-            raise ValueError("Finish-by profile needs a deadline")
-        local = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        zone = ZoneInfo(hass.config.time_zone)
-        if local.tzinfo is not None:
-            local = local.astimezone(zone)
-        else:
-            from .ev_inputs import local_departure
-            local_departure(value, zone.key)
-        profile["departure_clock"] = local.strftime("%H:%M:%S")
+    profile = vehicle_profile(draft, hass.config.time_zone)
     def update(options):
         current = get_assignment_store(hass).assignment(charger.entry_id)
         if (current.vehicle_id != assignment.vehicle_id
@@ -210,7 +189,17 @@ async def confirm_goal(hass, charger):
         if charger.entry_id not in goals_now and len(goals_now) >= MAX_GOALS:
             raise ValueError("Maximum active goal count reached")
         goals_now[charger.entry_id] = goal
-        return {**options, "goals": goals_now}
+        updated = {**options, "goals": goals_now}
+        if known:
+            profiles = dict(options.get("profiles", {}))
+            previous = profiles.get(assignment.vehicle_id, {})
+            profiles[assignment.vehicle_id] = {
+                **previous,
+                **vehicle_profile(goal, ev_entry.options.get("settings", ev_entry.data["settings"])
+                                  .get("market_zone")),
+            }
+            updated["profiles"] = profiles
+        return updated
     await _async_update_options(hass, ev_entry, update)
     # Do not let a later confirmation silently recycle this session's manual
     # SOC or guest energy/duration input from the local draft.

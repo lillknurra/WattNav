@@ -19,7 +19,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .const import DOMAIN, PORTAL
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from .energy.ev_inputs import validate_settings, charger_entries, validate_goal, MAX_GOALS, ChargeLimitError, iso_time, local_departure
+from .energy.ev_inputs import (validate_settings, charger_entries, validate_goal,
+                               MAX_GOALS, ChargeLimitError, iso_time,
+                               local_departure, vehicle_profile)
 from .energy.nordpool import configured_areas, eligible_entries
 from .providers.easee import model as easee
 from .providers.equalizer import model as equalizer
@@ -480,11 +482,11 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
             else:
                 goals[charger_id] = goal
                 if known:
-                    profiles[goal["assignment"]] = {k: goal[k] for k in
-                        ("capacity_kwh", "efficiency_pct", "target_pct", "max_kw", "required", "strategy")}
-                    if goal["departure"]:
-                        profiles[goal["assignment"]]["departure_clock"] = iso_time(goal["departure"]).astimezone(
-                            ZoneInfo(self.hass.config.time_zone)).strftime("%H:%M:%S")
+                    vehicle_id = goal["assignment"]
+                    profiles[vehicle_id] = {
+                        **profiles.get(vehicle_id, {}),
+                        **vehicle_profile(goal, self.hass.config.time_zone),
+                    }
                 return self.async_create_entry(title="", data={**self.config_entry.options,
                     "goals": goals, "profiles": profiles})
         # Physical confirmation and manual SOC are never reused as defaults.

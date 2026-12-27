@@ -14,6 +14,7 @@
   "chargers": [
     {
       "title": "Example charger A",
+      "charger_id": "synthetic-config-entry-a",
       "assignment": "select.wattnav_assignment_example_charger_a",
       "assignment_status": "sensor.wattnav_example_charger_a_assignment_status",
       "charger_status": "sensor.wattnav_charger_example_a_status",

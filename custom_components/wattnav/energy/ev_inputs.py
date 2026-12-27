@@ -49,6 +49,38 @@ def local_departure(value, market_zone):
     return valid[0]
 
 
+def vehicle_profile(data, market_zone):
+    """Validate and return only durable, vehicle-scoped planning preferences.
+
+    Confirmation timestamps, manual SOC and guest-session needs intentionally
+    have no representation in this profile contract.
+    """
+    strategy = data.get("strategy", "economic")
+    if strategy not in {"economic", "finish_by", "asap"}:
+        raise ValueError("Invalid charging strategy")
+    profile = {
+        "target_pct": bounded(data.get("target_pct"), 0, 100),
+        "capacity_kwh": bounded(data.get("capacity_kwh"), 1, 250),
+        "max_kw": bounded(data.get("max_kw"), .1, 100),
+        "efficiency_pct": bounded(data.get("efficiency_pct"), 50, 100),
+        "strategy": strategy,
+    }
+    departure = data.get("departure")
+    if strategy == "finish_by":
+        if not departure:
+            raise ValueError("Finish-by profile needs a deadline")
+        if isinstance(departure, datetime):
+            instant = utc(departure)
+        elif isinstance(departure, str):
+            parsed = datetime.fromisoformat(departure.replace("Z", "+00:00"))
+            instant = (local_departure(departure, market_zone)
+                       if parsed.tzinfo is None else utc(parsed))
+        else:
+            raise ValueError("Invalid departure")
+        profile["departure_clock"] = instant.astimezone(ZoneInfo(market_zone)).strftime("%H:%M:%S")
+    return profile
+
+
 def next_quarter(now):
     now = utc(now)
     floor = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)

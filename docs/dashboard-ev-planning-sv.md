@@ -47,6 +47,9 @@ inte simuleringsbudgeten. Equalizer-strömgräns är inte tillgänglig kapacitet
 2. Skapa en **lokal** JSON-karta över entity_id:n via HA:s entitetsregister/UI.
    Använd [exempelkartan](../examples/dashboard-entity-map.example.json) som
    schema och fyll i alla entiteter som genererats på just din installation.
+   Ange även `charger_id`, WattNav-konfigurationspostens ID för laddboxen, så
+   kan sammanfattningen koppla planaliaset till rätt laddboxnamn. ID:t ska
+   stanna i den lokala kartan och den lokalt genererade dashboarden.
    Den faktiska filen kan innehålla privata entity_id:n och får inte checkas in,
    bifogas publikt eller laddas upp till GitHub.
 3. Lägg till en laddboxsektion per aktiv Easee-laddbox. Fälten `assignment`
@@ -63,8 +66,10 @@ inte simuleringsbudgeten. Equalizer-strömgräns är inte tillgänglig kapacitet
 
    Byt sökvägarna till de lokala filerna. Generatorn skriver JSON-syntax, som
    är giltig YAML, och avvisar ogiltiga entity_id:n. Utdata innehåller en
-   responsiv `sections`-vy (högst tre kolumner) och en separat avancerad
-   fordonsprofilvy. Granska innan import till HA:s dashboard-YAML-läge.
+   responsiv huvudvy (högst tre kolumner) i ordningen gemensam energiöversikt,
+   laddboxkort och sammanfattning per laddbox. Kvartstabellen ligger i en egen
+   vy och avancerade fordonsprofiler i ytterligare en vy. Granska innan import
+   till HA:s dashboard-YAML-läge.
 5. Efter tillägg/borttagning av laddboxar, uppdatera den lokala kartan och
    rendera dashboarden igen. Inga användarunika ID:n ingår i denna repo-mall.
 
@@ -72,8 +77,10 @@ Fältens exakta entity_id beror på HA:s entity registry och eventuella tidigare
 namnändringar; generatorn förutsätter därför en lokal mappning i stället för
 att hårdkoda en användares tre laddboxar. Native HA-gränssnitt kan inte
 repetera ett okänt antal entitetskort i en enda YAML-rad, så mallen genererar
-en sektion per mappad laddbox. Planens tabell visar gemensam 15-minutersaxel,
-pris och simulerad energi per anonym EV-alias. Faktisk laddeffekt hålls separat.
+en sektion per mappad laddbox. Sammanfattningen mappar det anonyma planaliaset
+via laddboxens lokala config-entry-ID till dess läsbara namn. Kvartstabellen
+visar gemensam 15-minutersaxel, pris och simulerad energi per anonym EV-alias.
+Faktisk laddeffekt hålls separat.
 
 Den faktiska UI-renderingen, entity registry-matchningen och mobilvyn behöver
 fortfarande verifieras i WN-03 på ägarens Home Assistant. Denna lokala

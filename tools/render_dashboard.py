@@ -45,26 +45,28 @@ def render(config):
     if language not in {"sv", "en"}:
         raise ValueError("Dashboard language must be sv or en")
     text = {
-        "sv": {"overview": "WattNav · simulerad översikt", "timeline": "Kvartspriser och simulerad laddning",
+        "sv": {"overview": "WattNav · simulerad översikt", "summary": "Sammanfattning av laddplan",
+               "timeline": "Kvartspriser och simulerad laddning",
                "cost_note": "Spot-/marginalpris visas enligt `price_basis`; kostnad är uppskattad och inte en komplett elräkning.",
                "empty": "Ingen simulerad plan/prisrad tillgänglig. Okända priser visas inte som noll.",
                "known": "Känt fordon · tilldelning är manuell", "guest": "Gästbil · ingen batterinivå eller kapacitet antas",
                "advanced": "EV-profiler", "main": "EV-planering", "time": "Tid (UTC)",
                "price": "Pris SEK/kWh", "energy": "Simulerad energi per EV (kWh)",
                "planned": "planerat", "shortfall": "underskott", "cost": "kostnad",
-               "first_last": "första/sista",
+               "first_last": "första/sista", "charger": "laddbox", "no_goals": "Inga planmål tillgängliga.",
                "missing": "saknas", "quality": "Datakvalitet", "measured": "Mättid",
                "observed": "HA-observation", "unknown": "okänd",
                "simulation_note": "Planen är simulerad; faktisk laddning visas separat.",
                "charger_cap": "laddboxens simuleringsgräns", "profile": "avancerad fordonsprofil"},
-        "en": {"overview": "WattNav · simulated overview", "timeline": "Quarter prices and simulated charging",
+        "en": {"overview": "WattNav · simulated overview", "summary": "Charging plan summary",
+               "timeline": "Quarter prices and simulated charging",
                "cost_note": "Spot/marginal price follows `price_basis`; estimated cost is not a complete electricity bill.",
                "empty": "No simulated plan/price rows available. Unknown prices are not shown as zero.",
                "known": "Known vehicle · assignment is manual", "guest": "Guest vehicle · no battery level or capacity assumed",
                "advanced": "EV profiles", "main": "EV planning", "time": "Time (UTC)",
                "price": "Price SEK/kWh", "energy": "Simulated energy per EV (kWh)",
                "planned": "planned", "shortfall": "shortfall", "cost": "cost",
-               "first_last": "first/last",
+               "first_last": "first/last", "charger": "charger", "no_goals": "No plan goals available.",
                "missing": "missing", "quality": "Data quality", "measured": "Measured at",
                "observed": "HA observation", "unknown": "unknown",
                "simulation_note": "Plan is simulated; actual charging is shown separately.",
@@ -78,7 +80,6 @@ def render(config):
     overview = _entity_card([
         planning["status"], planning["network_import"], planning["actual_ev_power"],
         planning["coverage"], planning["budget"], planning["horizon"],
-        planning["energy"], planning["cost"],
     ], text["overview"])
     timeline_content = "\n".join([
         "{% set e = '" + planning["plan"] + "' %}",
@@ -95,16 +96,25 @@ def render(config):
         "type": "markdown", "title": text["timeline"],
         "content": timeline_content,
     }
-    sections = [{"type": "grid", "cards": [overview, timeline]}]
+    # Keep the dashboard's landing view charger-first. The long quarter table
+    # lives in a separate view so it cannot push the physical charger cards down.
+    sections = [{"type": "grid", "cards": [overview]}]
     advanced_sections = []
     seen_titles = set()
+    charger_names = {}
+    charger_ids = set()
     for index, raw in enumerate(chargers, 1):
         if not isinstance(raw, dict) or CHARGER_REQUIRED - raw.keys():
             raise ValueError(f"Charger {index} is missing required fields")
         title = raw["title"]
         if not isinstance(title, str) or not title.strip() or title in seen_titles:
             raise ValueError(f"Invalid or duplicate charger title at index {index}")
+        charger_id = raw.get("charger_id")
+        if not isinstance(charger_id, str) or not charger_id.strip() or charger_id in charger_ids:
+            raise ValueError(f"Invalid or duplicate charger_id at index {index}")
         seen_titles.add(title)
+        charger_ids.add(charger_id)
+        charger_names[charger_id] = title
         values = {key: _entity(raw[key], f"charger[{index}].{key}")
                   for key in CHARGER_REQUIRED - {"title"}}
         base = {"type": "vertical-stack", "cards": [
@@ -162,9 +172,31 @@ def render(config):
             ],
         }]})
 
+    names = json.dumps(charger_names, ensure_ascii=False)
+    missing, unknown = (json.dumps(text[key], ensure_ascii=False) for key in ("missing", "unknown"))
+    summary_content = "\n".join([
+        "{% set e = '" + planning["plan"] + "' %}",
+        "{% set names = " + names + " %}",
+        "{% set goals = state_attr(e, 'goal_summary') or [] %}",
+        text["cost_note"],
+        "{% if goals %}",
+        "{% for g in goals %}",
+        f"- {text['charger']} {{{{ names.get(g.charger, g.charger) }}}} · {{{{ g.alias }}}} · {{{{ g.strategy or {unknown} }}}} · {text['planned']} {{{{ g.planned_kwh if g.planned_kwh is not none else {missing} }}}} kWh · {text['shortfall']} {{{{ g.unmet_kwh if g.unmet_kwh is not none else {missing} }}}} kWh · {text['cost']} {{{{ g.estimated_cost_sek if g.estimated_cost_sek is not none else {missing} }}}} SEK · {text['first_last']} {{{{ g.first_slot_utc or {unknown} }}}} / {{{{ g.last_slot_end_utc or {unknown} }}}}",
+        "{% endfor %}",
+        "{% else %}" + text["no_goals"] + "{% endif %}",
+        text["simulation_note"],
+    ])
+    summary = {"type": "vertical-stack", "cards": [
+        _entity_card([planning["energy"], planning["cost"]], text["summary"]),
+        {"type": "markdown", "content": summary_content},
+    ]}
+    sections.append({"type": "grid", "cards": [summary]})
+
     return {"views": [
         {"title": text["main"], "path": "wattnav-ev", "type": "sections",
          "max_columns": 3, "sections": sections},
+        {"title": text["timeline"], "path": "wattnav-ev-quarters", "type": "sections",
+         "max_columns": 1, "sections": [{"type": "grid", "cards": [timeline]}]},
         {"title": text["advanced"], "path": "wattnav-ev-profiles", "type": "sections",
          "max_columns": 3, "sections": advanced_sections},
     ]}
