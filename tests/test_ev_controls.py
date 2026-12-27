@@ -218,6 +218,39 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(draft["strategy"], "asap")
         self.assertNotIn("confirmed_at", draft)
 
+    async def test_v032_goal_is_generation_zero_and_cannot_override_new_profile(self):
+        from datetime import datetime, timedelta, timezone
+        # A v0.3.2-style goal has an assignment but no assignment generation.
+        self.ev.options["goals"]["charger-a"] = {
+            "assignment": "vehicle", "target_pct": 80, "max_kw": 7.2,
+            "capacity_kwh": 40, "efficiency_pct": 90, "strategy": "economic",
+            "required": False, "departure": "", "confirmed_at": "old-session",
+            "confirmation_basis": "manual_estimate", "manual_soc": 43,
+        }
+        self.assertNotIn("assignment_generation", self.ev.options["goals"]["charger-a"])
+
+        await self.store.async_assign("charger-b", "vehicle")
+        controls.get_draft(self.hass, self.second)
+        controls.set_draft(self.hass, "charger-b", "target_pct", 90)
+        controls.set_draft(self.hass, "charger-b", "strategy", "finish_by")
+        departure = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(microsecond=0)
+        controls.set_draft(self.hass, "charger-b", "departure", departure.isoformat())
+        await controls.confirm_goal(self.hass, self.second)
+        latest_profile = self.ev.options["profiles"]["vehicle"]
+
+        await self.store.async_assign("charger-a", "vehicle")
+        draft = controls.get_draft(self.hass, self.first)
+
+        self.assertEqual(draft["assignment_generation"], 2)
+        self.assertEqual(draft["target_pct"], latest_profile["target_pct"])
+        self.assertEqual(draft["target_pct"], 90)
+        self.assertEqual(draft["strategy"], "finish_by")
+        self.assertEqual(draft["departure_clock"], latest_profile["departure_clock"])
+        self.assertIsNotNone(draft["departure"])
+        for session_key in ("confirmed_at", "manual_soc", "confirmation_basis"):
+            self.assertNotIn(session_key, draft)
+        self.assertEqual(self.ev.options["goals"]["charger-a"]["target_pct"], 80)
+
     def test_profile_validator_never_accepts_session_only_fields(self):
         result = vehicle_profile({
             "target_pct": 75, "capacity_kwh": 50, "max_kw": 11,

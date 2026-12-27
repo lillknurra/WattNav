@@ -36,12 +36,11 @@ def default_draft(hass, charger):
     saved.pop("confirmed_at", None)
     saved.pop("manual_soc", None)
     saved.pop("guest_amount", None)
-    # Older saved goals have no generation marker; keep those compatible when
-    # their explicit assignment still matches. Newer goals must match both the
-    # selected vehicle and this charger's assignment generation.
+    # Treat a generation-less legacy goal as generation zero: it remains
+    # compatible with its original assignment but cannot outlive a move away
+    # and back to the same charger.
     if saved and (saved.get("assignment") != assignment.vehicle_id
-                  or ("assignment_generation" in saved
-                      and saved["assignment_generation"] != assignment.generation)):
+                  or saved.get("assignment_generation", 0) != assignment.generation):
         saved = {}
     strategy = saved.get("strategy", profile.get("strategy"))
     if strategy is None:
