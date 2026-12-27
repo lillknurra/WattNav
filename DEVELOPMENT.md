@@ -28,6 +28,88 @@ smallest coherent change, and add or update targeted tests. For a planned
 release, prepare relevant documentation, changelog and synchronized version
 metadata on the same branch before review and PR creation.
 
+### Ordinary checkout, task branches and sessions
+
+Use the ordinary local repository checkout and a separate branch for each
+approved task by default. A task branch does not require a separate physical
+working directory. The recommended VS Code Agents setup is:
+
+| Setting | Recommended value |
+|---|---|
+| IDE/interface | Visual Studio Code, VS Code Agents |
+| Agent | Codex |
+| Execution environment | This Computer |
+| Git isolation | Branch |
+| Working directory | Ordinary local repository checkout |
+| Orchestrator | GPT-6 Luna, low reasoning |
+| Permissions | Auto-Review if supported and explicitly selected, or Default Permissions with scoped approvals |
+
+These are portable recommendations, not requirements on other IDEs, operating
+systems or agent platforms. Before work, report the repository, absolute
+working directory, active branch and ordinary-checkout/worktree status. Repeat
+when location or branch changes and at task finish; list changed paths relative
+to the verified root. Check for active sessions using the same directory before
+editing: separate chats do not isolate shared files. Never change branches if
+that could disturb existing work.
+
+In VS Code Insiders, `"sessions.useWorktree": false` only affects the initial
+**New Worktree** choice when no code-isolation choice has previously been
+saved. VS Code can remember an earlier isolation choice across workspaces, so
+this setting does not guarantee that an active session uses Branch isolation.
+It is version-dependent. Check the actual session choice and Git branch. An
+owner may set this user preference manually; agents must not edit global VS
+Code settings, profiles or local user configuration.
+
+Use a worktree only when it materially helps with concurrent independent work,
+implementation comparisons, isolated experiments, a separate build/test
+environment or avoiding disruption to approved work. State the reason, path
+and branch before creating one and obtain owner approval when needed. Do not
+move ongoing work automatically. Before any cleanup, inventory worktrees and
+protect tracked, untracked, ignored and local configuration files. Verify
+integration or obtain explicit owner approval; never force-remove or manually
+delete a worktree directory.
+
+### Codex permissions and persistent command rules
+
+For the built-in Codex Agent Host, Auto-Review and Default Permissions share
+the same initial workspace sandbox. Auto-Review delegates eligible requests
+for additional access to an automatic reviewer that can approve or deny and
+can make mistakes. Use it for approved work only when supported and explicitly
+selected. Default Permissions is appropriate when those requests should remain
+for manual review. Codex presets do not describe Copilot, Claude or another
+harness. Neither a permission preset nor a command rule authorizes a project
+action.
+
+Full Access is not a recommended default: disabling the sandbox exposes disk
+and network access, including connected private files, production systems and
+mounted shares. Never add Full Access, `danger-full-access`,
+`approval_policy = "never"` or blanket command approvals as a project default.
+Do not change global VS Code or Codex settings.
+
+Codex persistent command rules in `.rules` files are experimental and
+client/version-dependent. A prefix can match subsequent arguments; it is not
+an exact argument-list, working-directory or repository boundary. `allow`
+runs a matching command outside the sandbox, so the sandbox remains the access
+boundary. Project-layer rules require a trusted project. Consider rules only
+in a trusted local environment after owner review. Do not install them
+automatically, add them as repository policy or change existing rules. The
+Project-Template `docs/examples/codex-git-readonly.rules` is reference material
+only; it does not authorize all Git/GitHub operations. In particular, keep
+`git status` prompt-only in any documented rule example because it may refresh
+the index or invoke configured behavior such as fsmonitor. If a client does
+not support these rules, document that limitation rather than bypassing it.
+
+### Local tool troubleshooting
+
+When a basic tool appears missing, check the working directory and execution
+environment, then run `command -v git` and `git --version`; on macOS, run
+`xcode-select -p` when relevant. An error message alone does not distinguish a
+sandbox denial, a PATH problem and genuinely missing tools. Request only scoped
+execution permission under the selected permission mode, repeat only checks
+that were blocked, and resume after the local baseline is verified. Use normal
+PATH; do not force `/usr/bin/git`, reinstall system tools or use broad remote
+GitHub inventory as a workaround for a blocked local command.
+
 ## 3. Route agents proportionally
 
 Keep the primary agent as a lightweight orchestrator with low reasoning effort.
@@ -96,7 +178,19 @@ Never deploy automatically on ordinary branch pushes.
 ## WattNav-specific verification
 
 - Integration domain: `wattnav`; keep the sole integration root under
-  `custom_components/wattnav/`. The experimental 0.1.x line is read-only.
+  `custom_components/wattnav/`. The experimental 0.1.x baseline and external
+  device observations are read-only. EV schedules, profiles, charger caps and
+  dashboard actions are WattNav-local simulations, not physical commands.
+  Keep manual vehicle/charger assignment and preserve stable config-entry/entity
+  unique IDs.
+- Preserve source timestamps and data quality; missing, stale or ambiguous
+  values remain unknown, not zero or permission to act. Check source age at
+  decision time.
+- Preserve the existing Volkswagen and Peugeot/Stellantis authentication and
+  owner-consent boundaries, and the read-only Easee and Equalizer integrations.
+  Leave Dyness EV Protection, Easee/Solis integrations, Home Assistant
+  configuration and other external protections untouched. Solis/Dyness future
+  planning does not authorize integration or electrical control.
 - Use synthetic data and mocked providers; keep real HA config, identifiers,
   credentials, datasets and HARs outside the public repository.
 - Preserve the existing CI workflow at `.github/workflows/validate.yml`.
