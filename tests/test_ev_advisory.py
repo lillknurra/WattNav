@@ -11,7 +11,7 @@ package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
 
 from offline_ev_advisory.energy.ev_inputs import (
-    validate_settings, validate_goal, price_horizon, prepare_scenario, known_need, ChargeLimitError)
+    validate_settings, validate_goal, price_horizon, prepare_scenario, known_need, ChargeLimitError, local_departure)
 from offline_ev_advisory.energy.ev_runtime import simulate, display_attributes, redacted
 from offline_ev_advisory.providers.easee.model import ChargerSnapshot, Observation
 from offline_ev_advisory.providers.volkswagen.model import Snapshot, Reading
@@ -165,6 +165,48 @@ class AdapterTests(unittest.TestCase):
             validate_goal(known_input(), a, [v,a,b], NOW, True)
         switched = simulate([a,v], {"A": goal}, settings(), price_state(), NOW)
         self.assertEqual(switched.details[0]["status"], "assignment_changed")
+
+    def test_local_datetime_and_dst(self):
+        self.assertEqual(local_departure("2027-01-15 07:00:00", "Europe/Stockholm"),
+                         datetime(2027, 1, 15, 6, tzinfo=UTC))
+        for value in ("2027-03-28 02:30:00", "2027-10-31 02:30:00"):
+            with self.assertRaises(ValueError):
+                local_departure(value, "Europe/Stockholm")
+        c = charger("A")
+        goal = validate_goal(guest_input(departure="2027-01-15 07:00:00"), c, [c], NOW, False, "Europe/Stockholm")
+        self.assertEqual(goal["departure"], "2027-01-15T06:00:00+00:00")
+
+    def test_measured_same_session_remains_valid_but_manual_expires(self):
+        v, c = vehicle("V"), charger("A", "V")
+        goal = validate_goal(known_input(manual_soc=50), c, [c,v], NOW, True)
+        later = NOW + timedelta(minutes=46)
+        c = charger("A", "V", seen=later)
+        fresh = vehicle("V", measured_at=later)
+        result = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later)
+        self.assertEqual(result.details[0]["status"], "measured")
+        unknown = vehicle("V", "ha_observation", None)
+        expiry_latch = set()
+        result = simulate([c,unknown], {"A":goal}, settings(), price_state(observed=later), later, expiry_latch)
+        self.assertEqual(result.details[0]["status"], "confirmation_expired")
+        resumed = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later, expiry_latch)
+        self.assertEqual(resumed.details[0]["status"], "reconfirm_connection")
+        invalidated = set()
+        simulate([charger("A", "V", plugged=False, seen=later),fresh], {"A":goal}, settings(), None, later, invalidated)
+        result = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later, invalidated)
+        self.assertEqual(result.details[0]["status"], "reconfirm_connection")
+
+    def test_native_horizon_and_summary_with_no_goals(self):
+        h = price_horizon(price_state(), settings(), NOW)
+        native = {**settings(), "price_format":"nordpool", "price_source":"synthetic-entry"}
+        snapshot = simulate([], {}, native, h, NOW)
+        self.assertEqual(snapshot.status, "no_goals")
+        self.assertEqual(display_attributes(snapshot)["usable_price_slots"], 8)
+        c = charger("A")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        result = simulate([c], {"A":goal}, native, h, NOW)
+        summary = display_attributes(result)["goal_summary"][0]
+        self.assertEqual(summary["planned_kwh"], 3)
+        self.assertEqual(summary["unmet_kwh"], 0)
 
     def test_equalizer_context_never_changes_budget(self):
         from offline_ev_advisory.providers.equalizer.model import EqualizerSnapshot

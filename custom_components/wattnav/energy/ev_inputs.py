@@ -2,12 +2,13 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from .model import PriceInterval, PriceSnapshot, finite, utc, QUARTER
-from .validation import select_price_horizon
+from .validation import PriceHorizon, select_price_horizon
 from .ev_planner import EVJob
 from ..providers.easee.model import assignment_state, CONNECTED
 
 UTC = timezone.utc
 CONFIRM_AGE = timedelta(minutes=45)
+MEASURED_SESSION_AGE = timedelta(hours=48)
 PRICE_AGE = timedelta(hours=48)
 MAX_GOALS = 12
 
@@ -31,6 +32,22 @@ def iso_time(value):
     return utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
 
 
+def local_departure(value, market_zone):
+    """Convert HA datetime selector output, rejecting ambiguous/nonexistent DST times."""
+    if not isinstance(value, str) or not 11 <= len(value) <= 40:
+        raise ValueError("Invalid departure")
+    local = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if local.tzinfo is not None:
+        return utc(local)
+    zone = ZoneInfo(market_zone)
+    candidates = {utc(local.replace(tzinfo=zone, fold=fold)) for fold in (0, 1)}
+    valid = [candidate for candidate in candidates
+             if candidate.astimezone(zone).replace(tzinfo=None) == local]
+    if len(valid) != 1:
+        raise ValueError("Ambiguous or nonexistent local departure")
+    return valid[0]
+
+
 def next_quarter(now):
     now = utc(now)
     floor = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
@@ -42,10 +59,12 @@ def validate_settings(data, market_zone):
     if not isinstance(data["price_area"], str):
         raise ValueError("Invalid price area")
     area = data["price_area"].strip().upper()
-    if not isinstance(source, str) or not source.startswith("sensor.") or not 1 <= len(area) <= 16:
+    if not isinstance(source, str) or not source or not 1 <= len(area) <= 16:
         raise ValueError("Invalid price source")
-    if data["price_format"] not in {"explicit", "raw_spot"}:
+    if data["price_format"] not in {"explicit", "raw_spot", "nordpool"}:
         raise ValueError("Invalid price format")
+    if data["price_format"] != "nordpool" and not source.startswith("sensor."):
+        raise ValueError("Invalid price sensor")
     ZoneInfo(market_zone)
     horizon_hours = bounded(data["horizon_hours"], 24, 48)
     if horizon_hours not in (24, 48):
@@ -131,7 +150,7 @@ def vehicle_limit(vehicle, now):
     return None
 
 
-def validate_goal(data, charger, entries, now, known):
+def validate_goal(data, charger, entries, now, known, market_zone=None):
     """Confirm manual intent only for currently observed connection."""
     now = utc(now)
     status, _ = assignment_state(entries, charger)
@@ -139,7 +158,8 @@ def validate_goal(data, charger, entries, now, known):
         raise ValueError("Confirm connection and assignment")
     if not isinstance(data.get("required", False), bool):
         raise ValueError("Invalid goal priority")
-    deadline = iso_time(data["departure"]) if data.get("departure") else None
+    deadline = ((local_departure(data["departure"], market_zone) if market_zone else
+                 iso_time(data["departure"])) if data.get("departure") else None)
     if deadline is not None and not now < deadline <= now + timedelta(hours=48):
         raise ValueError("Departure outside horizon")
     if data.get("required") and deadline is None:
@@ -240,7 +260,11 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             detail["status"] = "reconfirm_connection"
             continue
         confirmed = iso_time(goal["confirmed_at"])
-        if not timedelta(0) <= now - confirmed <= CONFIRM_AGE:
+        age = now - confirmed
+        # A fresh measured SOC can support the same observed connection without
+        # recurring manual input. Never extend a manual estimate or guest goal.
+        if not timedelta(0) <= age <= MEASURED_SESSION_AGE:
+            invalidated.add(token)
             detail["status"] = "confirmation_expired"
             continue
         deadline = iso_time(goal["departure"]) if goal["departure"] else horizon_end
@@ -252,10 +276,22 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         else:
             need = goal["guest_amount"] * goal["max_kw"] if goal["guest_mode"] == "duration" else goal["guest_amount"]
             quality = "manual_estimate"
+        if age > CONFIRM_AGE and quality != "measured":
+            invalidated.add(token)
+            detail["status"] = "confirmation_expired"
+            continue
         detail.update(status=quality, required_kwh=need, departure=deadline.isoformat(),
                       confirmed_at=confirmed.isoformat(), required=goal["required"],
                       max_kw=goal["max_kw"])
         if need is not None:
             jobs.append(EVJob(alias, need, deadline, goal["max_kw"], goal["required"]))
-    horizon = price_horizon(price_state, settings, now)
+    if isinstance(price_state, PriceHorizon):
+        if (price_state.as_of != now or price_state.area != settings["price_area"]
+                or price_state.market_zone != settings["market_zone"]
+                or price_state.slots[0].start != next_quarter(now)
+                or price_state.slots[-1].end != horizon_end):
+            raise ValueError("Price horizon does not match scenario")
+        horizon = price_state
+    else:
+        horizon = price_horizon(price_state, settings, now)
     return horizon, tuple(jobs), settings["site_kw"], tuple(details), equalizer_context(entries, now)

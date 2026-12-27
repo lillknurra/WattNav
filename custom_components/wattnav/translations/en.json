@@ -87,9 +87,9 @@
       },
       "ev_advisory": {
         "title": "Simulated EV planning",
-        "description": "Choose a price sensor with explicit 15-minute price intervals. Raw spot must be excluding VAT. The site budget is a manual simulation assumption, not measured headroom. No control.",
+        "description": "Choose Nord Pool for the official integration. WattNav finds Nord Pool for the chosen area; leave price sensor empty. Other formats require a compatible quarter-hour sensor. The power budget is simulation only.",
         "data": {
-          "price_source": "Price sensor",
+          "price_source": "Price sensor (sensor formats only)",
           "price_area": "Price area (e.g. SE4)",
           "price_format": "Price format",
           "site_kw": "Simulated total EV power budget (kW)",
@@ -110,7 +110,7 @@
       "invalid_stellantis_sources": "Select different Stellantis Vehicles entities belonging to the same vehicle.",
       "invalid_easee_sources": "Select the matching Easee sensors from one charger. Check that the selected sensors represent status, actual power and the optional fields, not circuit or lifetime values.",
       "invalid_equalizer_sources": "Select matching original Easee Equalizer entities from the same device.",
-      "invalid_planner_settings": "Check the price format, area, power budget and horizon."
+      "invalid_planner_settings": "Check price area, active Nord Pool integration or chosen sensor, and simulation budget."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -336,6 +336,9 @@
       },
       "ev_plan_checked": {
         "name": "Last plan calculation"
+      },
+      "ev_plan_price_coverage": {
+        "name": "Price coverage"
       }
     },
     "binary_sensor": {
@@ -416,9 +419,9 @@
       },
       "planner_settings": {
         "title": "Simulated EV planning",
-        "description": "Choose a price sensor with explicit 15-minute price intervals. Raw spot must be excluding VAT. The site budget is a manual simulation assumption, not measured headroom. No control.",
+        "description": "Choose Nord Pool for the official integration. WattNav finds Nord Pool for the chosen area; leave price sensor empty. Other formats require a compatible quarter-hour sensor. The power budget is simulation only.",
         "data": {
-          "price_source": "Price sensor",
+          "price_source": "Price sensor (sensor formats only)",
           "price_area": "Price area (e.g. SE4)",
           "price_format": "Price format",
           "site_kw": "Simulated total EV power budget (kW)",
@@ -448,10 +451,10 @@
       },
       "planner_known": {
         "title": "Known vehicle goal",
-        "description": "Use usable battery capacity in kWh. A manual SOC is used only if a fresh vehicle measurement is missing; the scenario is an estimate. Reconfirm after 45 minutes or a connection/assignment change. A mandatory goal needs a departure. No controls.",
+        "description": "Confirm connection and assignment. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. A fresh measured SOC can support the same observed connection for up to 48 hours. No control.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
-          "departure": "Departure with UTC offset (optional, e.g. 2027-01-15T07:00+01:00)",
+          "departure": "Departure, local time (optional)",
           "required": "Mandatory target before departure",
           "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
           "capacity_kwh": "Usable battery capacity (kWh)",
@@ -462,10 +465,10 @@
       },
       "planner_guest": {
         "title": "Unknown vehicle goal",
-        "description": "Enter remaining AC energy or duration at configured maximum power. The result cannot guarantee full charging. No automatic deduction of actual delivered energy; reconfirm revised assumptions within 45 minutes. A mandatory goal needs a departure.",
+        "description": "Confirm connection and assignment. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. A fresh measured SOC can support the same observed connection for up to 48 hours. No control.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
-          "departure": "Departure with UTC offset (optional, e.g. 2027-01-15T07:00+01:00)",
+          "departure": "Departure, local time (optional)",
           "required": "Mandatory target before departure",
           "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
           "guest_mode": "Quantity type",
@@ -479,7 +482,7 @@
       "invalid_easee_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_stellantis_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
-      "invalid_planner_settings": "Check price format, area, budget and horizon.",
+      "invalid_planner_settings": "Check price area, active Nord Pool integration or chosen sensor, and simulation budget.",
       "invalid_planner_charger": "Choose a charger with a valid manual vehicle/guest assignment.",
       "invalid_planner_goal": "Check connection, assignment, confirmation, values and departure (within 48 hours).",
       "planner_charge_limit": "Target exceeds the reported vehicle charge limit. No setting was changed."
@@ -489,6 +492,21 @@
       "invalid_planner_charger": "The assignment changed or is invalid.",
       "no_planner_chargers": "Add an Easee charger first.",
       "no_planner_goals": "No goals to remove."
+    }
+  },
+  "selector": {
+    "planner_price_format": {
+      "options": {
+        "nordpool": "Nord Pool (official HA integration)",
+        "explicit": "WattNav price attributes (SEK/kWh)",
+        "raw_spot": "Raw spot prices excl. VAT"
+      }
+    },
+    "planner_guest_mode": {
+      "options": {
+        "energy": "Energy (kWh)",
+        "duration": "Duration at selected power (h)"
+      }
     }
   }
 }

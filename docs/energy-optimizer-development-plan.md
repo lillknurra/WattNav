@@ -177,6 +177,14 @@ CPU-only executor, no vehicle API calls. Manual energy estimates do not
 automatically subtract actual delivered energy. The local plan attributes
 contain the simulated schedule; shareable diagnostics omit numeric telemetry,
 timestamps, identifiers and private labels.
+0.3.1 adds official Nord Pool discovery and read-only action retrieval, independent
+per-date cache/retry, validated SEK/MWh conversion and retention of both generic
+sensor formats. Add native local date/time input (reject ambiguous DST), saved
+priority/local clock suggestions, price coverage without goals, and per-vehicle
+summary. A measured fresh SOC can extend an owner-confirmed same observed
+connection up to 48 h, but manual estimates still expire after 45 min and
+expired/invalidated confirmations never revive automatically. Existing price
+settings may be changed in options; no forced migration or helper dependencies.
 Actual price integration/HA and charger behavior require live verification.
 Battery planner EO-2 and household Shadow Mode remain separate future tasks.
 No control or real electrical safety limits are established.
