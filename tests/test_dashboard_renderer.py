@@ -36,6 +36,16 @@ def config(count=2):
     return {"language": "sv", "planning": planning, "chargers": chargers}
 
 
+def walk(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from walk(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from walk(child)
+
+
 class DashboardRendererTests(unittest.TestCase):
     def test_native_responsive_dashboard_supports_arbitrary_charger_count(self):
         dashboard = render_dashboard.render(config(4))
@@ -67,13 +77,14 @@ class DashboardRendererTests(unittest.TestCase):
         header = main["sections"][1]["cards"][0]["cards"][0]["cards"][0]
         self.assertEqual(header["type"], "horizontal-stack")
         self.assertEqual([card["type"] for card in header["cards"]], ["heading", "entities"])
-        serialized = str(dashboard)
+        serialized = json.dumps(dashboard, ensure_ascii=False)
         self.assertIn("finish_by", serialized)
         self.assertIn("guest", serialized)
         self.assertIn("Välj en bil eller gästbil", serialized)
         self.assertNotIn("custom:", serialized)
         self.assertIs(render_dashboard.render, render_dashboard.dashboard_generator.render)
-        self.assertNotIn('"type": "gauge"', serialized)
+        card_types = {item.get("type") for item in walk(dashboard)}
+        self.assertNotIn("gauge", card_types)
 
     def test_renderer_rejects_bad_entity_ids_and_unknown_language(self):
         bad = config(1)
@@ -180,6 +191,29 @@ class DashboardRendererTests(unittest.TestCase):
             self.assertEqual(header["type"], "horizontal-stack")
             self.assertEqual(header["cards"][0]["type"], "heading")
             self.assertEqual(header["cards"][1]["type"], "entities")
+
+    def test_compact_charger_controls_use_short_labels_and_text_soc_fallback(self):
+        dashboard = render_dashboard.dashboard_generator.render(config(1))
+        main = dashboard["views"][0]
+        objects = list(walk(main))
+        entity_rows = [row for item in objects if item.get("type") == "entities"
+                       for row in item.get("entities", []) if isinstance(row, dict)]
+        assignment = next(row for row in entity_rows if row.get("entity") == "select.test_assignment_1")
+        self.assertEqual(assignment["name"], "")
+        labels = {row.get("name") for row in entity_rows}
+        self.assertTrue({"SOC", "Mål", "Strategi", "Klar senast", "Bekräfta", "Ta bort"}.issubset(labels))
+        self.assertFalse(any(row.get("name") == "Bil" for row in entity_rows))
+        known_controls = next(item for item in objects if item.get("type") == "entities"
+                              and any(isinstance(row, dict) and row.get("name") == "SOC"
+                                      for row in item.get("entities", [])))
+        self.assertEqual([row.get("name") for row in known_controls["entities"]],
+                         ["SOC", "Mål", "Strategi"])
+        self.assertTrue(any(item.get("type") == "conditional"
+                            and item.get("conditions", [{}])[0].get("state") == "finish_by"
+                            for item in objects))
+        self.assertTrue(any(item.get("type") == "conditional"
+                            and item.get("conditions", [{}])[0].get("state_not") == "unavailable"
+                            for item in objects))
 
     def test_missing_planner_keeps_chargers_without_inventing_plan_data(self):
         mapping = config(1)

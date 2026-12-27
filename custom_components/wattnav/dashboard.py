@@ -171,7 +171,7 @@ def async_register_dashboard_command(hass):
         return
 
     @websocket_api.websocket_command({
-        Required("type"): In({"wattnav/dashboard/config"}),
+        Required("type"): "wattnav/dashboard/config",
         Optional("language", default="en"): In({"en", "sv"}),
     })
     @websocket_api.async_response

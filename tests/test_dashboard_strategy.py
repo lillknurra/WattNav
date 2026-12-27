@@ -19,6 +19,14 @@ class Marker:
     def __init__(self, value=None, default=None):
         self.value, self.default = value, default
 
+    def __hash__(self):
+        return hash(self.value)
+
+    def __eq__(self, other):
+        if isinstance(other, Marker):
+            return self.value == other.value and self.default == other.default
+        return self.value == other
+
 
 class Permission:
     def __init__(self, allowed=None):
@@ -31,10 +39,29 @@ class Permission:
 
 
 def load_dashboard_module():
+    def websocket_command(schema):
+        # Contract of HA 2026.11.0: the schema is a mapping with a literal
+        # command string under the required "type" marker; decorators publish
+        # that string for async_register_command to index.
+        command = schema["type"]
+        if not isinstance(command, str):
+            raise TypeError("WebSocket command type must be a literal string")
+
+        def decorate(handler):
+            handler._ws_command = command
+            handler._ws_schema = schema
+            return handler
+        return decorate
+
+    def async_register_command(hass, handler):
+        hass.data.setdefault("websocket_commands", {})[handler._ws_command] = (
+            handler, handler._ws_schema
+        )
+
     ws = types.SimpleNamespace(
-        websocket_command=lambda schema: (lambda fn: fn),
+        websocket_command=websocket_command,
         async_response=lambda fn: fn,
-        async_register_command=Mock(),
+        async_register_command=async_register_command,
     )
     modules = {
         "probatio": types.SimpleNamespace(Required=lambda value: Marker(value),
@@ -206,11 +233,16 @@ class DashboardStrategyTests(unittest.TestCase):
         hass = types.SimpleNamespace(data={}, registry=registry,
             config_entries=types.SimpleNamespace(async_entries=lambda domain: [item]))
         self.module.async_register_dashboard_command(hass)
-        handler = self.module.websocket_api.async_register_command.call_args.args[1]
+        command = "wattnav/dashboard/config"
+        self.assertIn(command, hass.data["websocket_commands"])
+        handler, schema = hass.data["websocket_commands"][command]
+        self.assertEqual(schema["type"], command)
         admin = types.SimpleNamespace(permissions=Permission())
         connection = types.SimpleNamespace(user=admin, send_result=Mock())
         import asyncio
-        asyncio.run(handler(hass, connection, {"id": 1, "language": "en"}))
+        frontend_message = {"type": command, "id": 1, "language": "en"}
+        dispatched_handler, _ = hass.data["websocket_commands"][frontend_message["type"]]
+        asyncio.run(dispatched_handler(hass, connection, frontend_message))
         self.assertEqual(connection.send_result.call_args.args[0], 1)
         self.assertIn("select.entry_a_assignment", str(connection.send_result.call_args.args[1]))
 

@@ -62,7 +62,10 @@ def render(config):
                "missing": "saknas", "quality": "Datakvalitet", "measured": "Mättid",
                "observed": "HA-observation", "timestamp_source": "Tidsstämpelkälla",
                "latest_check": "Senaste källkontroll", "price_basis": "Prisunderlag",
-               "unknown": "okänd", "target": "Mål",
+               "unknown": "okänd", "target": "Mål", "soc": "SOC",
+               "strategy": "Strategi", "deadline": "Klar senast",
+               "confirm": "Bekräfta", "remove": "Ta bort",
+               "guest_mode": "Gästläge", "amount": "Mängd", "max_power": "Maxeffekt",
                "fresh": "Aktuell", "estimated": "Uppskattad mättid", "unknown_time": "Okänd mättid",
                "stale": "Inaktuell", "ambiguous": "Tvetydig", "invalid": "Ogiltig mättid",
                "grid_import": "Nätimport", "ev_power": "Billaddning", "budget": "Effektbudget",
@@ -86,7 +89,10 @@ def render(config):
                "missing": "missing", "quality": "Data quality", "measured": "Measured at",
                "observed": "HA observation", "timestamp_source": "Timestamp source",
                "latest_check": "Latest source check", "price_basis": "Price basis",
-               "unknown": "unknown", "target": "Target",
+               "unknown": "unknown", "target": "Target", "soc": "SOC",
+               "strategy": "Strategy", "deadline": "Ready by",
+               "confirm": "Confirm", "remove": "Remove",
+               "guest_mode": "Guest mode", "amount": "Amount", "max_power": "Max power",
                "fresh": "Current", "estimated": "Estimated time", "unknown_time": "Unknown time",
                "stale": "Stale", "ambiguous": "Ambiguous", "invalid": "Invalid time",
                "grid_import": "Grid import", "ev_power": "EV charging", "budget": "Power budget",
@@ -178,7 +184,7 @@ def render(config):
                   for key in CHARGER_OPTIONAL if key in raw}
         header_cards = [{"type": "heading", "heading": title, "heading_style": "title"}]
         if "assignment" in values:
-            header_cards.append(_entity_card([{"entity": values["assignment"], "name": text["vehicle"]}]))
+            header_cards.append(_entity_card([{"entity": values["assignment"], "name": ""}]))
         status_entities = [{"entity": values[key], "name": name}
                            for key, name in (("charger_status", text["status_label"]),
                                              ("connected", text["connection"]),
@@ -192,11 +198,6 @@ def render(config):
         if "assigned_soc" in values:
             known_cards.extend([
                 {"type": "markdown", "content": (
-                    "{% set soc = states('" + values["assigned_soc"] + "') %}"
-                    "{% if soc not in ['unknown', 'unavailable', 'none'] %}"
-                    "**SOC {{ soc }}%**{% else %}**SOC —**{% endif %}"
-                )},
-                {"type": "markdown", "content": (
                     "{% set e = '" + values["assigned_soc"] + "' %}"
                     + "{% set q = state_attr(e, 'data_quality') or 'unknown_timestamp' %}"
                     + text["quality"] + ": {% if q == 'fresh' %}" + text["fresh"]
@@ -208,35 +209,44 @@ def render(config):
                     + "{% else %}" + text["unknown"] + "{% endif %}"
                 )},
             ])
-        control_entities = [values[key] for key in ("target", "strategy") if key in values]
+        control_entities = [
+            {"entity": values[key], "name": text[label]}
+            for key, label in (("assigned_soc", "soc"), ("target", "target"),
+                               ("strategy", "strategy")) if key in values
+        ]
         if control_entities:
-            known_cards.append(_entity_card(control_entities, text["known"]))
+            known_cards.append(_entity_card(control_entities))
         if "strategy" in values and "deadline" in values:
             known_cards.append({"type": "conditional", "conditions": [_state_condition(values["strategy"], state="finish_by")],
-                                "card": _entity_card([values["deadline"]])})
+                                "card": _entity_card([{"entity": values["deadline"], "name": text["deadline"]}])})
         if "confirm" in values:
-            known_cards.append(_entity_card([values["confirm"]]))
+            known_cards.append(_entity_card([{"entity": values["confirm"], "name": text["confirm"]}]))
         if "remove_goal" in values:
             known_cards.append({"type": "conditional",
                                 "conditions": [_state_condition(values["remove_goal"], state_not="unavailable")],
-                                "card": _entity_card([values["remove_goal"]])})
+                                "card": _entity_card([{"entity": values["remove_goal"], "name": text["remove"]}])})
         known = ({"type": "conditional",
                   "conditions": [_state_condition(values["assignment_status"], state="known")],
                   "card": {"type": "vertical-stack", "cards": known_cards}}
                  if "assignment_status" in values else None)
         guest_cards = []
-        guest_entities = [values[key] for key in ("guest_mode", "guest_amount", "max_power", "strategy") if key in values]
+        guest_entities = [
+            {"entity": values[key], "name": text[label]}
+            for key, label in (("guest_mode", "guest_mode"), ("guest_amount", "amount"),
+                               ("max_power", "max_power"), ("strategy", "strategy"))
+            if key in values
+        ]
         if guest_entities:
             guest_cards.append(_entity_card(guest_entities, text["guest"]))
         if "strategy" in values and "deadline" in values:
             guest_cards.append({"type": "conditional", "conditions": [_state_condition(values["strategy"], state="finish_by")],
-                                "card": _entity_card([values["deadline"]])})
+                                "card": _entity_card([{"entity": values["deadline"], "name": text["deadline"]}])})
         if "confirm" in values:
-            guest_cards.append(_entity_card([values["confirm"]]))
+            guest_cards.append(_entity_card([{"entity": values["confirm"], "name": text["confirm"]}]))
         if "remove_goal" in values:
             guest_cards.append({"type": "conditional",
                                 "conditions": [_state_condition(values["remove_goal"], state_not="unavailable")],
-                                "card": _entity_card([values["remove_goal"]])})
+                                "card": _entity_card([{"entity": values["remove_goal"], "name": text["remove"]}])})
         guest = ({
             "type": "conditional",
             "conditions": [_state_condition(values["assignment_status"], state="guest")],
