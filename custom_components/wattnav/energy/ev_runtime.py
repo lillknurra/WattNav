@@ -1,7 +1,9 @@
 """Bounded local simulation and redacted summaries."""
 from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
-from .ev_inputs import prepare_scenario, next_quarter
+from datetime import datetime, timedelta
+from math import fsum
+from .validation import PriceHorizon
+from .ev_inputs import prepare_scenario, next_quarter, iso_time
 from .ev_planner import plan_ev
 
 
@@ -13,6 +15,7 @@ class AdvisorySnapshot:
     details: tuple = ()
     site_context: dict | None = None
     site_kw: float | None = None
+    prices: PriceHorizon | None = None
 
 
 def solve(prepared, now):
@@ -21,7 +24,7 @@ def solve(prepared, now):
     try:
         result = plan_ev(horizon, jobs, site_kw)
     except (ValueError, ArithmeticError):
-        return AdvisorySnapshot("invalid_inputs", now, details=details, site_context=context, site_kw=site_kw)
+        return AdvisorySnapshot("invalid_inputs", now, details=details, site_context=context, site_kw=site_kw, prices=horizon)
     if not details:
         status = "no_goals"
     elif not result.usable_price_slots:
@@ -32,7 +35,7 @@ def solve(prepared, now):
         status = "partial"
     else:
         status = "simulated"
-    return AdvisorySnapshot(status, now, result, details, context, site_kw)
+    return AdvisorySnapshot(status, now, result, details, context, site_kw, horizon)
 
 
 def simulate(entries, goals, settings, price_state, now, invalidated=None):
@@ -44,11 +47,38 @@ def simulate(entries, goals, settings, price_state, now, invalidated=None):
     return solve(prepared, now)
 
 
+def price_summary(horizon):
+    """Describe the exact accepted horizon, not the current HA sensor value."""
+    if horizon is None:
+        return None
+    known = [slot for slot in horizon.slots if slot.interval is not None]
+    spot = [slot.interval.spot_sek_kwh for slot in known]
+    revisions = [slot.snapshot_observed_at for slot in known]
+    return {
+        "source": horizon.source,
+        "area": horizon.area,
+        "slot_start_utc": horizon.slots[0].start.isoformat(),
+        "slot_minutes": 15,
+        "total_slots": len(horizon.slots),
+        "usable_price_slots": len(known),
+        "missing_price_slots": len(horizon.slots) - len(known),
+        "coverage_pct": round(100 * len(known) / len(horizon.slots), 1),
+        "spot_min_sek_kwh": min(spot, default=None),
+        "spot_max_sek_kwh": max(spot, default=None),
+        "spot_mean_sek_kwh": fsum(spot) / len(spot) if spot else None,
+        "negative_price_slots": sum(value < 0 for value in spot),
+        # Revision time records when prices were obtained/observed, not published.
+        "latest_price_observed_at_utc": max(revisions).isoformat() if revisions else None,
+        "oldest_price_observed_at_utc": min(revisions).isoformat() if revisions else None,
+    }
+
+
 def display_attributes(data):
     """Compact local slot matrix; no identifiers or raw upstream attributes."""
     result = data.result
     attrs = {"simulation_only": True, "goals": list(data.details),
-             "assumed_ev_budget_kw": data.site_kw, "equalizer_observation": data.site_context}
+             "assumed_ev_budget_kw": data.site_kw, "equalizer_observation": data.site_context,
+             "price_summary": price_summary(data.prices)}
     if result is None:
         return attrs
     aliases = [d["alias"] for d in data.details]
@@ -76,7 +106,65 @@ def display_attributes(data):
 
 
 def redacted(data):
-    return {"status": data.status if data else "unavailable",
-            "goal_count": len(data.details) if data else 0,
-            "goal_statuses": sorted(d["status"] for d in data.details) if data else [],
-            "simulation_only": True}
+    """Export bounded plan evidence; never copy provider data or local names.
+
+    Relative slots use the public market horizon. Energy goals and allocations
+    may still reveal charging habits, so the owner should review before sharing.
+    """
+    report = {"status": data.status if data else "unavailable",
+              "goal_count": len(data.details) if data else 0,
+              "goal_statuses": sorted(d["status"] for d in data.details) if data else [],
+              "simulation_only": True, "price_summary": None, "plan": None}
+    if not data:
+        return report
+    report["price_summary"] = price_summary(data.prices)
+    if data.prices is not None:
+        # Validated market prices only; null means missing, never a zero price.
+        # Both series are aligned to the same quarter-indexed public horizon.
+        report["spot_sek_kwh"] = [
+            slot.interval.spot_sek_kwh if slot.interval else None
+            for slot in data.prices.slots]
+        report["buy_sek_kwh"] = [
+            slot.interval.buy_sek_kwh if slot.interval else None
+            for slot in data.prices.slots]
+    result = data.result
+    if result is None:
+        return report
+
+    start = next_quarter(data.checked_at)
+    aliases = {detail["alias"]: f"EV {index}" for index, detail in enumerate(data.details, 1)}
+    goals, schedule = [], {}
+    for detail in data.details:
+        alias = detail["alias"]
+        rows = [a for a in result.allocations if a.alias == alias]
+        eligible = alias in result.unmet_kwh
+        priced = eligible and bool(result.usable_price_slots)
+        goal = {
+            "alias": aliases[alias],
+            "status": detail["status"],
+            "energy_needed_kwh": detail["required_kwh"],
+            "required": detail.get("required"),
+            "max_kw": detail.get("max_kw"),
+            "planned_kwh": fsum(a.kwh for a in rows) if priced else None,
+            "unmet_kwh": result.unmet_kwh[alias] if eligible else None,
+            "estimated_cost_sek": fsum(a.kwh * a.price_sek_kwh for a in rows) if priced else None,
+        }
+        # The number of eligible whole quarters suffices to check a deadline.
+        # Omit exact departure and confirmation timestamps.
+        if detail.get("departure"):
+            goal["deadline_slot_exclusive"] = max(0, min(
+                len(data.prices.slots) if data.prices else 0,
+                (iso_time(detail["departure"]) - start) // timedelta(minutes=15)))
+        goals.append(goal)
+        for allocation in rows:
+            index = str((allocation.start - start) // timedelta(minutes=15))
+            schedule.setdefault(index, {})[aliases[alias]] = allocation.kwh
+    report["plan"] = {
+        "assumed_ev_budget_kw": data.site_kw,
+        "price_basis": result.price_basis,
+        "planned_kwh": fsum(a.kwh for a in result.allocations) if result.usable_price_slots and result.unmet_kwh else None,
+        "estimated_cost_sek": result.total_cost_sek if result.usable_price_slots and result.unmet_kwh else None,
+        "goals": goals,
+        "schedule_kwh_by_slot": dict(sorted(schedule.items(), key=lambda item: int(item[0]))),
+    }
+    return report

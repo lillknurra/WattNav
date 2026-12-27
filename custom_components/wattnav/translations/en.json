@@ -94,6 +94,13 @@
           "price_format": "Price format",
           "site_kw": "Simulated total EV power budget (kW)",
           "horizon_hours": "Planning horizon (hours)"
+        },
+        "data_description": {
+          "price_format": "Use the official Nord Pool integration for automatic prices, or select a supported sensor format.",
+          "price_area": "Choose the delivery area configured in Nord Pool.",
+          "price_source": "Leave empty for Nord Pool; only the sensor formats require a sensor.",
+          "site_kw": "An assumed aggregate charging budget for simulation, not spare electrical capacity.",
+          "horizon_hours": "Only known future quarter-hour prices are used."
         }
       }
     },
@@ -426,6 +433,13 @@
           "price_format": "Price format",
           "site_kw": "Simulated total EV power budget (kW)",
           "horizon_hours": "Planning horizon (hours)"
+        },
+        "data_description": {
+          "price_format": "Use the official Nord Pool integration for automatic prices, or select a supported sensor format.",
+          "price_area": "Choose the delivery area configured in Nord Pool.",
+          "price_source": "Leave empty for Nord Pool; only the sensor formats require a sensor.",
+          "site_kw": "An assumed aggregate charging budget for simulation, not spare electrical capacity.",
+          "horizon_hours": "Only known future quarter-hour prices are used."
         }
       },
       "planner_menu": {
@@ -434,7 +448,8 @@
           "planner_settings": "Price source and budget",
           "planner_select": "Set or reconfirm charging goal",
           "planner_remove": "Remove charging goal"
-        }
+        },
+        "description": "Set or reconfirm a goal for an assigned, connected charger. Existing settings are preserved. Simulation only."
       },
       "planner_select": {
         "title": "Choose charger",

@@ -185,7 +185,16 @@ summary. A measured fresh SOC can extend an owner-confirmed same observed
 connection up to 48 h, but manual estimates still expire after 45 min and
 expired/invalidated confirmations never revive automatically. Existing price
 settings may be changed in options; no forced migration or helper dependencies.
-Actual price integration/HA and charger behavior require live verification.
+0.3.1 owner field test confirmed partial nonzero price coverage, but uncovered
+the missing planner_menu options handler and untranslated frontend labels.
+0.3.2 fixes handler dispatch, provides readable selector fallback labels and
+expands anonymous diagnostics to accepted market-price intervals, observation
+times, spot statistics and relative per-goal simulation results. Distinguish
+coverage from price correctness; use the downloaded report to compare against
+the official Nord Pool action and verify cost, budget and deadlines. Actual HA
+rendering and live price/goal verification remain pending. The report excludes
+local names, identifiers, actual SOC and meter telemetry; review simulated
+energy/departure information before sharing.
 Battery planner EO-2 and household Shadow Mode remain separate future tasks.
 No control or real electrical safety limits are established.
 

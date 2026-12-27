@@ -45,6 +45,11 @@ class FlowTranslationsTests(unittest.TestCase):
             self.assertEqual(set(data["config"]["step"]["ev_advisory"]["data"]), settings)
             steps = data["options"]["step"]
             self.assertEqual(set(steps["planner_settings"]["data"]), settings)
+            for form in (data["config"]["step"]["ev_advisory"], steps["planner_settings"]):
+                self.assertEqual(set(form["data_description"]), settings)
+                for key in settings:
+                    self.assertTrue(form["data_description"][key])
+                    self.assertNotEqual(form["data"][key], key)
             self.assertEqual(set(steps["planner_menu"]["menu_options"]),
                              {"planner_settings", "planner_select", "planner_remove"})
             common = {"max_kw","departure","required","confirm"}

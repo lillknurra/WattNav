@@ -94,6 +94,13 @@
           "price_format": "Prisformat",
           "site_kw": "Simulerad total laddeffekt (kW)",
           "horizon_hours": "Planeringshorisont (timmar)"
+        },
+        "data_description": {
+          "price_format": "Välj officiell Nord Pool för automatisk prishämtning, eller ett kompatibelt sensorformat.",
+          "price_area": "Välj elprisområdet som är konfigurerat i Nord Pool.",
+          "price_source": "Lämna tomt för Nord Pool; endast sensorformaten kräver en sensor.",
+          "site_kw": "Antagen gemensam laddeffekt för simulering, inte fysisk ledig kapacitet.",
+          "horizon_hours": "Endast kända framtida kvartspriser används."
         }
       }
     },
@@ -426,6 +433,13 @@
           "price_format": "Prisformat",
           "site_kw": "Simulerad total laddeffekt (kW)",
           "horizon_hours": "Planeringshorisont (timmar)"
+        },
+        "data_description": {
+          "price_format": "Välj officiell Nord Pool för automatisk prishämtning, eller ett kompatibelt sensorformat.",
+          "price_area": "Välj elprisområdet som är konfigurerat i Nord Pool.",
+          "price_source": "Lämna tomt för Nord Pool; endast sensorformaten kräver en sensor.",
+          "site_kw": "Antagen gemensam laddeffekt för simulering, inte fysisk ledig kapacitet.",
+          "horizon_hours": "Endast kända framtida kvartspriser används."
         }
       },
       "planner_menu": {
@@ -434,7 +448,8 @@
           "planner_settings": "Priskälla och effektbudget",
           "planner_select": "Ange eller bekräfta laddmål",
           "planner_remove": "Ta bort laddmål"
-        }
+        },
+        "description": "Ange eller bekräfta laddmål för tilldelade, anslutna laddboxar. Befintliga inställningar bevaras. Endast simulering."
       },
       "planner_select": {
         "title": "Välj laddbox",

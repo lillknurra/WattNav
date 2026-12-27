@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.1, experimentell)
+# Simulerad laddplan (0.3.2, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -104,6 +104,11 @@ Utvecklarverktyg → Tillstånd finns:
 - `unmet_kwh`: resterande energi som inte ryms i simuleringen.
 - `price_basis`: `marginal_buy` eller `spot_only`.
 - `missing_price_slots` / `usable_price_slots`: täckning i vald horisont.
+- `price_summary`: antal kända/saknade kvartar, pristäckning, min/max/medel
+  för kända spotpriser, antal negativa priser och senaste/äldsta observation
+  för prisrevisioner som faktiskt används. Observationen är tid för lyckad
+  hämtning från Nord Pool eller HA-källans observation, inte marknadens
+  publiceringstid. Cache kan innebära att tiden är äldre än planberäkningen.
 - `schedule`: rader per aktiv kvart räknat från `slot_start_utc`.
   `slot_columns` beskriver kolumnerna (pris samt kWh per anonym plats).
   Visningsvärden avrundas; de är inte strömbörvärden.
@@ -142,7 +147,41 @@ HA-observationer bevisar inte fordonets identitet eller mättid. Resultaten
 är lokala, inte styrsignaler. Dela endast nedladdad, redigerad diagnostik;
 planattribut innehåller lokala namn och energimål.
 
+## Verifiera med diagnostik
+
+Öppna Laddplaneringens enhet och välj **Ladda ner diagnostikdata**. Från 0.3.2
+innehåller WattNav-delen följande även utan mål:
+
+- `price_summary` med källa, område, start i UTC, antal kvartar och statistik.
+- `spot_sek_kwh` och `buy_sek_kwh`: validerade priser i kvartordning från
+  `slot_start_utc`. Index 0 är första hela kvart, index 1 nästa. Saknade
+  värden är null, inte noll. Nord Pool levererar spot exklusive moms.
+- `plan`: simulerad budget, vald prisbas, total energi och kostnad, anonym
+  sammanställning per EV 1/EV 2 osv. samt `schedule_kwh_by_slot` (0-baserade
+  kvartindex). `deadline_slot_exclusive` är antal hela kvartar före avresa,
+  begränsat till horisonten. Ingen exakt avrese- eller bekräftelsetid sparas i
+  rapporten. Kostnad/planerad energi är null när underlag för beräkning saknas.
+
+Jämför kända spotpriser med HA-åtgärdens `nordpool.get_prices_for_date`
+svar för samma elprisområde och datum, dividerat med 1000. Kontrollera att
+luckor inte innehåller allokeringar; varje kvarts sammanlagda kWh får högst
+vara den simulerade budgeten gånger 0,25. Kontrollera per bil energibehov,
+underskott, kostnad och att inga kvartar ligger efter vald avresa.
+Börja med en ansluten bil, följ sedan upp med flera faktiska anslutningar.
+Ingen verklig laddning behöver ändras för att verifiera simuleringen.
+
+Rapporten innehåller inte lokala fordons-/laddboxnamn, konfigurations-ID,
+uppmätt SOC eller Lastvaktens mätvärden. Planerad energi, relativa tider och
+eventuella egna marginalpriser kan ändå avslöja laddvanor. Granska filen före
+delning; lägg aldrig en verklig diagnostikfil i det publika repot.
+
 ## Återställning
+
+0.3.2 ändrar inte konfigurationspostens format; ingen migration eller ny
+konfiguration behövs. Vid nedgradering till 0.3.1 återkommer det kända
+menyfelet. Efter uppgradering starta om HA och gör hård omladdning av
+webbläsaren för att ladda de uppdaterade översättningarna. Om råa fältnamn
+fortfarande visas, rapportera HA/frontend-version och skärmbild.
 
 Byt tillbaka till tidigare sensorformat innan nedgradering till 0.3.0, eller ta bort endast planeringsposten före nedgradering till 0.2.1 eller återställ
 en HA-backup från före uppgraderingen. Övriga WattNav-poster påverkas inte
