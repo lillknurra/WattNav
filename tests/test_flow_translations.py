@@ -68,7 +68,7 @@ class FlowTranslationsTests(unittest.TestCase):
             self.assertTrue(all(k in data["entity"]["number"] for k in (
                 "ev_site_budget_control", "ev_target_control", "ev_guest_amount_control",
                 "ev_charger_power_cap")))
-            self.assertEqual(set(data["entity"]["select"]["ev_strategy_control"]["options"]),
+            self.assertEqual(set(data["entity"]["select"]["ev_strategy_control"]["state"]),
                              {"economic", "finish_by", "asap"})
 
             self.assertEqual(set(data["selector"]["planner_price_format"]["options"]),

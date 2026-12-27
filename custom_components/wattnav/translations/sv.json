@@ -399,15 +399,15 @@
       "charger_assignment": {"name": "Biltilldelning"},
       "ev_strategy_control": {
         "name": "Laddstrategi",
-        "options": {"economic": "Ekonomisk", "finish_by": "Färdig senast", "asap": "Snarast möjligt"}
+        "state": {"economic": "Ekonomisk", "finish_by": "Färdig senast", "asap": "Snarast möjligt"}
       },
       "ev_guest_mode_control": {
         "name": "Gästbilens måltyp",
-        "options": {"energy": "Energi (kWh)", "duration": "Tid (timmar)"}
+        "state": {"energy": "Energi (kWh)", "duration": "Tid (timmar)"}
       },
       "ev_horizon_control": {
         "name": "Planeringshorisont",
-        "options": {"24": "24 timmar", "48": "48 timmar"}
+        "state": {"24": "24 timmar", "48": "48 timmar"}
       }
     }
   },

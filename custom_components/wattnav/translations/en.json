@@ -399,15 +399,15 @@
       "charger_assignment": {"name": "Vehicle assignment"},
       "ev_strategy_control": {
         "name": "Charging strategy",
-        "options": {"economic": "Economic", "finish_by": "Finish by", "asap": "As soon as possible"}
+        "state": {"economic": "Economic", "finish_by": "Finish by", "asap": "As soon as possible"}
       },
       "ev_guest_mode_control": {
         "name": "Guest goal type",
-        "options": {"energy": "Energy (kWh)", "duration": "Duration (hours)"}
+        "state": {"energy": "Energy (kWh)", "duration": "Duration (hours)"}
       },
       "ev_horizon_control": {
         "name": "Planning horizon",
-        "options": {"24": "24 hours", "48": "48 hours"}
+        "state": {"24": "24 hours", "48": "48 hours"}
       }
     }
   },
