@@ -1,5 +1,6 @@
 """HA-independent adapter/regression cases; all data synthetic."""
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import sys
 import types
@@ -230,6 +231,98 @@ class AdapterTests(unittest.TestCase):
         invalid = simulate([c], {"A": goal}, settings(), price_state(unit="EUR"), NOW)
         self.assertEqual(invalid.status, "invalid_inputs")
         self.assertIsNone(invalid.result)
+
+    def test_diagnostics_price_counts_actual_observation_and_signed_values(self):
+        state = price_state(fmt="raw_spot", observed=NOW - timedelta(minutes=10), n=3)
+        rows = state.attributes["raw_today"]
+        rows[0]["value"] = -.1
+        rows[1]["value"] = 0
+        rows[2]["value"] = .4
+        report = redacted(simulate([], {}, settings("raw_spot"), state, NOW))
+        summary = report["price_summary"]
+        self.assertEqual(report["status"], "no_goals")
+        self.assertEqual((summary["usable_price_slots"], summary["missing_price_slots"]), (3, 93))
+        self.assertEqual(summary["negative_price_slots"], 1)
+        self.assertEqual(summary["spot_min_sek_kwh"], -.1)
+        self.assertEqual(summary["spot_max_sek_kwh"], .4)
+        self.assertAlmostEqual(summary["spot_mean_sek_kwh"], .1)
+        self.assertEqual(summary["latest_price_observed_at_utc"], (NOW-timedelta(minutes=10)).isoformat())
+        self.assertEqual(report["spot_sek_kwh"][:4], [-.1, 0, .4, None])
+        self.assertTrue(all(x is None for x in report["buy_sek_kwh"]))
+        self.assertIsNone(report["plan"]["estimated_cost_sek"])
+        self.assertNotIn("sensor.synthetic", json.dumps(report))
+
+    def test_diagnostics_missing_and_invalid_are_not_zero_prices(self):
+        report = redacted(simulate([], {}, settings(), None, NOW))
+        summary = report["price_summary"]
+        self.assertEqual(summary["usable_price_slots"], 0)
+        self.assertEqual(summary["missing_price_slots"], 96)
+        for key in ("spot_min_sek_kwh", "spot_max_sek_kwh", "spot_mean_sek_kwh",
+                    "latest_price_observed_at_utc"):
+            self.assertIsNone(summary[key])
+        self.assertTrue(all(p is None for p in report["spot_sek_kwh"]))
+        invalid = redacted(simulate([], {}, settings(), price_state(unit="EUR"), NOW))
+        self.assertIsNone(invalid["price_summary"])
+        self.assertIsNone(invalid["plan"])
+        self.assertIsNone(redacted(None)["plan"])
+
+    def test_diagnostics_anonymous_multi_vehicle_schedule_cost_and_deadline(self):
+        v = vehicle("private-vehicle")
+        a, b = charger("private-charger", v.entry_id), charger("private-guest")
+        entries = [v, a, b]
+        goals = {a.entry_id: validate_goal(known_input(), a, entries, NOW, True),
+                 b.entry_id: validate_goal(guest_input(required=False, guest_amount=6), b, entries, NOW, False)}
+        state = price_state("raw_spot", n=8)
+        state.attributes["raw_today"][0]["value"] = -.25
+        snapshot = simulate(entries, goals, settings("raw_spot"), state, NOW)
+        report = redacted(snapshot)
+        encoded = json.dumps(report, allow_nan=False)
+        for secret in ("private-", "Local", "confirmed_at", "manual_soc", "target_pct",
+                       "vehicle", "charger", "import_kw", "source_device", "sensor.synthetic"):
+            self.assertNotIn(secret, encoded)
+        plan = report["plan"]
+        self.assertEqual(plan["price_basis"], "spot_only")
+        self.assertEqual({g["alias"] for g in plan["goals"]}, {"EV 1", "EV 2"})
+        self.assertTrue(all(g["deadline_slot_exclusive"] == 8 for g in plan["goals"]))
+        self.assertTrue(all(sum(row.values()) <= 1.00001
+                            for row in plan["schedule_kwh_by_slot"].values()))
+        cost = sum(sum(row.values()) * report["spot_sek_kwh"][int(i)]
+                   for i, row in plan["schedule_kwh_by_slot"].items())
+        self.assertAlmostEqual(cost, plan["estimated_cost_sek"])
+        for goal in plan["goals"]:
+            self.assertAlmostEqual(goal["planned_kwh"] + goal["unmet_kwh"], goal["energy_needed_kwh"])
+            self.assertTrue(all(int(i) < goal["deadline_slot_exclusive"]
+                                for i, row in plan["schedule_kwh_by_slot"].items() if goal["alias"] in row))
+
+    def test_diagnostics_inactive_goal_not_false_zero(self):
+        c = charger("A")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        report = redacted(simulate([charger("A", plugged=False)], {"A": goal},
+                                   settings(), price_state(), NOW))
+        result = report["plan"]["goals"][0]
+        self.assertEqual(result["status"], "connection_unconfirmed")
+        self.assertIsNone(result["planned_kwh"])
+        self.assertIsNone(result["energy_needed_kwh"])
+        self.assertEqual(report["plan"]["schedule_kwh_by_slot"], {})
+
+
+class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_diagnostic_entry_wrapper_preserves_no_goals_price_evidence(self):
+        from offline_ev_advisory.diagnostics import async_get_config_entry_diagnostics
+        snapshot = simulate([], {}, settings(), price_state(), NOW)
+        planner_entry = entry("private-entry", "ev_advisory",
+                              data={"settings": {"price_source": "private-entity"}},
+                              options={"private": "private-options"}, snapshot=snapshot)
+        output = await async_get_config_entry_diagnostics(None, planner_entry)
+        self.assertEqual(output["version"], "0.3.2")
+        self.assertEqual(output["provider"], "ev_advisory")
+        self.assertTrue(output["last_update_success"])
+        self.assertEqual(output["goal_count"], 0)
+        self.assertEqual(output["price_summary"]["usable_price_slots"], 8)
+        self.assertNotIn("private-", json.dumps(output, allow_nan=False))
+        planner_entry.runtime_data.last_update_success = False
+        output = await async_get_config_entry_diagnostics(None, planner_entry)
+        self.assertFalse(output["last_update_success"])
 
 
 if __name__ == "__main__":

@@ -140,6 +140,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await adapter.async_horizon(settings(), NOW + timedelta(minutes=16))
         self.assertEqual(len(h.services.calls), 3)
 
+    async def test_diagnostics_from_native_response_and_cached_revision(self):
+        from offline_nordpool.energy.ev_runtime import solve, redacted
+        h = hass(entry())
+        h.services.days = {DAY: response(DAY), DAY + timedelta(days=1): RuntimeError("unpublished")}
+        adapter = NordPoolPrices(h)
+        for now in (NOW, NOW + timedelta(minutes=1)):
+            horizon = await adapter.async_horizon(settings(), now)
+            report = redacted(solve((horizon, (), 11, (), {}), now))
+            summary = report["price_summary"]
+            self.assertEqual(summary["source"], "ha_nordpool_service")
+            self.assertEqual(summary["area"], AREA)
+            self.assertEqual(summary["total_slots"], 192)
+            self.assertEqual(summary["usable_price_slots"], len(slots(horizon)))
+            self.assertAlmostEqual(summary["spot_mean_sek_kwh"], -.1273)
+            self.assertEqual(summary["latest_price_observed_at_utc"], NOW.isoformat())
+            self.assertEqual(len(report["spot_sek_kwh"]), 192)
+            self.assertEqual(report["spot_sek_kwh"][0], -.1273)
+            self.assertIsNone(report["spot_sek_kwh"][-1])
+            self.assertNotIn(ENTRY, str(report))
+        self.assertEqual(len(h.services.calls), 2)
+
     async def test_today_failure_does_not_invalidate_tomorrow(self):
         h = hass(entry())
         h.services.days = {DAY: RuntimeError("failed"), DAY + timedelta(days=1): response(DAY + timedelta(days=1))}

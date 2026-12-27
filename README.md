@@ -2,7 +2,7 @@
 
 **Intelligent home energy management for Home Assistant.**
 
-> **Experimental v0.3.1:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
+> **Experimental v0.3.2:** Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer via existing HA entities; no charger,
 > inverter, battery or vehicle control. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
@@ -21,10 +21,10 @@ Requires Home Assistant 2026.11.0 or newer (target test version: 2026.12.2).
 Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
-Pre-release entity if disabled and turn the switch on. After v0.3.1 is published,
-select tag 0.3.1 (not a commit SHA). If already installed from a commit, use the
+Pre-release entity if disabled and turn the switch on. After v0.3.2 is published,
+select tag 0.3.2 (not a commit SHA). If already installed from a commit, use the
 update or version picker to install the tag explicitly. Verify that both
-installed and latest versions show 0.3.1; keep prereleases enabled while testing
+installed and latest versions show 0.3.2; keep prereleases enabled while testing
 experimental builds.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -108,7 +108,7 @@ assignments and user-disabled entities are retained. The change reloads this
 entry only. After an integration upgrade, restart HA and hard-refresh your
 browser if dialog labels show internal keys (HA frontend caches translations).
 
-### Simulated EV charging plan (0.3.1)
+### Simulated EV charging plan (0.3.2)
 
 Add **EV planning / Laddplanering** as a separate entry. Choose official Nord Pool (automatically found for the selected area; no sensor or helper required) or an existing compatible HA price sensor, price format and area, a manually assumed aggregate EV AC power
 budget and 24/48-hour horizon. No new vendor access is required. Assign cars or
@@ -125,6 +125,10 @@ See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
 formats, the local plan view, reconfirmation rules and limitations. The
 Equalizer reports measured observations separately; no spare headroom or
 phase constraints are calculated from it. Existing protection remains in charge.
+Download the planner diagnostic to compare accepted quarter prices, observed
+price revision times, coverage and anonymous per-goal simulated allocations.
+Review the report before sharing: energy/deadline patterns and custom marginal
+prices may reveal charging habits. No real telemetry belongs in public Git.
 
 ### Entities and privacy
 

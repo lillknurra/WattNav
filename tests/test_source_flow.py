@@ -1,5 +1,6 @@
 """Exercise the actual options-flow routing with offline HA/selector doubles."""
 import importlib
+import json
 from pathlib import Path
 import sys
 import types
@@ -19,11 +20,31 @@ class FlowBase:
     def _abort_if_unique_id_configured(self):
         pass
 
+    def _require_step(self, step_id):
+        # Mirror HA's dispatch contract; previously this double accepted
+        # a menu step without a handler and missed the runtime failure.
+        if not callable(getattr(self, f"async_step_{step_id}", None)):
+            raise ValueError(f"Handler doesn't support step {step_id}")
+
     def async_show_menu(self, **kwargs):
+        self._require_step(kwargs["step_id"])
+        for step in kwargs["menu_options"]:
+            self._require_step(step)
         return {"type": "menu", **kwargs}
 
     def async_show_form(self, **kwargs):
+        self._require_step(kwargs["step_id"])
         return {"type": "form", **kwargs}
+
+    async def dispatch(self, result, input_data):
+        step = result["step_id"]
+        self._require_step(step)
+        if result["type"] == "menu":
+            step = input_data["next_step_id"]
+            if step not in result["menu_options"]:
+                raise ValueError("Invalid menu choice")
+            input_data = None
+        return await getattr(self, f"async_step_{step}")(input_data)
 
     def async_create_entry(self, **kwargs):
         return {"type": "create_entry", **kwargs}
@@ -120,9 +141,13 @@ class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
         option = module.WattNavOptionsFlow()
         option.hass = flow.hass
         option.config_entry = types.SimpleNamespace(data=out["data"], options={"goals": {"x": {"private": True}}})
-        self.assertEqual((await option.async_step_init())["menu_options"],
+        menu = await option.async_step_init()
+        self.assertEqual(menu["menu_options"],
                          ["planner_settings", "planner_select", "planner_remove"])
-        edit = await option.async_step_planner_settings({**data, "site_kw": 5})
+        self.assertEqual(await option.async_step_planner_menu(), menu)
+        form = await option.dispatch(menu, {"next_step_id": "planner_settings"})
+        self.assertEqual(form["step_id"], "planner_settings")
+        edit = await option.dispatch(form, {**data, "site_kw": 5})
         self.assertEqual(edit["data"]["settings"]["site_kw"], 5)
         self.assertEqual(edit["data"]["goals"], option.config_entry.options["goals"])
         self.assertEqual(option.config_entry.data["settings"]["site_kw"], 4)
@@ -138,14 +163,19 @@ class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
         option = module.WattNavOptionsFlow()
         option.config_entry = types.SimpleNamespace(data={"provider":"ev_advisory"}, options={})
         option.hass = types.SimpleNamespace(config_entries=types.SimpleNamespace(async_entries=lambda _: [c]), config=types.SimpleNamespace(time_zone="Europe/Stockholm"))
-        self.assertEqual((await option.async_step_planner_select({"charger":"A"}))["step_id"], "planner_guest")
+        menu = await option.async_step_init()
+        select = await option.dispatch(menu, {"next_step_id": "planner_select"})
+        form = await option.dispatch(select, {"charger": "A"})
+        self.assertEqual(form["step_id"], "planner_guest")
         data = guest_input(departure=(now + timedelta(hours=2)).isoformat())
         invalid = await option.async_step_planner_guest({**data, "confirm":False})
         self.assertEqual(invalid["errors"]["base"], "invalid_planner_goal")
-        saved = await option.async_step_planner_guest(data)
+        saved = await option.dispatch(form, data)
         self.assertEqual(saved["data"]["goals"]["A"]["assignment"], "guest")
         option.config_entry.options = saved["data"]
-        result = await option.async_step_planner_remove({"charger":"A"})
+        menu = await option.async_step_init()
+        remove = await option.dispatch(menu, {"next_step_id": "planner_remove"})
+        result = await option.dispatch(remove, {"charger": "A"})
         self.assertEqual(result["data"]["goals"], {})
         c.options["assignment"] = "unassigned"
         self.assertEqual((await option.async_step_planner_guest(data))["reason"], "invalid_planner_charger")
@@ -160,11 +190,14 @@ class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
         option = module.WattNavOptionsFlow()
         option.config_entry = types.SimpleNamespace(data={"provider":"ev_advisory"}, options={})
         option.hass = types.SimpleNamespace(config_entries=types.SimpleNamespace(async_entries=lambda _: [c,v]), config=types.SimpleNamespace(time_zone="Europe/Stockholm"))
-        self.assertEqual((await option.async_step_planner_select({"charger":"A"}))["step_id"], "planner_known")
+        menu = await option.async_step_init()
+        select = await option.dispatch(menu, {"next_step_id": "planner_select"})
+        form = await option.dispatch(select, {"charger": "A"})
+        self.assertEqual(form["step_id"], "planner_known")
         data = known_input(departure=(now + timedelta(hours=2)).isoformat(), manual_soc=50)
         rejected = await option.async_step_planner_known({**data, "target_pct": 90})
         self.assertEqual(rejected["errors"]["base"], "planner_charge_limit")
-        saved = await option.async_step_planner_known(data)
+        saved = await option.dispatch(form, data)
         self.assertEqual(saved["data"]["profiles"]["V"]["capacity_kwh"], 40)
         option.config_entry.options = saved["data"]
         await option.async_step_planner_select({"charger":"A"})
@@ -196,3 +229,20 @@ class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(module, "configured_areas", return_value=("SE4",)), patch.object(
                 module, "eligible_entries", return_value=()):
             self.assertEqual((await flow.async_step_ev_advisory(data))["errors"]["base"], "invalid_planner_settings")
+
+    async def test_planner_selector_fallbacks_match_translations(self):
+        module = load_flow()
+        for language, expected in (("sv-SE", "sv"), ("en", "en"), ("de", "en")):
+            hass = types.SimpleNamespace(config=types.SimpleNamespace(language=language))
+            translations = json.loads((ROOT / "translations" / f"{expected}.json").read_text())
+            for key in ("planner_price_format", "planner_guest_mode"):
+                selector = module.planner_selector(hass, key)
+                self.assertEqual(selector["translation_key"], key)
+                self.assertEqual({o["value"]: o["label"] for o in selector["options"]},
+                                 translations["selector"][key]["options"])
+
+    async def test_planner_menu_rejects_nonplanner_entry(self):
+        module = load_flow()
+        option = module.WattNavOptionsFlow()
+        option.config_entry = types.SimpleNamespace(data={"provider": "easee"})
+        self.assertEqual((await option.async_step_planner_menu())["reason"], "options_not_supported")

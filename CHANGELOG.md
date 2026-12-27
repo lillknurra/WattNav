@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2 - 2026-12-27 (experimental)
+
+- Fix the missing EV advisory options menu handler exposed in real HA 2026.12.3.
+  Preserve existing configuration, goals, profiles, assignments and entity IDs.
+- Retain English/Swedish translations and add readable selector fallback labels
+  and field explanations; validate exact flow-step dispatch and translation
+  coverage offline. Actual frontend rendering still requires owner verification.
+- Report accepted quarter prices, coverage, signed spot statistics and actual
+  contributing revision observation times even before goals are configured.
+  Export bounded anonymous per-goal energy, cost, deficit and relative slot
+  allocations; no vehicle/charger names, source identifiers, actual SOC,
+  confirmation timestamps or Equalizer measurements. Review before sharing.
+- No changes to the optimization objectives or hardware control. Field-test
+  actual prices and goal configuration after approved release.
+
 ## 0.3.1 - 2026-12-27 (experimental)
 
 - Discover the official Nord Pool HA integration for the chosen area; use its

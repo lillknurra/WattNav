@@ -306,11 +306,35 @@ def number(minimum, maximum, step=1, unit=None):
     return NumberSelector(NumberSelectorConfig(**config))
 
 
+# Explicit human-readable fallback labels are kept in sync with the shipped
+# selector translations. HA still uses translation_key for the frontend locale.
+# This avoids showing raw option tokens while a freshly updated frontend loads.
+PLANNER_LABELS = {
+    "planner_price_format": {
+        "nordpool": ("Nord Pool (official HA integration)", "Nord Pool (officiell HA-integration)"),
+        "explicit": ("WattNav price attributes (SEK/kWh)", "WattNav-prisattribut (SEK/kWh)"),
+        "raw_spot": ("Raw spot prices excl. VAT", "Råa spotpriser exkl. moms"),
+    },
+    "planner_guest_mode": {
+        "energy": ("Energy (kWh)", "Energi (kWh)"),
+        "duration": ("Duration at selected power (h)", "Tid vid vald effekt (h)"),
+    },
+}
+
+
+def planner_selector(hass, key):
+    language = getattr(hass.config, "language", "en")
+    index = int(isinstance(language, str) and language.lower().split("-")[0] == "sv")
+    return SelectSelector(SelectSelectorConfig(
+        options=[SelectOptionDict(value=value, label=labels[index])
+                 for value, labels in PLANNER_LABELS[key].items()],
+        translation_key=key))
+
+
 def planner_schema(hass):
     areas = configured_areas(hass)
     return vol.Schema({
-        vol.Required("price_format", default="nordpool" if areas else "explicit"): SelectSelector(
-            SelectSelectorConfig(options=["nordpool", "explicit", "raw_spot"], translation_key="planner_price_format")),
+        vol.Required("price_format", default="nordpool" if areas else "explicit"): planner_selector(hass, "planner_price_format"),
         vol.Required("price_area", **({"default": areas[0]} if len(areas) == 1 else {})): TextSelector(),
         vol.Optional("price_source"): EntitySelector(EntitySelectorConfig(domain="sensor")),
         vol.Required("site_kw", default=11): number(.1, 100, .1, "kW"),
@@ -319,7 +343,7 @@ def planner_schema(hass):
     })
 
 
-def goal_schema(known):
+def goal_schema(hass, known):
     fields = {
         vol.Required("max_kw", default=11): number(.1, 100, .1, "kW"),
         vol.Optional("departure"): DateTimeSelector(),
@@ -335,8 +359,7 @@ def goal_schema(known):
         })
     else:
         fields.update({
-            vol.Required("guest_mode"): SelectSelector(SelectSelectorConfig(
-                options=["energy", "duration"], translation_key="planner_guest_mode")),
+            vol.Required("guest_mode"): planner_selector(hass, "planner_guest_mode"),
             vol.Required("guest_amount"): number(.1, 250, .1),
         })
     return vol.Schema(fields)
@@ -348,13 +371,19 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         provider = self.config_entry.data.get("provider")
         if provider == "ev_advisory":
-            return self.async_show_menu(step_id="planner_menu", menu_options=[
-                "planner_settings", "planner_select", "planner_remove"])
+            return await self.async_step_planner_menu(user_input)
         if provider == "easee":
             return self.async_show_menu(step_id="init", menu_options=["assignment", "easee_sources"])
         if provider in ("stellantis", "equalizer"):
             return await self._source_step(provider, None)
         return self.async_abort(reason="options_not_supported")
+
+    async def async_step_planner_menu(self, user_input=None):
+        """HA dispatches a menu using its returned step_id; keep a real handler."""
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        return self.async_show_menu(step_id="planner_menu", menu_options=[
+            "planner_settings", "planner_select", "planner_remove"])
 
     def _planner_entries(self):
         return self.hass.config_entries.async_entries(DOMAIN)
@@ -466,7 +495,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                         break
                 except ValueError:
                     continue
-        schema = self.add_suggested_values_to_schema(goal_schema(known), suggested)
+        schema = self.add_suggested_values_to_schema(goal_schema(self.hass, known), suggested)
         return self.async_show_form(step_id="planner_known" if known else "planner_guest",
                                     errors=errors, data_schema=schema)
 
