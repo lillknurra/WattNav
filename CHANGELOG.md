@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.4 - 2026-12-27 (experimental prerelease)
+
+- Package a Home Assistant Custom Dashboard Strategy and shared dependency-free
+  Python generator; retain the existing CLI as a compatibility wrapper.
+- Register one packaged frontend resource across WattNav config entries and
+  remove the registration only after the final entry unloads. Use an
+  authenticated HA WebSocket and stable entity-registry unique IDs for dynamic
+  charger, planner and Equalizer mapping; omit incomplete entities.
+- Generate compact responsive native-card views for energy, charger assignment,
+  SOC quality, simulated summary, quarter prices, profiles and diagnostics.
+  Preserve the existing local-only controls and never imply hardware control.
+- Create dashboards through HA's documented Community dashboard strategy flow.
+  Keep the v0.3.3/manual dashboards untouched; HA-owned dashboards remain after
+  WattNav unload or uninstall and can be manually taken over in HA.
+- Require HA 2026.11.0+ for the documented strategy and section dashboard APIs.
+  Offline synthetic/mocked regressions do not establish HA runtime or visual
+  verification; isolated Home Assistant rendering remains a separate check.
+
 ## 0.3.3 - 2026-12-27 (experimental)
 
 - Add local dashboard controls for assignment, vehicle profiles, guest needs,

@@ -1,13 +1,14 @@
-# Simulerad laddplan (0.3.3, experimentell)
+# Simulerad laddplan (0.3.4, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
 bil-, laddbox-, växelriktar- eller batteristyrning införs.
 
-## v0.3.3: dashboard och lokala planeringskontroller
+## v0.3.4: dashboard och lokala planeringskontroller
 
 Se [dashboardens installations- och kontrollguide](./dashboard-ev-planning-sv.md).
-En lokal native-HA-dashboard kan ändra WattNav-utkast, spara fordonsprofil,
+Den paketerade HA-strategin skapar en dashboard med native-kort. Den kan ändra
+WattNav-utkast, spara fordonsprofil,
 byta manuell laddbox-/biltilldelning, bekräfta/förnya/ta bort ett simulerat mål
 samt ändra planeringsbudget och horisont. Dessa åtgärder skriver endast
 WattNavs lokala alternativ/inställningar; de anropar inga Easee-, bil-, Solis-,

@@ -1,87 +1,105 @@
-# WattNav EV-dashboard (v0.3.3)
+# WattNav-dashboard (v0.3.4, experimentell)
 
-Dashboarden använder endast Home Assistants inbyggda `sections`, `grid`,
-`entities`, `conditional` och `markdown`-kort. Den kräver inga HACS-kort.
-Alla kontroller ändrar WattNavs lokala simuleringsinställningar; de kan inte
-starta/stoppa laddning eller ändra Easee, bil, växelriktare, batteri eller
-Lastvakt.
+WattNav 0.3.4 paketerar en Home Assistant Custom Dashboard Strategy i själva
+integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
+dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
+Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
+2026.11.0 eller senare. Inga externa kort eller manuellt installerade resurser
+krävs.
 
-## Kontroller och tilldelning
+## Skapa dashboarden
 
-Varje laddbox behåller sin egen dashboardsektion. Tilldelningsmenyn visar alla
-aktiva WattNav-fordon, även när de redan är tilldelade, plus gästbil och ej
-tilldelad. Om en känd bil väljs på en annan laddbox byter WattNav tilldelning
-atomiskt. Om den flyttas till en tom/gästladdbox flyttas den från tidigare
-laddbox och den gamla platsen blir otilldelad. Fysiska egenskaper tillhör
-laddboxen; fordonsprofilen följer bilens lokala config-entry. Tilldelningen är
-alltid manuellt vald och bevisar inte vilken bil som är fysiskt ansluten.
+1. Installera eller uppdatera WattNav och starta om Home Assistant. Aktivera
+   minst en WattNav-konfigurationspost. Integrationen registrerar sin paketerade
+   strategi via Home Assistants statiska HTTP-resurs och frontendregistrering.
+2. Öppna **Settings → Dashboards → Add dashboard → New dashboard from a
+   strategy** (ordalydelsen kan variera något mellan HA-versioner).
+3. Välj **WattNav** under **Community dashboards**. HA:s egen dialog föreslår
+   namnet **WattNav** och ikonen `mdi:ev-station`; välj URL, synlighet i
+   sidomenyn och om den bara ska visas för administratörer i samma dialog.
+   Dessa inställningar tillhör HA:s dashboard och användarbehörigheter.
+4. Skapa dashboarden. WattNav läser endast de nödvändiga entity-registry-ID:na
+   via en autentiserad Home Assistant WebSocket. Den mappar mot integrationens
+   stabila unique_id och konfigurationspost, aldrig visningsnamn eller gissade
+   entity_id. Användarens dashboarddata skapas av HA:s strategi-UI.
 
-Målreglage ändrar endast ett tillfälligt utkast. **Bekräfta eller förnya** är
-den enda åtgärd som lagrar ett aktivt laddmål, efter ny kontroll av anslutning,
-tilldelning, SOC-kvalitet, laddgräns, effekt och deadline. **Spara fordonsprofil**
-lagrar endast kända fordons inställningar; manuell SOC och gästbilens
-sessionsbehov sparas inte som profil. Vid byte av laddbox ogiltigförklaras
-utkastets generation och det gamla laddmålet kan inte återanvändas. En gammal
-bekräftelse återaktiveras inte efter omstart eller frånkoppling.
+## Innehåll och uppdatering
 
-Strategier:
+Strategin använder WattNavs gemensamma Python-generator, även använd av det
+bibehållna CLI-verktyget. HA kör strategin när dashboarden laddas och när
+entity-registret ändras; därför uppdateras mappningen när WattNav-entiteter
+tillkommer eller tas bort utan en manuell entity-map. Tillståndsändringar i sig
+regenererar inte layouten. Efter en WattNav-uppdatering ladda HA-frontendens
+resurs om genom att uppdatera sidan omedelbart efter omstart.
 
-- **Ekonomisk** maximerar möjlig energi inom kända intervall och vald horisont,
-  därefter minimerar den kostnaden. Ingen deadline krävs.
-- **Färdig senast** kräver lokal datum/tid och maximerar obligatorisk leverans
-  före den tiden; eventuell brist redovisas.
-- **Snarast möjligt** levererar så mycket energi som möjligt tidigt. Först
-  skyddas obligatorisk leverans, därefter prioriteras ASAP-energi, därefter
-  ekonomisk energi; tidigast möjliga ASAP-fördelning väljs innan kostnaden
-  minimeras. Ordningen är deterministisk.
+Den genererar inbyggda HA-kort: en kompakt gemensam
+energiöversikt, laddboxsektioner (högst tre kolumner på bred skärm), en
+simulerad plan, kvartstabell, fordonsprofiler och diagnostik. SOC visas kompakt
+med kvalitetsinformation; status, manuell tilldelning och fysisk anslutning är
+åtskilda. Lastvaktens tillgängliga värden visas som observationer, aldrig som
+ny laddkapacitet. Saknade värden fabriceras inte som noll.
 
-Kostnaden är spot- eller marginal inköpskostnad enligt `price_basis`, inte en
-komplett elräkning. Saknade priser visas som saknade och används inte som noll.
-Lastvaktens mätvärden och faktisk EV-effekt visas som observationer; de påverkar
-inte simuleringsbudgeten. Equalizer-strömgräns är inte tillgänglig kapacitet.
+När WattNav får nya konfigurerade enheter regenererar HA dashboarden efter att
+entity-registret ändras och vid nästa dashboardladdning. Om användaren tar över
+dashboarden för manuell redigering sparar HA vanliga kort i dashboarden; den
+är då inte längre dynamiskt genererad från strategin och ändras inte vid
+WattNav-uppdatering. Granska dashboarden och gör ändringar själv efter
+uppdatering eller enhetsändring.
 
-## Skapa Lovelace-dashboard
+## Kompatibilitet, behörighet och livscykel
 
-1. Lägg till WattNavs nya version och starta om Home Assistant. Verifiera att
-   EV-planeringsposten och minst en Easee-post finns.
-2. Skapa en **lokal** JSON-karta över entity_id:n via HA:s entitetsregister/UI.
-   Använd [exempelkartan](../examples/dashboard-entity-map.example.json) som
-   schema och fyll i alla entiteter som genererats på just din installation.
-   Ange även `charger_id`, WattNav-konfigurationspostens ID för laddboxen, så
-   kan sammanfattningen koppla planaliaset till rätt laddboxnamn. ID:t ska
-   stanna i den lokala kartan och den lokalt genererade dashboarden.
-   Den faktiska filen kan innehålla privata entity_id:n och får inte checkas in,
-   bifogas publikt eller laddas upp till GitHub.
-3. Lägg till en laddboxsektion per aktiv Easee-laddbox. Fälten `assignment`
-   och `assignment_status` är två olika entiteter: väljaren är skrivbar endast
-   för WattNav-tilldelningen; status visar `known`, `guest` eller `unassigned`.
-   `assigned_soc` är WattNavs färska/estimerade rapporterade SOC med
-   kvalitets- och tidsattribut. För okänd kvalitet blockeras inte presentation
-   av observationstid; värdet får inte tolkas som ny fysisk mättid.
-4. Kör lokalt, från repo-roten:
+Den paketerade JavaScript-resursen serveras från WattNav-integrationen med
+HA:s dokumenterade statiska HTTP-resurs och registreras som extra frontend-JS
+så länge minst en WattNav-post är laddad. Flera poster använder samma resurs;
+den tas bort från frontendregistreringen när den sista posten laddas ur.
+Integrationen raderar inte dashboarden vid omladdning, omstart eller
+avinstallation. Om strategin inte längre finns efter avinstallation kan en
+redan skapad dashboard finnas kvar i HA, men strategin kan inte generera om den
+förrän WattNav installeras igen.
 
-   ```sh
-   python3 tools/render_dashboard.py --config /private/local/wattnav-dashboard-map.json --output /private/local/wattnav-dashboard.yaml
-   ```
+Dashboardskapande och redigering följer HA:s ordinarie behörighetsmodell.
+Sidomenydöljning är inte åtkomstkontroll. Admin-only-inställningen begränsar
+visningen enligt HA:s dashboardfunktion, men ger inte WattNav möjlighet att
+kringgå användarbehörigheter. WebSocket-kommandot är HA-autentiserat och
+returnerar endast mappningsdata för WattNav-entiteter.
 
-   Byt sökvägarna till de lokala filerna. Generatorn skriver JSON-syntax, som
-   är giltig YAML, och avvisar ogiltiga entity_id:n. Utdata innehåller en
-   responsiv huvudvy (högst tre kolumner) i ordningen gemensam energiöversikt,
-   laddboxkort och sammanfattning per laddbox. Kvartstabellen ligger i en egen
-   vy och avancerade fordonsprofiler i ytterligare en vy. Granska innan import
-   till HA:s dashboard-YAML-läge.
-5. Efter tillägg/borttagning av laddboxar, uppdatera den lokala kartan och
-   rendera dashboarden igen. Inga användarunika ID:n ingår i denna repo-mall.
+## Befintlig dashboard från v0.3.3
 
-Fältens exakta entity_id beror på HA:s entity registry och eventuella tidigare
-namnändringar; generatorn förutsätter därför en lokal mappning i stället för
-att hårdkoda en användares tre laddboxar. Native HA-gränssnitt kan inte
-repetera ett okänt antal entitetskort i en enda YAML-rad, så mallen genererar
-en sektion per mappad laddbox. Sammanfattningen mappar det anonyma planaliaset
-via laddboxens lokala config-entry-ID till dess läsbara namn. Kvartstabellen
-visar gemensam 15-minutersaxel, pris och simulerad energi per anonym EV-alias.
-Faktisk laddeffekt hålls separat.
+v0.3.4 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
+importerade dashboards. De behandlas som användarägda. Skapa en ny dashboard
+med en ledig URL om den gamla finns kvar. Ta inte bort eller redigera den gamla
+om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
+ändrar inte deras namn, URL, ikon, ordning eller sidomenyinställningar.
 
-Den faktiska UI-renderingen, entity registry-matchningen och mobilvyn behöver
-fortfarande verifieras i WN-03 på ägarens Home Assistant. Denna lokala
-generator och syntetiska tester är inte live-HA-bevis.
+## Felsökning och återställning
+
+- Om WattNav inte visas bland Community dashboards: kontrollera att minst en
+  WattNav-post är laddad, starta om HA och gör en hård omladdning av webbläsaren.
+- Om en laddbox saknar nödvändiga registerentiteter visas den inte som en
+  användbar kontrollsektion; kontrollera att dess WattNav-post och entiteter är
+  aktiva. Namnändrade entity_id hanteras via unique_id i registret.
+- Om planeringspost eller Lastvakt saknas utelämnas motsvarande mappning och
+  värden. Strategin visar inte falska nollor.
+- För återställning, ta bort den skapade dashboarden själv från HA:s
+  dashboardinställningar. WattNav avinstalleras inte automatiskt någon
+  användardashboard. En dashboard som tagits över manuellt återställs via HA:s
+  egen dashboardeditor eller en HA-backup.
+
+## CLI-verktyg
+
+Det äldre verktyget finns kvar för offline-/utvecklingsbruk och använder samma
+paketerade generator; det är inte nödvändigt för normal installation:
+
+```sh
+python3 tools/render_dashboard.py --config /private/local/wattnav-dashboard-map.json --output /private/local/wattnav-dashboard.json
+```
+
+Entity-map ska endast innehålla syntetiska ID:n i repo. Lokala mappar och
+genererad data med privata entity_id:n får inte checkas in eller delas.
+
+## Verifieringsstatus
+
+Generator- och registryadaptertester använder syntetiska data/mocks. De bevisar
+inte faktisk HA-installation, frontendrendering, mobilresponsivitet, tema eller
+HA-behörighetsruntime. Isolerad HA-testmiljö och visuell verifiering ska
+redovisas separat; de får inte härledas från gröna enhetstester.

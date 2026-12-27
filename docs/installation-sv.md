@@ -1,8 +1,8 @@
 # WattNav — v0.3.2
 
 Den här installationsguiden beskriver den publicerade v0.3.2-baslinjen.
-v0.3.3 är ännu endast en utvecklingskandidat på feature-branch/PR och ska inte
-installeras från Marketplace före separat releasegodkännande.
+v0.3.4 är en experimentell utvecklingskandidat på feature-branch/PR och ska
+inte installeras från Marketplace före separat releasegodkännande.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -272,8 +272,8 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (0.3.2-baslinje / v0.3.3-utvecklingskandidat)
+## Simulerad laddplanering (v0.3.4-utvecklingskandidat)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
-[nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboarden hör till
-v0.3.3 och är inte installerad eller liveverifierad i denna guide.
+[nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin
+hör till v0.3.4 och är inte installerad eller liveverifierad i denna guide.

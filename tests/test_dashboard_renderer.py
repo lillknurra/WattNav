@@ -1,6 +1,8 @@
 """Dashboard renderer tests using only synthetic Home Assistant entity IDs."""
 import sys
 import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -42,7 +44,9 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertEqual(len(main["sections"]), 6)  # overview, four chargers, summary
         self.assertEqual(dashboard["views"][0]["max_columns"], 3)
         self.assertEqual(dashboard["views"][1]["title"], "Kvartspriser och simulerad laddning")
-        self.assertEqual(dashboard["views"][2]["title"], "EV-profiler")
+        self.assertEqual(dashboard["views"][2]["title"], "Fordonsprofiler")
+        self.assertEqual(dashboard["views"][3]["title"], "Diagnostik")
+        self.assertEqual(main["sections"][0]["column_span"], 3)
         self.assertEqual(main["sections"][1]["cards"][0]["type"], "vertical-stack")
         self.assertNotIn("Tid (UTC)", str(main["sections"][0]))
         self.assertIn("Tid (UTC)", str(dashboard["views"][1]))
@@ -59,7 +63,10 @@ class DashboardRendererTests(unittest.TestCase):
         serialized = str(dashboard)
         self.assertIn("finish_by", serialized)
         self.assertIn("guest", serialized)
+        self.assertIn("Välj en bil eller gästbil", serialized)
         self.assertNotIn("custom:", serialized)
+        self.assertIs(render_dashboard.render, render_dashboard.dashboard_generator.render)
+        self.assertNotIn('"type": "gauge"', serialized)
 
     def test_renderer_rejects_bad_entity_ids_and_unknown_language(self):
         bad = config(1)
@@ -104,6 +111,51 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertIn("names.get(g.charger_id, g.charger_id or g.charger)", summary)
         self.assertNotIn(config_id, json.dumps(redacted(plan)))
         self.assertNotIn(registered_name, json.dumps(redacted(plan)))
+
+    def test_dashboard_handles_zero_chargers_and_duplicate_display_names(self):
+        dashboard = render_dashboard.dashboard_generator.render(config(0))
+        self.assertEqual(len(dashboard["views"][0]["sections"]), 3)
+        three = render_dashboard.dashboard_generator.render(config(3))
+        self.assertEqual(len(three["views"][0]["sections"]), 5)
+        self.assertEqual(three["views"][0]["max_columns"], 3)
+        duplicate = config(2)
+        duplicate["chargers"][1]["title"] = duplicate["chargers"][0]["title"]
+        rendered = render_dashboard.dashboard_generator.render(duplicate)
+        self.assertIn("Test charger 1 (2)", str(rendered))
+
+    def test_lastvakt_is_compact_and_diagnostics_are_separate(self):
+        mapping = config(1)
+        mapping["lastvakt"] = {"current_l1": {"entity": "sensor.test_l1", "name": "L1"}}
+        mapping["chargers"][0]["diagnostics"] = [
+            {"entity": "sensor.test_quality", "name": "Source quality"}
+        ]
+        dashboard = render_dashboard.dashboard_generator.render(mapping)
+        self.assertIn("Lastvakt · observationer", str(dashboard["views"][0]))
+        self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
+        self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
+
+    def test_missing_planner_keeps_chargers_without_inventing_plan_data(self):
+        mapping = config(1)
+        mapping["planning"] = None
+        dashboard = render_dashboard.dashboard_generator.render(mapping)
+        self.assertEqual(len(dashboard["views"]), 3)
+        sections = dashboard["views"][0]["sections"]
+        self.assertEqual(sections[1]["cards"][0]["type"], "vertical-stack")
+        self.assertIn("laddplanering saknas", str(sections[0]).casefold())
+        self.assertNotIn("wattnav_status", str(dashboard))
+
+    def test_existing_cli_still_renders_from_packaged_shared_generator(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output = Path(temp_dir) / "dashboard.json"
+            subprocess.run([
+                sys.executable, str(root / "tools/render_dashboard.py"),
+                "--config", str(root / "examples/dashboard-entity-map.example.json"),
+                "--output", str(output),
+            ], check=True, capture_output=True, text=True)
+            generated = json.loads(output.read_text())
+        self.assertIn("views", generated)
+        self.assertEqual(generated["views"][0]["title"], "WattNav")
 
 
 if __name__ == "__main__":
