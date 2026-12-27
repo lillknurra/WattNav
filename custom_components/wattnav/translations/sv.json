@@ -87,9 +87,9 @@
       },
       "ev_advisory": {
         "title": "Simulerad laddplanering",
-        "description": "Välj en prissensor med explicita 15-minutersintervall. Råa spotpriser ska vara exklusive moms. Effektbudgeten är ett manuellt simuleringsantagande, inte verifierad ledig kapacitet. Ingen styrning.",
+        "description": "Välj Nord Pool om du använder den officiella integrationen. WattNav hittar Nord Pool för valt elprisområde; lämna prissensor tom. För andra format krävs en kompatibel sensor med kvartsvärden. Effektbudgeten är endast en simulering.",
         "data": {
-          "price_source": "Prissensor",
+          "price_source": "Prissensor (endast sensorformat)",
           "price_area": "Elprisområde (t.ex. SE4)",
           "price_format": "Prisformat",
           "site_kw": "Simulerad total laddeffekt (kW)",
@@ -110,7 +110,7 @@
       "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil.",
       "invalid_easee_sources": "Välj rätt Easee-entiteter från en och samma laddbox. Kontrollera att de avser status, faktisk effekt och de valfria fälten, inte krets- eller livstidsvärden.",
       "invalid_equalizer_sources": "Välj rätt ursprungliga Easee-entiteter från en och samma Lastvakt.",
-      "invalid_planner_settings": "Kontrollera prisformat, prisområde, effektbudget och horisont."
+      "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget."
     },
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
@@ -336,6 +336,9 @@
       },
       "ev_plan_checked": {
         "name": "Senaste planberäkning"
+      },
+      "ev_plan_price_coverage": {
+        "name": "Pristäckning"
       }
     },
     "binary_sensor": {
@@ -416,9 +419,9 @@
       },
       "planner_settings": {
         "title": "Simulerad laddplanering",
-        "description": "Välj en prissensor med explicita 15-minutersintervall. Råa spotpriser ska vara exklusive moms. Effektbudgeten är ett manuellt simuleringsantagande, inte verifierad ledig kapacitet. Ingen styrning.",
+        "description": "Välj Nord Pool om du använder den officiella integrationen. WattNav hittar Nord Pool för valt elprisområde; lämna prissensor tom. För andra format krävs en kompatibel sensor med kvartsvärden. Effektbudgeten är endast en simulering.",
         "data": {
-          "price_source": "Prissensor",
+          "price_source": "Prissensor (endast sensorformat)",
           "price_area": "Elprisområde (t.ex. SE4)",
           "price_format": "Prisformat",
           "site_kw": "Simulerad total laddeffekt (kW)",
@@ -448,10 +451,10 @@
       },
       "planner_known": {
         "title": "Laddmål för känd bil",
-        "description": "Ange användbar batterikapacitet i kWh. Manuell batterinivå används endast om aktuell uppmätt nivå saknas; scenariot är en uppskattning. Bekräfta på nytt efter 45 minuter eller ändrad anslutning/tilldelning. Obligatoriskt mål kräver avresetid. Ingen styrning.",
+        "description": "Bekräfta anslutning och tilldelning. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Vid färskt uppmätt SOC kan målet gälla under samma observerade anslutning i högst 48 timmar. Ingen styrning.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
-          "departure": "Avresetid med UTC-offset (valfritt, t.ex. 2027-01-15T07:00+01:00)",
+          "departure": "Avresa, lokal tid (valfritt)",
           "required": "Obligatoriskt mål före avresa",
           "confirm": "Jag bekräftar att tilldelad bil är ansluten och att uppgifterna är aktuella",
           "capacity_kwh": "Användbar batterikapacitet (kWh)",
@@ -462,10 +465,10 @@
       },
       "planner_guest": {
         "title": "Laddmål för okänd bil",
-        "description": "Ange återstående AC-energi eller tid vid antagen maximal effekt. Fulladdning kan inte garanteras. Ingen automatisk avräkning av levererad energi; bekräfta uppdaterade antaganden inom 45 minuter. Obligatoriskt mål kräver avresetid.",
+        "description": "Bekräfta anslutning och tilldelning. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Vid färskt uppmätt SOC kan målet gälla under samma observerade anslutning i högst 48 timmar. Ingen styrning.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
-          "departure": "Avresetid med UTC-offset (valfritt, t.ex. 2027-01-15T07:00+01:00)",
+          "departure": "Avresa, lokal tid (valfritt)",
           "required": "Obligatoriskt mål före avresa",
           "confirm": "Jag bekräftar att tilldelad bil är ansluten och att uppgifterna är aktuella",
           "guest_mode": "Typ av laddmål",
@@ -479,7 +482,7 @@
       "invalid_easee_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
       "invalid_stellantis_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
       "invalid_equalizer_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
-      "invalid_planner_settings": "Kontrollera prisformat, elprisområde, budget och horisont.",
+      "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget.",
       "invalid_planner_charger": "Välj laddbox med giltig manuell bil- eller gästtilldelning.",
       "invalid_planner_goal": "Kontrollera anslutning, tilldelning, bekräftelse, värden och avresetid (inom 48 timmar).",
       "planner_charge_limit": "Målet överstiger bilens rapporterade laddgräns. Ingen inställning har ändrats."
@@ -489,6 +492,21 @@
       "invalid_planner_charger": "Tilldelningen har ändrats eller är ogiltig.",
       "no_planner_chargers": "Lägg till en Easee-laddbox först.",
       "no_planner_goals": "Det finns inga laddmål att ta bort."
+    }
+  },
+  "selector": {
+    "planner_price_format": {
+      "options": {
+        "nordpool": "Nord Pool (officiell HA-integration)",
+        "explicit": "WattNav-prisattribut (SEK/kWh)",
+        "raw_spot": "Råa spotpriser exkl. moms"
+      }
+    },
+    "planner_guest_mode": {
+      "options": {
+        "energy": "Energi (kWh)",
+        "duration": "Tid vid vald effekt (h)"
+      }
     }
   }
 }

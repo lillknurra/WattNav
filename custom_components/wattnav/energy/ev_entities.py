@@ -19,6 +19,8 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
         if key == "energy":
             self._attr_device_class = SensorDeviceClass.ENERGY
             self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+        elif key == "price_coverage":
+            self._attr_native_unit_of_measurement = "%"
         elif key == "cost":
             self._attr_native_unit_of_measurement = "SEK"
         elif key == "checked":
@@ -36,6 +38,11 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             return data.status
         if self.key == "checked":
             return data.checked_at
+        if self.key == "price_coverage":
+            if data.result is None:
+                return None
+            total = data.result.usable_price_slots + data.result.missing_price_slots
+            return round(100 * data.result.usable_price_slots / total, 1) if total else None
         if data.result is None or data.result.usable_price_slots == 0 or not data.result.unmet_kwh:
             return None
         if self.key == "energy":

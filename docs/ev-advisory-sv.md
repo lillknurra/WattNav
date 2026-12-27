@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.0, experimentell)
+# Simulerad laddplan (0.3.1, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -6,10 +6,25 @@ bil-, laddbox-, växelriktar- eller batteristyrning införs.
 
 ## Förbered priskällan
 
-Använd en befintlig HA-sensor med kvartsspecifika priser. Välj rätt
-elprisområde i priskällan och motsvarande område i WattNav; WattNav kan inte
-verifiera områdesvalet från dessa generiska attribut. Kontrollera även att HA:s
-tidszon stämmer för marknadsområdet. Två indataformat stöds:
+**Rekommenderat: officiell Nord Pool-integration i HA.** I WattNav väljer du
+prisformat Nord Pool och elprisområde (t.ex. SE4). Om ett enda område finns
+förvalt väljs det automatiskt. Lämna Prissensor tom. WattNav identifierar exakt
+en aktiv Nord Pool-konfigurationspost för det valda området, hämtar kvartspriser
+via `nordpool.get_prices_for_date` för idag och imorgon, begär SEK, och dividerar
+SEK/MWh med 1000. Ingen egen automation, YAML eller input_select behövs.
+Behåll dina befintliga automationer oförändrade. Dagens prisdata används även
+om morgondagen ännu saknas. Läsning sker normalt högst en gång per timme och
+datum, med separat återförsök efter 15–30 minuter. Vid transportfel kan en
+tidigare giltig revision användas i upp till tre timmar; saknade eller
+ogiltiga rader blir aldrig noll. Om Nord Pool inte är aktiv eller området
+saknas, välj rätt område och försök igen. Kontrollera HA:s tidszon.
+
+För att byta från 0.3.0 utan att ta bort enheten: öppna Laddplanering →
+Konfigurera → Priskälla och effektbudget, välj Nord Pool och spara.
+
+Två tidigare generiska sensorformat stöds också. Välj en kompatibel HA-sensor
+med kvartsspecifika priser och rätt område; WattNav kan inte verifiera
+områdesvalet från generiska attribut.
 
 - **Explicit WattNav-format**: attributet `wattnav_price_unit: SEK/kWh` och
   `wattnav_prices` som lista av objekt. Varje objekt har `start`, `end`
@@ -36,7 +51,7 @@ wattnav_prices:
     buy_sek_kwh: 0.91
 ```
 
-Inspektera källans attribut via Utvecklarverktyg → Tillstånd före val. Upp till
+För sensorformat: inspektera källans attribut via Utvecklarverktyg → Tillstånd före val. Upp till
 300 prisrader läses; saknade perioder förblir saknade. Enbart känd, observerad
 prisrevision används; HA:s observationstid är inte publiceringstiden.
 Källobservationer äldre än 48 timmar eller från framtiden används inte.
@@ -46,8 +61,8 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
 ## Konfigurera
 
 1. Tilldela bilen (eller Okänd bil) på varje WattNav-laddbox.
-2. Lägg till en ny WattNav-enhet, **EV planning / Laddplanering**. Välj
-   prissensor, format, elprisområde, 24 eller 48 timmar och manuell total
+2. Lägg till eller konfigurera **EV planning / Laddplanering**. Välj
+   Nord Pool (eller kompatibel sensor), elprisområde, 24 eller 48 timmar och manuell total
    simulerad AC-effektbudget i kW. Detta värde är **inte** beräknad ledig
    effekt från Lastvakten. Ändra inte laddboxarnas verkliga begränsningar.
 3. Öppna Laddplanering → Konfigurera → Ange eller bekräfta laddmål. Välj
@@ -60,26 +75,32 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    bilen är ansluten och uppgifterna stämmer.
 5. Okänd bil: ange återstående AC-energi i kWh eller motsvarande antal
    timmar vid den angivna maxeffekten. Ingen förmodad SOC eller kapacitet.
-6. För obligatoriskt mål ange avresetid med datum och UTC-offset, exempel
-   `2027-01-15T07:00+01:00` (kontrollera datum och lokal offset). Utelämna
+6. För obligatoriskt mål välj lokalt datum och klockslag i datum-/tidsväljaren.
+   Tvetydiga eller ogiltiga tider vid sommartidsomställning avvisas. Utelämna
    avresetid för flexibelt mål över vald horisont. Endast hela kvartstider
    som slutar senast vid avresa planeras. Upprepa för övriga bilar.
-7. På nytt efter 45 minuter, observerad frånkoppling, ändrad tilldelning,
-   omstart eller osäker anslutning: uppdatera uppgifterna och bekräfta igen.
-   Profiler sparas; bekräftelser och manuella SOC-värden föreslås inte på nytt.
+7. Bekräfta på nytt efter observerad frånkoppling, ändrad tilldelning,
+   omstart, osäker anslutning eller utgången bekräftelse. Manuella uppskattningar
+   och gästbilar kräver förnyelse efter 45 minuter. Vid fortsatt observerad
+   anslutning och faktiskt färsk uppmätt SOC kan målet användas upp till 48
+   timmar (eller avresetiden). Om bekräftelsen löper ut krävs ny manuell
+   bekräftelse även om senare mätvärden kommer. Fordonsprofilen sparar kapacitet,
+   effekt, verkningsgrad, mål, prioritet och lokal avresetid som förslag nästa
+   gång; inga nya sessioner skapas automatiskt. Manuella SOC-värden återanvänds inte.
    Manuellt uppskattat behov avräknas **inte** automatiskt mot levererad energi.
-   Ändra kvarvarande behov efter faktisk laddning.
+   Ange kvarvarande gästenergi eller tid på nytt vid varje bekräftelse; ändra kvarvarande behov efter faktisk laddning.
 
 ## Läs planen
 
 Enheten visar Simulerad laddplan, Planerad AC-energi, Beräknad laddkostnad och
-Senaste planberäkning. Under attribut för Simulerad laddplan i HA:s
+Senaste planberäkning samt Pristäckning (% av vald horisont med kända priser, även innan ett laddmål skapas). Under attribut för Simulerad laddplan i HA:s
 Utvecklarverktyg → Tillstånd finns:
 
 - `assumed_ev_budget_kw` och `equalizer_observation`: vald simuleringsbudget
   samt aktuell HA-observation från Lastvakten (endast när exakt en är vald i
   WattNav). De styr inte beräkningen av fysisk ledig kapacitet.
 - `goals`: lokal laddbox/bil, status, energibehov och avresa.
+- `goal_summary`: planerad/återstående energi, beräknad kostnad och första/sista simulerade laddkvart per bil; mellan kvartar kan det finnas pauser.
 - `unmet_kwh`: resterande energi som inte ryms i simuleringen.
 - `price_basis`: `marginal_buy` eller `spot_only`.
 - `missing_price_slots` / `usable_price_slots`: täckning i vald horisont.
@@ -123,7 +144,9 @@ planattribut innehåller lokala namn och energimål.
 
 ## Återställning
 
-Ta bort endast planeringsposten före nedgradering till 0.2.1 eller återställ
+Byt tillbaka till tidigare sensorformat innan nedgradering till 0.3.0, eller ta bort endast planeringsposten före nedgradering till 0.2.1 eller återställ
 en HA-backup från före uppgraderingen. Övriga WattNav-poster påverkas inte
 av planeringskonfigurationen. Liveinstallation och verkliga pris-/laddsessioner
 behöver verifieras separat efter releasegodkännande.
+
+Efter uppgradering, starta om HA och gör hård omladdning av webbläsaren om råa fältnamn visas. Lokalisering och datumväljare behöver verifieras i verklig HA.

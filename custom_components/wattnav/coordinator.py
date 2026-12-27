@@ -125,6 +125,9 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         super().__init__(hass, _LOGGER, name="wattnav_ev_advisory", config_entry=entry,
                          update_interval=timedelta(minutes=1))
         self.entry = entry
+        from datetime import datetime, timezone
+        from .energy.nordpool import NordPoolPrices
+        self.nordpool = NordPoolPrices(hass, clock=lambda: datetime.now(timezone.utc))
         # Do not silently restore a prior run's session confirmations after an
         # HA restart. Keep invalidations across options-triggered reloads.
         confirmations = hass.data.setdefault("wattnav_ev_confirmations", {})
@@ -144,14 +147,16 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         settings = self.entry.options.get("settings", self.entry.data["settings"])
         goals = self.entry.options.get("goals", {})
         now = datetime.now(timezone.utc)
-        if not goals:
-            return AdvisorySnapshot("no_goals", now)
         try:
             # Capture HA state/provider data on the event loop; only detached
             # immutable planner inputs are passed into the executor.
+            if settings["price_format"] == "nordpool":
+                source = await self.nordpool.async_horizon(settings, now)
+                now = source.as_of
+            else:
+                source = self.hass.states.get(settings["price_source"])
             prepared = prepare_scenario(self.hass.config_entries.async_entries(DOMAIN),
-                                        goals, settings, self.hass.states.get(settings["price_source"]),
-                                        now, self.invalidated)
+                                        goals, settings, source, now, self.invalidated)
         except (ValueError, KeyError, TypeError, OverflowError):
             return AdvisorySnapshot("invalid_inputs", now)
         return await self.hass.async_add_executor_job(solve, prepared, now)

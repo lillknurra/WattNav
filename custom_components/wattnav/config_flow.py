@@ -10,15 +10,17 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig,
     TextSelector, TextSelectorConfig, TextSelectorType,
-    EntitySelector, EntitySelectorConfig,
+    EntitySelector, EntitySelectorConfig, DateTimeSelector, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
 )
 
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import DOMAIN, PORTAL
-from datetime import datetime, timezone
-from .energy.ev_inputs import validate_settings, charger_entries, validate_goal, MAX_GOALS, ChargeLimitError
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from .energy.ev_inputs import validate_settings, charger_entries, validate_goal, MAX_GOALS, ChargeLimitError, iso_time, local_departure
+from .energy.nordpool import configured_areas, eligible_entries
 from .providers.easee import model as easee
 from .providers.equalizer import model as equalizer
 from .providers.sources import effective_sources, updated_source_options
@@ -160,7 +162,7 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             try:
-                settings = validate_settings(user_input, self.hass.config.time_zone)
+                settings = planner_settings(self.hass, user_input)
             except (ValueError, KeyError, TypeError):
                 errors["base"] = "invalid_planner_settings"
             else:
@@ -168,7 +170,7 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(title="WattNav EV planning", data={
                     "provider": "ev_advisory", "settings": settings})
-        return self.async_show_form(step_id="ev_advisory", data_schema=planner_schema(), errors=errors)
+        return self.async_show_form(step_id="ev_advisory", data_schema=planner_schema(self.hass), errors=errors)
 
     async def async_step_easee(self, user_input=None):
         return await self._ha_source_step("easee", user_input)
@@ -287,40 +289,55 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                                     data_schema=credentials_schema(entry.data))
 
 
-def planner_schema():
+def planner_settings(hass, user_input):
+    data = dict(user_input)
+    if data.get("price_format") == "nordpool":
+        entries = eligible_entries(hass, str(data.get("price_area", "")).strip().upper())
+        if len(entries) != 1:
+            raise ValueError("Select an area of exactly one active Nord Pool entry")
+        data["price_source"] = entries[0].entry_id
+    return validate_settings(data, hass.config.time_zone)
+
+
+def number(minimum, maximum, step=1, unit=None):
+    config = {"min": minimum, "max": maximum, "step": step, "mode": NumberSelectorMode.BOX}
+    if unit:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(NumberSelectorConfig(**config))
+
+
+def planner_schema(hass):
+    areas = configured_areas(hass)
     return vol.Schema({
-        vol.Required("price_source"): EntitySelector(EntitySelectorConfig(domain="sensor")),
-        vol.Required("price_area"): TextSelector(),
-        vol.Required("price_format"): SelectSelector(SelectSelectorConfig(options=[
-            SelectOptionDict(value="explicit", label="WattNav price attributes (SEK/kWh)"),
-            SelectOptionDict(value="raw_spot", label="raw_today/raw_tomorrow (spot excl. VAT only)"),
-        ])),
-        vol.Required("site_kw"): vol.Coerce(float),
-        vol.Required("horizon_hours", default=24): vol.In([24, 48]),
+        vol.Required("price_format", default="nordpool" if areas else "explicit"): SelectSelector(
+            SelectSelectorConfig(options=["nordpool", "explicit", "raw_spot"], translation_key="planner_price_format")),
+        vol.Required("price_area", **({"default": areas[0]} if len(areas) == 1 else {})): TextSelector(),
+        vol.Optional("price_source"): EntitySelector(EntitySelectorConfig(domain="sensor")),
+        vol.Required("site_kw", default=11): number(.1, 100, .1, "kW"),
+        vol.Required("horizon_hours", default="48"): SelectSelector(
+            SelectSelectorConfig(options=["24", "48"])),
     })
 
 
 def goal_schema(known):
     fields = {
-        vol.Required("max_kw"): vol.Coerce(float),
-        vol.Optional("departure"): TextSelector(),
+        vol.Required("max_kw", default=11): number(.1, 100, .1, "kW"),
+        vol.Optional("departure"): DateTimeSelector(),
         vol.Required("required", default=False): bool,
         vol.Required("confirm", default=False): bool,
     }
     if known:
         fields.update({
-            vol.Required("capacity_kwh"): vol.Coerce(float),
-            vol.Required("efficiency_pct"): vol.Coerce(float),
-            vol.Required("target_pct"): vol.Coerce(float),
-            vol.Optional("manual_soc"): vol.Coerce(float),
+            vol.Required("capacity_kwh"): number(1, 250, .1, "kWh"),
+            vol.Required("efficiency_pct", default=90): number(50, 100, 1, "%"),
+            vol.Required("target_pct", default=80): number(0, 100, 1, "%"),
+            vol.Optional("manual_soc"): number(0, 100, 1, "%"),
         })
     else:
         fields.update({
-            vol.Required("guest_mode"): SelectSelector(SelectSelectorConfig(options=[
-                SelectOptionDict(value="energy", label="Energy (kWh)"),
-                SelectOptionDict(value="duration", label="Duration at configured power (h)"),
-            ])),
-            vol.Required("guest_amount"): vol.Coerce(float),
+            vol.Required("guest_mode"): SelectSelector(SelectSelectorConfig(
+                options=["energy", "duration"], translation_key="planner_guest_mode")),
+            vol.Required("guest_amount"): number(.1, 250, .1),
         })
     return vol.Schema(fields)
 
@@ -348,7 +365,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         errors = {}
         if user_input is not None:
             try:
-                settings = validate_settings(user_input, self.hass.config.time_zone)
+                settings = planner_settings(self.hass, user_input)
             except (ValueError, KeyError, TypeError):
                 errors["base"] = "invalid_planner_settings"
             else:
@@ -356,7 +373,10 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                     "settings": settings})
         current = self.config_entry.options.get("settings", self.config_entry.data["settings"])
         return self.async_show_form(step_id="planner_settings", errors=errors,
-            data_schema=self.add_suggested_values_to_schema(planner_schema(), current))
+            data_schema=self.add_suggested_values_to_schema(planner_schema(self.hass), {
+                **{k: v for k, v in current.items() if not (k == "price_source" and current["price_format"] == "nordpool")},
+                "horizon_hours": str(current["horizon_hours"])
+            }))
 
     async def async_step_planner_select(self, user_input=None):
         if self.config_entry.data.get("provider") != "ev_advisory":
@@ -405,7 +425,8 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
             try:
                 if charger_id not in goals and len(goals) >= MAX_GOALS:
                     raise ValueError("Too many goals")
-                goal = validate_goal(user_input, charger, entries, datetime.now(timezone.utc), known)
+                goal = validate_goal(user_input, charger, entries, datetime.now(timezone.utc), known,
+                                     self.hass.config.time_zone)
             except ChargeLimitError:
                 errors["base"] = "planner_charge_limit"
             except (ValueError, TypeError, KeyError):
@@ -414,7 +435,10 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                 goals[charger_id] = goal
                 if known:
                     profiles[goal["assignment"]] = {k: goal[k] for k in
-                        ("capacity_kwh", "efficiency_pct", "target_pct", "max_kw")}
+                        ("capacity_kwh", "efficiency_pct", "target_pct", "max_kw", "required")}
+                    if goal["departure"]:
+                        profiles[goal["assignment"]]["departure_clock"] = iso_time(goal["departure"]).astimezone(
+                            ZoneInfo(self.hass.config.time_zone)).strftime("%H:%M:%S")
                 return self.async_create_entry(title="", data={**self.config_entry.options,
                     "goals": goals, "profiles": profiles})
         # Physical confirmation and manual SOC are never reused as defaults.
@@ -422,8 +446,26 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         if previous.get("assignment") != self._planner_assignment:
             previous = {}
         suggested = {**(profiles.get(self._planner_assignment, {}) if known else {}), **previous}
-        for key in ("confirmed_at", "manual_soc", "assignment", "confirm"):
+        for key in ("confirmed_at", "manual_soc", "assignment", "confirm", "guest_amount"):
             suggested.pop(key, None)
+        # Reuse a future deadline; otherwise suggest the saved local clock
+        # for the next occurrence. This never creates a confirmed session.
+        zone = ZoneInfo(self.hass.config.time_zone)
+        now = datetime.now(timezone.utc)
+        clock = suggested.pop("departure_clock", None)
+        departure = suggested.pop("departure", None)
+        if departure and iso_time(departure) > now:
+            suggested["departure"] = iso_time(departure).astimezone(zone).strftime("%Y-%m-%d %H:%M:%S")
+        elif clock:
+            local_now = now.astimezone(zone)
+            for offset in (0, 1):
+                candidate = f"{(local_now.date() + timedelta(days=offset)).isoformat()} {clock}"
+                try:
+                    if local_departure(candidate, zone.key) > now:
+                        suggested["departure"] = candidate
+                        break
+                except ValueError:
+                    continue
         schema = self.add_suggested_values_to_schema(goal_schema(known), suggested)
         return self.async_show_form(step_id="planner_known" if known else "planner_guest",
                                     errors=errors, data_schema=schema)

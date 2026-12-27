@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1 - 2026-12-27 (experimental)
+
+- Discover the official Nord Pool HA integration for the chosen area; use its
+  read-only price action, validate quarter-hour timestamps and convert SEK/MWh
+  to SEK/kWh. Independent today/tomorrow cache and bounded retries. No helpers.
+- Preserve existing planner entries and previous price formats. Use native
+  numeric and datetime selectors, translated options, and saved priority and
+  local departure-clock suggestions for known vehicles.
+- Extend the confirmed observed connection only while genuinely fresh measured
+  SOC supports planning (maximum 48 h); manual estimates still expire after 45
+  minutes. Invalidations remain latched; no automatic identity inference.
+- Display price coverage before goals are configured and per-vehicle schedule
+  summaries. No physical control or phase-safe headroom calculation. Actual
+  HA installation, translated rendering and source behavior remain unverified.
+
 ## 0.3.0 - 2026-12-27 (experimental)
 
 - Add independent read-only EV planning with known vehicle profiles, explicit

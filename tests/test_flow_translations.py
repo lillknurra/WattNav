@@ -52,4 +52,8 @@ class FlowTranslationsTests(unittest.TestCase):
                              {"capacity_kwh","efficiency_pct","target_pct","manual_soc"})
             self.assertEqual(set(steps["planner_guest"]["data"]), common | {"guest_mode","guest_amount"})
             self.assertTrue(all(f"ev_plan_{k}" in data["entity"]["sensor"]
-                                for k in ("status","energy","cost","checked")))
+                                for k in ("status","energy","cost","checked","price_coverage")))
+
+            self.assertEqual(set(data["selector"]["planner_price_format"]["options"]),
+                             {"nordpool","explicit","raw_spot"})
+            self.assertEqual(set(data["selector"]["planner_guest_mode"]["options"]), {"energy","duration"})
