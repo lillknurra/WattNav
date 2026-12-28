@@ -19,9 +19,21 @@ for (const { width, theme } of matrix) {
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
       columns: getComputedStyle(document.querySelector("#chargers")).gridTemplateColumns.split(" ").length,
+      overflowing: (() => {
+        const nodes = [];
+        const visit = (root) => root.querySelectorAll("*").forEach((node) => {
+          nodes.push(node);
+          if (node.shadowRoot) visit(node.shadowRoot);
+        });
+        visit(document.body);
+        return nodes
+        .map((node) => ({ tag: node.tagName.toLowerCase(), className: String(node.className || ""), right: Math.round(node.getBoundingClientRect().right * 10) / 10 }))
+        .filter((node) => node.right > window.innerWidth + 0.5)
+        .slice(-12);
+      })(),
     }));
-    expect(layout.document).toBeLessThanOrEqual(layout.viewport);
-    expect(layout.body).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.document, JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.body, JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(layout.viewport);
     expect(layout.columns).toBe(width <= 600 ? 1 : width <= 1023 ? 2 : 3);
     expect(await page.locator("wattnav-charger-card").count()).toBe(7);
     const surface = await page.locator("wattnav-overview-card .card").evaluate((node) => getComputedStyle(node).backgroundColor);
