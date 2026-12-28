@@ -217,16 +217,18 @@ git diff --check
 
 Frontend screenshots are rendered from the synthetic HA fixture at 390, 768,
 1280 and 1920 px in both color schemes. Automated screenshot comparisons use
-fixed viewport captures (the `*-viewport.png` baselines) to avoid platform-
-dependent full-page height differences. Full-page render evidence and the broad
-state gallery are captured separately and uploaded by CI. The committed PNGs
-under `docs/images/wattnav-v0.3.5` are proposed visual baselines: review each
-changed image before accepting it. To deliberately regenerate both comparison
-and full-page baseline images, run `npm run update:visual-baselines` locally
-after `npm ci`; never regenerate baselines automatically in CI. CI compares the
-viewport matrix and requires all ten full-page screenshots as artifacts. The
-fixture's grid is not evidence of Home Assistant Sections placement, and neither
-fixture rendering nor screenshots prove installation in isolated or owner HA.
+fixed viewport captures and platform-specific baselines under
+`docs/images/wattnav-v0.3.5/comparison-<platform>` because Chromium text
+rasterization differs between macOS and Linux. Full-page render evidence and the
+broad state gallery are captured separately and uploaded by CI. The committed
+PNGs under `docs/images/wattnav-v0.3.5` are proposed visual baselines: review
+each changed image before accepting it. To deliberately regenerate the current
+platform's comparison and full-page baseline images, run
+`npm run update:visual-baselines` locally after `npm ci`; never regenerate
+baselines automatically in CI. CI requires all twenty full-page and viewport
+screenshots as artifacts. The fixture's grid is not evidence of Home Assistant
+Sections placement, and neither fixture rendering nor screenshots prove
+installation in isolated or owner HA.
 
 These checks do not prove HA installation, authentication, actual Volkswagen
 telemetry or physical control. Record such checks as NOT RUN unless observed.

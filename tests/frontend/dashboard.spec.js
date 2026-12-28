@@ -43,6 +43,7 @@ for (const { width, theme } of matrix) {
     expect(surface).toBe(theme === "light" ? "rgb(255, 255, 255)" : "rgb(29, 40, 36)");
     await mkdir("test-results/screenshots", { recursive: true });
     await page.screenshot({ path: `test-results/screenshots/${width}-${theme}.png`, fullPage: true, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: `test-results/screenshots/${width}-${theme}-viewport.png`, animations: "disabled", caret: "hide" });
     await expect(page).toHaveScreenshot(`${width}-${theme}-viewport.png`, {
       animations: "disabled",
       caret: "hide",
@@ -76,6 +77,7 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page.locator("wattnav-profile-card")).toContainText("100 kW är en simuleringsgräns");
   await mkdir("test-results/screenshots", { recursive: true });
   await page.screenshot({ path: "test-results/screenshots/states-1280-light.png", fullPage: true, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: "test-results/screenshots/states-1280-light-viewport.png", animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
@@ -247,6 +249,7 @@ test("keeps mobile deadline control fully visible and accessible", async ({ page
   await deadline.scrollIntoViewIfNeeded();
   await mkdir("test-results/screenshots", { recursive: true });
   await card.screenshot({ path: "test-results/screenshots/charger-deadline-390.png", animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: "test-results/screenshots/charger-deadline-390-viewport.png", animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("charger-deadline-390-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
   await deadline.fill("2027-03-28 08:15");
   await deadline.dispatchEvent("change");
