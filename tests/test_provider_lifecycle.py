@@ -64,12 +64,16 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         static_paths = AsyncMock()
         config_entries = types.SimpleNamespace(async_forward_entry_setups=AsyncMock(),
                                                 async_unload_platforms=AsyncMock(return_value=True))
+        service_registry = types.SimpleNamespace(has_service=Mock(return_value=False),
+                                                 async_register=Mock())
         hass = types.SimpleNamespace(config_entries=config_entries,
                                      data={"wattnav.vehicle_assignments": assignment_store},
-                                     http=types.SimpleNamespace(async_register_static_paths=static_paths))
+                                     http=types.SimpleNamespace(async_register_static_paths=static_paths),
+                                     services=service_registry)
         self.assertTrue(await package.async_setup(hass, {}))
         static_paths.assert_awaited_once()
         websocket_api.async_register_command.assert_called_once()
+        service_registry.async_register.assert_called_once()
         entries = [types.SimpleNamespace(data={}, entry_id="vw"),
                    types.SimpleNamespace(data={"provider": "stellantis"}, entry_id="peugeot"),
                    types.SimpleNamespace(data={"provider": "easee"}, entry_id="charger"),

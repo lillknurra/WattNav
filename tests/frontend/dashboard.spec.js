@@ -38,6 +38,29 @@ for (const { width, theme } of matrix) {
     expect(layout.document, JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(layout.viewport);
     expect(layout.body, JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(layout.viewport);
     expect(layout.columns).toBe(width <= 600 ? 1 : width <= 1023 ? 2 : 3);
+    const chart = page.locator("wattnav-planner-card svg.chart");
+    await expect.poll(async () => chart.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const viewBoxWidth = Number(node.viewBox.baseVal.width);
+      return Math.abs(box.width - viewBoxWidth) / Math.max(box.width, 1);
+    })).toBeLessThan(0.02);
+    const chartLayout = await chart.evaluate((node) => ({
+      height: node.getBoundingClientRect().height,
+      labelHeight: node.querySelector(".chart-label")?.getBBox().height || 0,
+      laneLabels: [...node.querySelectorAll("text")].filter((label) => label.querySelector("title")?.textContent?.startsWith("EV "))
+        .map((label) => { const box = label.getBBox(); return { x: box.x, right: box.x + box.width, y: box.y, bottom: box.y + box.height }; }),
+      slots: [...node.querySelectorAll("rect.vehicle-slot")].map((slot) => {
+        const box = slot.getBBox(); return { x: box.x, right: box.x + box.width, y: box.y, bottom: box.y + box.height };
+      }),
+    }));
+    expect(chartLayout.height, JSON.stringify(chartLayout)).toBeGreaterThan(220);
+    expect(chartLayout.height, JSON.stringify(chartLayout)).toBeLessThan(330);
+    expect(chartLayout.labelHeight, JSON.stringify(chartLayout)).toBeLessThanOrEqual(15.5);
+    for (const label of chartLayout.laneLabels) {
+      for (const slot of chartLayout.slots.filter((item) => Math.abs(item.y - label.y) < 20)) {
+        expect(label.right, JSON.stringify({ label, slot })).toBeLessThanOrEqual(slot.x + 1);
+      }
+    }
     expect(await page.locator("wattnav-charger-card").count()).toBe(3);
     const surface = await page.locator("wattnav-overview-card .card").evaluate((node) => getComputedStyle(node).backgroundColor);
     expect(surface).toBe(theme === "light" ? "rgb(255, 255, 255)" : "rgb(29, 40, 36)");
@@ -88,7 +111,7 @@ test("renders negative prices and unknown-price gaps with local quarter interval
   const zero = Number(await chart.locator("line.axis").getAttribute("y1"));
   expect(await chart.locator("text.chart-label").allTextContents()).toContain("0");
   expect((await chart.locator("text.chart-label").allTextContents()).join(" ")).toContain("29/3");
-  const xTickBoxes = await chart.evaluate((node) => Array.from(node.querySelectorAll("text"))
+  const xTickBoxes = await chart.evaluate((node) => Array.from(node.querySelectorAll("text.chart-label"))
     .filter((label) => label.querySelector("title"))
     .map((label) => { const box = label.getBBox(); return { left: box.x, right: box.x + box.width }; }));
   for (let index = 1; index < xTickBoxes.length; index += 1) {
@@ -128,7 +151,10 @@ test("keeps controls keyboard-focusable and local WattNav actions only", async (
   await localTarget.fill("76");
   await localTarget.press("Tab");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(2);
-  expect(await page.evaluate(() => window.serviceEvents[1])).toMatchObject({ domain: "number", service: "set_value" });
+  expect(await page.evaluate(() => window.serviceEvents[1])).toMatchObject({
+    domain: "wattnav", service: "apply_ev_control",
+    data: { entity_id: "number.wattnav_garage_c_target", action: "set_value", assignment_id: "vehicle-2", assignment_generation: 1 },
+  });
 });
 
 test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 px", async ({ page }) => {
@@ -147,7 +173,7 @@ test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 
       const sample = (x, y) => [...context.getImageData(Math.round(x / 256 * size), Math.round(y / 256 * size), 1, 1).data];
       const boltClearPixels = [];
       for (let y = 100; y <= 148; y += 8) for (let x = 108; x <= 148; x += 8) if (sample(x, y)[3] === 0) boltClearPixels.push([x, y]);
-      results.push({ size, body: sample(185, 128), boltClearPixels, wind: [context.isPointInPath(path, 140 / 256 * size, 128 / 256 * size, "nonzero"), context.isPointInPath(path, 140 / 256 * size, 128 / 256 * size, "evenodd")], center: sample(128, 128), north: sample(128, 35), south: sample(128, 220), west: sample(35, 128), east: sample(220, 128), corner: sample(8, 8) });
+      results.push({ size, body: sample(185, 128), boltClearPixels, wind: [context.isPointInPath(path, 140 / 256 * size, 128 / 256 * size, "nonzero"), context.isPointInPath(path, 140 / 256 * size, 128 / 256 * size, "evenodd")], center: sample(128, 128), north: sample(128, 35), south: sample(128, 220), west: sample(35, 128), east: sample(220, 128), northJoin: sample(128, 49), southJoin: sample(128, 207), westJoin: sample(49, 128), eastJoin: sample(207, 128), corner: sample(8, 8) });
     }
     return results;
   });
@@ -156,8 +182,165 @@ test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 
     expect(result.center[3], `${result.size}px center dot`).toBeGreaterThan(10);
     if (result.size >= 24) expect(result.boltClearPixels.length, `${result.size}px bolt negative space; ${JSON.stringify(result)}`).toBeGreaterThan(2);
     for (const direction of ["north", "south", "west", "east"]) expect(result[direction][3], `${result.size}px ${direction} marker`).toBeGreaterThan(result.size === 48 ? 100 : 0);
+    for (const direction of ["northJoin", "southJoin", "westJoin", "eastJoin"]) expect(result[direction][3], `${result.size}px ${direction} marker/body join`).toBeGreaterThan(result.size === 16 ? 40 : 180);
     expect(result.corner[3], `${result.size}px transparent area`).toBe(0);
   }
+});
+
+test("keeps confirmed plan identity tied to the current assignment and generation", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await expect(card).toContainText("8,60 kWh");
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+  }));
+  await expect(card).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
+  await expect(card).not.toContainText("8,60 kWh");
+  const planner = page.locator("wattnav-planner-card");
+  await expect(planner).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
+  expect(await planner.locator("svg.chart text title").allTextContents()).not.toContain("EV 1");
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Vehicle — exceptionally long registered name for readability checks", attributes: { options: ["Unassigned", "Vehicle — exceptionally long registered name for readability checks"], wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 3 } },
+  }));
+  await expect(card).not.toContainText("8,60 kWh");
+});
+
+test("does not continue confirmation after an in-flight draft write crosses an assignment update", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await card.locator('[data-action="edit"]').click();
+  await page.evaluate(() => { window.serviceDelay = 80; });
+  const target = card.locator('input[data-number="number.wattnav_garage_d_target"]');
+  await target.fill("76");
+  const finish = card.locator('[data-action="confirm"]');
+  await finish.click();
+  await page.waitForTimeout(15);
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+  }));
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents.map((event) => [event.domain, event.service, event.data.entity_id, event.data.assignment_id, event.data.assignment_generation]))).toEqual([
+    ["wattnav", "apply_ev_control", "number.wattnav_garage_d_target", "vehicle-3", 1],
+  ]);
+});
+
+test("does not send profile save after the assignment changes during a profile write", async ({ page }) => {
+  const profile = page.locator("wattnav-profile-card");
+  await page.evaluate(() => { window.serviceDelay = 80; });
+  const capacity = profile.locator('input[data-number="number.wattnav_garage_f_capacity"]');
+  await capacity.fill("72");
+  await profile.locator('[data-action="save"]').click();
+  await page.waitForTimeout(15);
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_f_assignment": { entity_id: "select.wattnav_garage_f_assignment", state: "Third vehicle", attributes: { options: ["Third vehicle"], wattnav_assignment_id: "vehicle-next", wattnav_assignment_generation: 2 } },
+  }));
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents.map((event) => [event.domain, event.service, event.data.entity_id, event.data.assignment_id, event.data.assignment_generation]))).toEqual([
+    ["wattnav", "apply_ev_control", "number.wattnav_garage_f_capacity", "vehicle-5", 1],
+  ]);
+});
+
+test("distinguishes measured, manual, stale and guest already-satisfied goals", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "manual_estimate", confirmation_basis: "manual_estimate" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, confirmation_basis: "manual_estimate" } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC");
+  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "measured", confirmation_basis: "measured" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, confirmation_basis: "measured" } : goal);
+    window.updateHass({
+      "sensor.wattnav_garage_f_soc": { entity_id: "sensor.wattnav_garage_f_soc", state: "88", attributes: { data_quality: "stale" } },
+      "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
+    });
+  });
+  await expect(card).toContainText("Senaste planen visade inget behov; aktuell SOC är inte verifierad");
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = [...plan.attributes.goals, { charger_id: "entry-guest", assignment_id: "guest", assignment_generation: 1, alias: "EV guest", status: "guest", strategy: "economic", confirmation_basis: "guest_need", target_pct: null }];
+    const goal_summary = [...plan.attributes.goal_summary, { charger_id: "entry-guest", assignment_id: "guest", assignment_generation: 1, alias: "EV guest", plan_outcome: "already_satisfied", strategy: "economic", confirmation_basis: "guest_need", planned_kwh: 0, unmet_kwh: 0, estimated_cost_sek: 0 }];
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(guest).toContainText("Gästbilens energimål uppnått i simuleringen");
+});
+
+test("compares a confirmed UTC deadline with the equivalent HA-local deadline", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-charging"
+      ? { ...goal, status: "measured", strategy: "finish_by", departure: "2027-03-28T05:30:00+00:00" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-charging"
+      ? { ...goal, strategy: "finish_by" } : goal);
+    window.updateHass({
+      "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
+      "select.wattnav_garage_d_strategy": { entity_id: "select.wattnav_garage_d_strategy", state: "finish_by", attributes: { options: ["economic", "finish_by", "asap"] } },
+      "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T07:30:00+02:00", attributes: {} },
+    });
+  });
+  await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
+  await card.locator('[data-action="edit"]').click();
+  await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
+  const deadline = card.locator('input[data-datetime="datetime.wattnav_garage_d_deadline"]');
+  await deadline.fill("2027-03-28 08:15");
+  await page.evaluate(() => window.updateHass({
+    "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T08:15:00+02:00", attributes: {} },
+  }));
+  await card.locator('[data-action="close"]').click();
+  await expect(card).toContainText("Ändringar är ännu inte bekräftade");
+  for (const strategy of ["economic", "asap"]) {
+    await page.evaluate((value) => {
+      const plan = window.hass.states["sensor.wattnav_plan"];
+      const goals = plan.attributes.goals.map((goal) => {
+        if (goal.charger_id !== "entry-charging") return goal;
+        const next = { ...goal, strategy: value };
+        delete next.departure;
+        return next;
+      });
+      const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-charging" ? { ...goal, strategy: value } : goal);
+      window.updateHass({
+        "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
+        "select.wattnav_garage_d_strategy": { entity_id: "select.wattnav_garage_d_strategy", state: value, attributes: { options: ["economic", "finish_by", "asap"] } },
+      });
+    }, strategy);
+    await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
+  }
+});
+
+test("resizes the planner SVG after layout and keeps 24/48-hour timelines proportional", async ({ page }) => {
+  const planner = page.locator("wattnav-planner-card");
+  const chart = planner.locator("svg.chart");
+  for (const width of [390, 768, 1280, 1920, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => chart.evaluate((node) => Math.abs(node.getBoundingClientRect().width - node.viewBox.baseVal.width) / Math.max(node.getBoundingClientRect().width, 1))).toBeLessThan(0.02);
+    const dimensions = await chart.evaluate((node) => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height, font: Number(node.querySelector(".chart-label").getAttribute("font-size")) }));
+    expect(dimensions.height).toBeGreaterThan(220);
+    expect(dimensions.height).toBeLessThan(330);
+    expect(dimensions.font).toBeLessThanOrEqual(13);
+  }
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const start = Date.parse("2027-03-27T23:00:00Z");
+    for (const count of [96, 192]) {
+      const timeline = Array.from({ length: count }, (_, index) => ({
+        start_utc: new Date(start + index * 900000).toISOString(),
+        price_sek_kwh: index === 4 ? -0.2 : index === 5 ? null : 0.1,
+        energy_kwh_by_ev: { "EV 1": index % 20 < 4 ? 0.7 : 0 },
+      }));
+      window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, timeline } } });
+      const node = document.querySelector("wattnav-planner-card").shadowRoot.querySelector("svg.chart");
+      if (node.querySelectorAll("rect.price-bar").length !== count - 1) throw new Error(`expected ${count - 1} known prices`);
+      if (node.querySelectorAll("line.slot-gap").length !== 1) throw new Error("unknown price interval was filled");
+    }
+  });
 });
 
 test("keeps active charger input and DOM identity through unrelated HA updates", async ({ page }) => {
@@ -189,7 +372,7 @@ test("preserves pending drafts across dependent updates and drops them on assign
     });
   });
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
-  await expect(card.locator('input[data-number="number.wattnav_garage_d_target"]')).toHaveCount(0);
+  await expect(card.locator('input[data-number="number.wattnav_garage_d_target"]')).toHaveValue("75");
   await card.locator("select.assignment").selectOption("Third vehicle");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0].data.entity_id)).toBe("select.wattnav_garage_d_assignment");
@@ -254,5 +437,8 @@ test("keeps mobile deadline control fully visible and accessible", async ({ page
   await deadline.fill("2027-03-28 08:15");
   await deadline.dispatchEvent("change");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
-  expect(await page.evaluate(() => window.serviceEvents[0])).toMatchObject({ domain: "datetime", service: "set_value", data: { datetime: "2027-03-28T08:15" } });
+  expect(await page.evaluate(() => window.serviceEvents[0])).toMatchObject({
+    domain: "wattnav", service: "apply_ev_control",
+    data: { entity_id: "datetime.wattnav_garage_c_deadline", action: "set_value", datetime: "2027-03-28T08:15", assignment_id: "vehicle-2", assignment_generation: 1 },
+  });
 });

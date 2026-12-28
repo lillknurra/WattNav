@@ -65,7 +65,10 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertTrue(all(section["cards"][0]["type"] == "custom:wattnav-charger-card" for section in charger_sections))
         self.assertIn("charger-entry-1", str(charger_sections[0]))
         self.assertIn("Test charger 1", str(charger_sections[0]))
-        self.assertEqual(dashboard["views"][1]["sections"][0]["cards"][0]["type"], "custom:wattnav-planner-card")
+        planner_card = dashboard["views"][1]["sections"][0]["cards"][0]
+        self.assertEqual(planner_card["type"], "custom:wattnav-planner-card")
+        self.assertEqual([item["charger_id"] for item in planner_card["assignments"]],
+                         [item["charger_id"] for item in config(4)["chargers"]])
         self.assertEqual(dashboard["views"][2]["sections"][0]["cards"][0]["type"], "custom:wattnav-profile-card")
         self.assertNotIn("Tilldelad bil", str(main))
         self.assertTrue(all(section["cards"][0]["charger_id"] for section in charger_sections))

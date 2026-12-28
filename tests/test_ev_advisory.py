@@ -258,6 +258,13 @@ class AdapterTests(unittest.TestCase):
         goal = validate_goal(guest_input(departure="2027-01-15 07:00:00"), c, [c], NOW, False, "Europe/Stockholm")
         self.assertEqual(goal["departure"], "2027-01-15T06:00:00+00:00")
 
+    def test_local_deadline_contract_accepts_other_zone_and_rejects_its_dst_gaps(self):
+        self.assertEqual(local_departure("2027-01-15 07:00:00", "America/New_York"),
+                         datetime(2027, 1, 15, 12, tzinfo=UTC))
+        for value in ("2027-03-14 02:30:00", "2027-11-07 01:30:00"):
+            with self.assertRaises(ValueError):
+                local_departure(value, "America/New_York")
+
     def test_measured_same_session_remains_valid_but_manual_expires(self):
         v, c = vehicle("V"), charger("A", "V")
         goal = validate_goal(known_input(manual_soc=50), c, [c,v], NOW, True)

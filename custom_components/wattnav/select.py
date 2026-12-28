@@ -128,9 +128,10 @@ class PlanningSelect(ChargerControl, SelectEntity):
             return super().available and status == ASSIGNMENT_GUEST
         return super().available and status in {"known", ASSIGNMENT_GUEST}
 
-    async def async_select_option(self, option):
-        if option in self.options and self.available:
-            self.set_value(self.key, option)
+    async def async_select_option(self, option, expected_assignment=None):
+        if option not in self.options or not self.available:
+            raise ValueError("Planning selector is unavailable")
+        self.set_value(self.key, option, expected_assignment)
 
 
 class HorizonSelect(SelectEntity):

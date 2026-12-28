@@ -117,7 +117,7 @@
     const card = (tag, config, parent) => { const element = document.createElement(tag); element.setConfig(config); element.hass = window.hass; parent.append(element); return element; };
     card("wattnav-overview-card", { planning: { status: id("sensor", "status"), network_import: id("sensor", "network_import"), actual_ev_power: id("sensor", "actual_ev_power"), coverage: id("sensor", "coverage"), budget: id("number", "budget"), horizon: id("select", "horizon") } }, document.querySelector("#overview"));
     chargerConfig.forEach((config) => card("wattnav-charger-card", config, document.querySelector("#chargers")));
-    card("wattnav-planner-card", { plan: planId, budget: id("number", "budget"), horizon: id("select", "horizon") }, document.querySelector("#planner"));
+    card("wattnav-planner-card", { plan: planId, budget: id("number", "budget"), horizon: id("select", "horizon"), assignments: chargerConfig.map(({ charger_id, assignment }) => ({ charger_id, entity: assignment })) }, document.querySelector("#planner"));
     card("wattnav-profile-card", { ...chargerConfig[5], save_profile: id("button", "garage_f_save_profile") }, document.querySelector("#profiles"));
     add(id("sensor", "load_l1"), "16.3", { unit_of_measurement: "A", ha_observed_at: "2027-03-27T22:54:00Z" });
     add(id("sensor", "load_l2"), "12.6", { unit_of_measurement: "A" });

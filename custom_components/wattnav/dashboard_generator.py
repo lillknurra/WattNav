@@ -131,7 +131,10 @@ def render(config):
     timeline = None
     if planning and "plan" in planning:
         timeline = {"type": "custom:wattnav-planner-card", "plan": planning["plan"],
-                    "budget": planning.get("budget"), "horizon": planning.get("horizon")}
+                    "budget": planning.get("budget"), "horizon": planning.get("horizon"),
+                    "assignments": [{"charger_id": charger["charger_id"],
+                                     "entity": charger.get("assignment")}
+                                    for charger in chargers if charger.get("assignment")]}
     # Keep the dashboard's landing view charger-first. The long quarter table
     # lives in a separate view so it cannot push the physical charger cards down.
     sections = ([overview]

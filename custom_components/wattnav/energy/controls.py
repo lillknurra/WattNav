@@ -84,12 +84,18 @@ def get_draft(hass, charger):
     return {**current, **stored}
 
 
-def set_draft(hass, charger_id, key, value):
+def set_draft(hass, charger_id, key, value, expected_assignment=None):
     entries = hass.config_entries.async_entries(DOMAIN)
     charger = next((entry for entry in entries if entry.entry_id == charger_id), None)
     store = draft_for(hass, charger_id)
+    if charger is None and expected_assignment is not None:
+        raise ValueError("Charger is unavailable")
     if charger is not None:
         assignment = get_assignment_store(hass).assignment(charger_id)
+        if expected_assignment is not None and (
+                assignment.vehicle_id != expected_assignment.get("id")
+                or assignment.generation != expected_assignment.get("generation")):
+            raise ValueError("Assignment changed before draft update")
         if (store.get("_assignment_generation") != assignment.generation
                 or store.get("_assignment") != assignment.vehicle_id):
             store.clear()
@@ -125,11 +131,20 @@ async def refresh_planning(hass, charger_ids=()):
             await entry.runtime_data.async_request_refresh()
 
 
-async def save_profile(hass, charger):
+def _require_assignment(hass, charger_id, expected_assignment):
+    current = get_assignment_store(hass).assignment(charger_id)
+    if expected_assignment is not None and (
+            current.vehicle_id != expected_assignment.get("id")
+            or current.generation != expected_assignment.get("generation")):
+        raise ValueError("Assignment changed before vehicle-scoped action")
+    return current
+
+
+async def save_profile(hass, charger, expected_assignment=None):
     ev_entry = advisory_entry(hass)
     if ev_entry is None:
         raise ValueError("EV planning is not configured")
-    assignment = get_assignment_store(hass).assignment(charger.entry_id)
+    assignment = _require_assignment(hass, charger.entry_id, expected_assignment)
     status, _ = assignment_state(hass.config_entries.async_entries(DOMAIN), charger,
                                  assignment.vehicle_id,
                                  get_assignment_store(hass).snapshot())
@@ -149,7 +164,7 @@ async def save_profile(hass, charger):
     await _async_update_options(hass, ev_entry, update)
 
 
-async def confirm_goal(hass, charger):
+async def confirm_goal(hass, charger, expected_assignment=None):
     ev_entry = advisory_entry(hass)
     if ev_entry is None:
         raise ValueError("EV planning is not configured")
@@ -158,7 +173,7 @@ async def confirm_goal(hass, charger):
     if charger.entry_id not in chargers:
         raise ValueError("Charger is unavailable")
     assignments = get_assignment_store(hass)
-    assignment = assignments.assignment(charger.entry_id)
+    assignment = _require_assignment(hass, charger.entry_id, expected_assignment)
     current_assignments = assignments.snapshot()
     status, _ = assignment_state(entries, charger, assignment.vehicle_id, current_assignments)
     if status not in {"known", ASSIGNMENT_GUEST}:
@@ -215,11 +230,13 @@ async def confirm_goal(hass, charger):
         entity.async_write_ha_state()
 
 
-async def remove_goal(hass, charger_id):
+async def remove_goal(hass, charger_id, expected_assignment=None):
     ev_entry = advisory_entry(hass)
     if ev_entry is None:
         return
+    _require_assignment(hass, charger_id, expected_assignment)
     def update(options):
+        _require_assignment(hass, charger_id, expected_assignment)
         goals = dict(options.get("goals", {}))
         goals.pop(charger_id, None)
         return {**options, "goals": goals}

@@ -87,14 +87,14 @@ class GoalActionButton(ChargerControl, ButtonEntity):
                     and self.assignment_status == "known")
         return super().available
 
-    async def async_press(self):
+    async def async_press(self, expected_assignment=None):
         try:
             if self.action == "confirm":
-                await confirm_goal(self.hass, self.charger)
+                await confirm_goal(self.hass, self.charger, expected_assignment)
             elif self.action == "save_profile":
-                await save_profile(self.hass, self.charger)
+                await save_profile(self.hass, self.charger, expected_assignment)
             else:
-                await remove_goal(self.hass, self.charger.entry_id)
+                await remove_goal(self.hass, self.charger.entry_id, expected_assignment)
         except (ValueError, TypeError, KeyError):
             persistent_notification.async_create(
                 self.hass,
@@ -102,3 +102,5 @@ class GoalActionButton(ChargerControl, ButtonEntity):
                 title="WattNav planning control",
                 notification_id=f"{self.charger.entry_id}_planning_control",
             )
+            if expected_assignment is not None:
+                raise

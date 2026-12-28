@@ -9,7 +9,7 @@ if (!window.customIconsets.wattnav) {
     // body and center dot relative to the bolt, leaving the bolt transparent.
     return {
       viewBox: "0 0 256 256",
-      path: "M128 45a83 83 0 1 0 0 166a83 83 0 1 0 0-166z M147 72L134 117L171 117L109 184L122 139L89 139z M128 120a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M123 30h10v22h-10z M123 204h10v22h-10z M30 123h22v10H30z M204 123h22v10h-22z",
+      path: "M128 45a83 83 0 1 0 0 166a83 83 0 1 0 0-166z M147 72L134 117L171 117L109 184L122 139L89 139z M128 120a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M123 30v22h10V30z M123 204v22h10v-22z M30 123v10h22v-10z M204 123v10h22v-10z",
     };
   };
 }

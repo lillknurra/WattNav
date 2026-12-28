@@ -22,6 +22,15 @@
 - Correct the compass path winding so its bolt is negative space; preserve the
   reviewed brand PNG. Improve graph axes/local-time labels and add deterministic
   browser screenshot comparison for the three-charger synthetic fixture.
+- Bind dashboard draft, confirmation, removal and profile writes to the
+  assignment ID/generation at action start, checked again when the WattNav-only
+  backend service handles the request. Reject delayed writes after reassignment
+  and preserve Home Assistant per-entity control permission checks.
+- Distinguish reliable measured SOC from manual estimates and stale readings;
+  compare confirmed deadlines as instants only for deadline-based strategies.
+- Re-measure the planning graph after layout changes and keep its vehicle lanes,
+  labels and price axis compact across viewport sizes; close compass marker/body
+  seams without changing the approved brand PNG.
 - Version the packaged frontend resource as 0.3.5 and document upgrade,
   dashboard creation, goal editing/removal, and rollback behavior.
 - Browser, isolated Home Assistant and field verification are reported

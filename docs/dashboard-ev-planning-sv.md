@@ -58,6 +58,16 @@ laddboxens tilldelnings-ID och generation och kasseras vid bilbyte. Inmatning
 valideras mot entitetens gränser; nekade eller misslyckade tjänsteanrop lämnar
 redigeringsläget öppet.
 
+Dashboarden skickar fordonsbundna skrivningar genom WattNav-tjänsten
+`wattnav.apply_ev_control`, med tilldelnings-ID och generation från när
+åtgärden började. Backend verifierar token när den behandlar tjänsten, även om
+anropet köat under ett bilbyte. Tjänsten slår endast upp WattNav:s egna
+registrerade planeringskontroller och avvisar okända entity-ID:n; den kan inte
+dirigera om åtgärder till externa integrationer. HA:s vanliga entity-tjänster
+finns kvar för native-gränssnitt och använder fortfarande respektive entitets
+ordinarie validering. Den anpassade tjänsten kontrollerar även Home Assistants
+`POLICY_CONTROL` för exakt den WattNav-entitet som ska ändras.
+
 Individuell planstatus kommer från respektive bekräftat laddmål, inte från den
 globala planstatusen. En delvis genomförbar plan visar planerad AC-energi,
 kvarvarande oplanerat behov, kostnad för planerade perioder och sista planerade

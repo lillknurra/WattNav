@@ -17,7 +17,11 @@ const TEXT = {
     paused: "Pausad", charging: "Aktiv laddning", waiting: "Väntar", ready: "Ansluten, ej laddning",
     achieved: "Rapporterad SOC har nått eller passerat målet",
     achievedTrusted: "Målet uppnått enligt tillförlitlig SOC",
-    noFurtherNeed: "Inget ytterligare beräknat laddbehov", planOnly: "Planvärden är simulerade; faktisk laddning visas separat.",
+    noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC",
+    achievedUnverified: "Rapporterad SOC över målet – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
+    previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
+    assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
+    planOnly: "Planvärden är simulerade; faktisk laddning visas separat.",
     planMissing: "Planering saknas", pricesMissing: "Användbara elpriser saknas",
     socMissing: "SOC saknas eller är otillgänglig", capacityMissing: "Batterikapacitet saknas",
     spaceMissing: "Otillräckligt planeringsutrymme", goalUnavailable: "Underlaget räcker inte för en plan",
@@ -60,7 +64,11 @@ const TEXT = {
     paused: "Paused", charging: "Charging", waiting: "Waiting", ready: "Connected, not charging",
     achieved: "Reported SOC has reached or exceeded the target",
     achievedTrusted: "Target reached according to reliable SOC",
-    noFurtherNeed: "No additional calculated charging need", planOnly: "Plan values are simulated; actual charging is shown separately.",
+    noFurtherNeed: "No additional calculated charging need", noNeedManual: "No further calculated charging need according to manually entered SOC",
+    achievedUnverified: "Reported SOC is at or above target — not verified", guestSatisfied: "Guest energy goal met in simulation",
+    previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
+    assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
+    planOnly: "Plan values are simulated; actual charging is shown separately.",
     planMissing: "Planning unavailable", pricesMissing: "No usable electricity prices",
     socMissing: "SOC missing or unavailable", capacityMissing: "Battery capacity unavailable",
     spaceMissing: "Insufficient planning space", goalUnavailable: "Inputs are insufficient for a plan",
@@ -288,13 +296,16 @@ class WattNavCard extends HTMLElement {
   }
 
   assignmentContext() {
+    if (!this._config.assignment) return null;
     const state = this.state(this._config.assignment);
     if (!state) return null;
     return { id: state.attributes?.wattnav_assignment_id, generation: state.attributes?.wattnav_assignment_generation };
   }
 
-  assignmentContextMatches(expected) {
-    if (!expected || expected.id === undefined || expected.generation === undefined) return true;
+  assignmentContextMatches(expected, entity = null) {
+    if (!this._config.assignment) return true;
+    if (entity === this._config.assignment) return true;
+    if (!expected || expected.id === undefined || expected.generation === undefined) return false;
     const current = this.assignmentContext();
     return current?.id === expected.id && Number(current?.generation) === Number(expected.generation);
   }
@@ -370,7 +381,7 @@ class WattNavCard extends HTMLElement {
       datetime: new Set(["set_value"]), button: new Set(["press"]),
     };
     if (!permitted[domain]?.has(service)) return false;
-    if (!this.assignmentContextMatches(assignmentContext)) {
+    if (!this.assignmentContextMatches(assignmentContext, entity)) {
       this.setFeedback(this.t("assignmentChanged"), true);
       return false;
     }
@@ -382,11 +393,25 @@ class WattNavCard extends HTMLElement {
     }
     const pending = Promise.resolve().then(async () => {
       try {
+        if (!this.assignmentContextMatches(assignmentContext, entity)) {
+          this.setFeedback(this.t("assignmentChanged"), true);
+          return false;
+        }
+        if (assignmentContext && entity !== this._config.assignment) {
+          await this._hass.callService("wattnav", "apply_ev_control", {
+            entity_id: entity,
+            action: service,
+            ...data,
+            assignment_id: assignmentContext.id,
+            assignment_generation: assignmentContext.generation,
+          });
+        } else {
+          await this._hass.callService(domain, service, { entity_id: entity, ...data });
+        }
         if (!this.assignmentContextMatches(assignmentContext)) {
           this.setFeedback(this.t("assignmentChanged"), true);
           return false;
         }
-        await this._hass.callService(domain, service, { entity_id: entity, ...data });
         this.setFeedback(null);
         return true;
       } catch (_error) {
@@ -402,7 +427,7 @@ class WattNavCard extends HTMLElement {
     return pending;
   }
 
-  async commitControl(input) {
+  async commitControl(input, expectedAssignment = undefined) {
     if (!input) return false;
     const entity = input.dataset.number || input.dataset.datetime || input.dataset.select;
     if (!entity) return false;
@@ -421,6 +446,12 @@ class WattNavCard extends HTMLElement {
       const pending = this._pending.get(`${entity}:${entity.split(".")[0] === "select" ? "select_option" : "set_value"}`);
       return pending ? await pending : true;
     }
+    const assignment = expectedAssignment === undefined
+      ? (this._draftAssignments.get(entity) || this.assignmentContext()) : expectedAssignment;
+    if (this._config.assignment && !this.assignmentContextMatches(assignment, entity)) {
+      this.setFeedback(this.t("assignmentChanged"), true);
+      return false;
+    }
     if (entity.startsWith("number.")) {
       const state = this.state(entity);
       const number = Number(value);
@@ -432,7 +463,7 @@ class WattNavCard extends HTMLElement {
         this.setFeedback(this.t("invalidValue"), true);
         return false;
       }
-      const ok = await this.service(entity, "set_value", { value: number }, this._draftAssignments.get(entity) || this.assignmentContext());
+      const ok = await this.service(entity, "set_value", { value: number }, assignment);
       if (ok) this._lastSent.set(entity, value);
       return ok;
     }
@@ -442,11 +473,11 @@ class WattNavCard extends HTMLElement {
         this.setFeedback(this.t("invalidValue"), true);
         return false;
       }
-      const ok = await this.service(entity, "set_value", { datetime }, this._draftAssignments.get(entity) || this.assignmentContext());
+      const ok = await this.service(entity, "set_value", { datetime }, assignment);
       if (ok) this._lastSent.set(entity, value);
       return ok;
     }
-    const ok = await this.service(entity, "select_option", { option: value }, entity === this._config.assignment ? null : (this._draftAssignments.get(entity) || this.assignmentContext()));
+    const ok = await this.service(entity, "select_option", { option: value }, entity === this._config.assignment ? null : assignment);
     if (ok) this._lastSent.set(entity, value);
     return ok;
   }
@@ -458,11 +489,20 @@ class WattNavCard extends HTMLElement {
     });
   }
 
-  async flushDrafts(selector = "[data-number],[data-datetime],[data-select]") {
+  async flushDrafts(selector = "[data-number],[data-datetime],[data-select]", expectedAssignment = undefined) {
+    const assignment = expectedAssignment === undefined ? this.assignmentContext() : expectedAssignment;
+    if (this._config.assignment && !this.assignmentContextMatches(assignment)) {
+      this.setFeedback(this.t("assignmentChanged"), true);
+      return false;
+    }
     const controls = [...this.shadowRoot.querySelectorAll(selector)];
     for (const control of controls) {
       const entity = control.dataset.number || control.dataset.datetime || control.dataset.select;
-      if (entity && this._drafts.has(entity) && !await this.commitControl(control)) return false;
+      if (entity && this._drafts.has(entity) && !await this.commitControl(control, assignment)) return false;
+      if (this._config.assignment && !this.assignmentContextMatches(assignment)) {
+        this.setFeedback(this.t("assignmentChanged"), true);
+        return false;
+      }
     }
     return true;
   }
@@ -523,14 +563,16 @@ class WattNavChargerCard extends WattNavCard {
     const assignment = this.state(this._config.assignment);
     const assignmentId = assignment?.attributes?.wattnav_assignment_id;
     const assignmentGeneration = assignment?.attributes?.wattnav_assignment_generation;
-    const assignmentMismatch = Boolean(detail && assignmentId !== undefined
-      && (detail.assignment_id !== assignmentId
-        || Number(detail.assignment_generation ?? 0) !== Number(assignmentGeneration ?? 0)));
+    const matches = (item) => !item || (item.assignment_id === undefined && item.assignment_generation === undefined)
+      || (assignmentId !== undefined && item.assignment_id === assignmentId
+        && Number(item.assignment_generation ?? 0) === Number(assignmentGeneration ?? 0));
+    const assignmentMismatch = !matches(detail) || !matches(summary);
     return { ...(detail || summary), summary, assignmentMismatch };
   }
 
   confirmed(goal) {
-    return Boolean(goal && (goal.target_pct !== undefined || goal.confirmation_basis || goal.required_kwh !== undefined || goal.status));
+    return Boolean(goal && !goal.assignmentMismatch
+      && (goal.target_pct !== undefined || goal.confirmation_basis || goal.required_kwh !== undefined || goal.status));
   }
 
   render() {
@@ -550,19 +592,22 @@ class WattNavChargerCard extends WattNavCard {
     const assigned = assignment === "known" || assignment === "guest";
     const known = assignment === "known";
     const guest = assignment === "guest";
-    const target = numeric({ state: goal?.target_pct }) ?? targetDraftNumber;
+    const currentGoal = goal && !goal.assignmentMismatch ? goal : null;
+    const target = numeric({ state: currentGoal?.target_pct }) ?? targetDraftNumber;
     const reliable = quality.key === "fresh";
     const achieved = soc !== null && target !== null && soc >= target;
     const actualPower = this.value(c.charger_power, 2);
     const planState = this.state(c.plan)?.state;
     const planAttrs = this.state(c.plan)?.attributes || {};
-    const summary = goal?.summary || null;
-    const goalStatus = goal?.assignmentMismatch ? "assignment_changed" : goal?.status;
-    const outcome = summary?.plan_outcome || goal?.plan_outcome || "unavailable";
+    const summary = currentGoal?.summary || null;
+    const goalStatus = currentGoal?.status;
+    const outcome = summary?.plan_outcome || currentGoal?.plan_outcome || "unavailable";
     const goalDraftChanged = confirmed && (
       (targetDraftNumber !== null && target !== null && targetDraftNumber !== target)
-      || (goal?.strategy && this.state(c.strategy)?.state !== goal.strategy)
-      || (goal?.departure && serviceDateTime(this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass))) !== String(goal.departure).slice(0, 16))
+      || (currentGoal?.strategy && this.state(c.strategy)?.state !== currentGoal.strategy)
+      || (currentGoal?.strategy === "finish_by" && currentGoal?.departure
+        && this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass))
+          !== inputDateTime(currentGoal.departure, this._hass).replace("T", " "))
     );
     const statusText = status.key === "error" ? `${status.label} · ${escapeText(this.state(c.charger_status)?.state || "")}` : status.label;
     const hasPlan = confirmed && summary?.planned_kwh !== undefined && summary?.planned_kwh !== null;
@@ -611,32 +656,69 @@ class WattNavChargerCard extends WattNavCard {
     const plannedLabel = summary?.planned_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.planned_kwh), 2)} kWh`;
     const remainingLabel = summary?.unmet_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.unmet_kwh), 3)} kWh`;
     const lastPlanned = summary?.last_slot_end_utc ? localDate(summary.last_slot_end_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) : null;
-    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(goal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${(outcome === "already_satisfied" || (reliable && achieved)) ? `<div class="note">${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}</div>` : achieved ? `<div class="note">${this.t("achieved")}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span><div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
+    const satisfaction = outcome === "already_satisfied"
+      ? (guest ? this.t("guestSatisfied")
+        : currentGoal?.confirmation_basis === "manual_estimate" || currentGoal?.status === "manual_estimate"
+          ? this.t("noNeedManual")
+          : currentGoal?.confirmation_basis === "measured" && currentGoal?.status === "measured" && reliable && achieved
+            ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
+            : this.t("previousSatisfiedUnverified"))
+      : reliable && achieved ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
+        : achieved ? this.t("achievedUnverified") : "";
+    const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
+    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span><div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
       const action = button.dataset.action;
       if (action === "edit") { this._editing = true; this.render(); return; }
       if (action === "close") { this._editing = false; this._drafts.clear(); this._draftAssignments.clear(); this._lastSent.clear(); this.render(); return; }
       if (action === "confirm") {
-        if (!await this.flushDrafts()) return;
-        if (await this.service(c.confirm, "press", {}, this.assignmentContext())) { this._editing = false; this.render(); }
+        const assignment = this.assignmentContext();
+        if (!assignment || !this.assignmentContextMatches(assignment)) return;
+        if (!await this.flushDrafts("[data-number],[data-datetime],[data-select]", assignment)) return;
+        if (!this.assignmentContextMatches(assignment)) { this.setFeedback(this.t("assignmentChanged"), true); return; }
+        if (await this.service(c.confirm, "press", {}, assignment) && this.assignmentContextMatches(assignment)) { this._editing = false; this.render(); }
         return;
       }
-      if (action === "remove" && await this.service(c.remove_goal, "press", {}, this.assignmentContext())) { this._editing = false; this.render(); }
+      if (action === "remove") {
+        const assignment = this.assignmentContext();
+        if (await this.service(c.remove_goal, "press", {}, assignment) && this.assignmentContextMatches(assignment)) { this._editing = false; this.render(); }
+      }
     }));
   }
 }
 
 class WattNavPlannerCard extends WattNavCard {
+  connectedCallback() {
+    if (typeof ResizeObserver === "undefined") return;
+    this._chartResizeObserver = new ResizeObserver((entries) => {
+      const width = Math.round(this.clientWidth || entries[0]?.contentRect?.width || 0);
+      if (width < 120 || Math.abs(width - (this._layoutWidth || 0)) < 2) return;
+      this._layoutWidth = width;
+      if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+      this._resizeFrame = requestAnimationFrame(() => {
+        this._resizeFrame = null;
+        if (this.isConnected && this._hass) this.renderPreservingInteraction();
+      });
+    });
+    this._chartResizeObserver.observe(this);
+  }
+
+  disconnectedCallback() {
+    this._chartResizeObserver?.disconnect();
+    this._chartResizeObserver = null;
+    if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+    this._resizeFrame = null;
+  }
+
   render() {
     if (!this.shadowRoot || !this._hass) return;
     const entity = this._config.plan;
     const state = this.state(entity);
     const attrs = state?.attributes || {};
     const rows = Array.isArray(attrs.timeline) ? attrs.timeline : [];
-    const width = Math.max(340, Math.min(960, (this.clientWidth || 370) - 30));
-    const height = 276;
+    const width = Math.max(340, Math.round((this._layoutWidth || this.clientWidth || 370) - 30));
     const plotLeft = 72;
     const plotRight = width - 8;
     const plotWidth = plotRight - plotLeft;
@@ -658,18 +740,36 @@ class WattNavPlannerCard extends WattNavCard {
       const end = new Date(Date.parse(row.start_utc) + 15 * 60 * 1000).toISOString();
       return `<rect class="price-bar" x="${x}" y="${top}" width="${Math.max(1, slotWidth - 1)}" height="${barHeight}"><title>${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }))}–${escapeText(localDate(end, this._hass, { timeStyle: "short", timeZoneName: "short" }))}: ${escapeText(this.formatNumber(Number(price) * 100, 2))} öre/kWh</title></rect>`;
     }).join("");
-    const vehicleNames = [...new Set(rows.flatMap((row) => Object.keys(row.energy_kwh_by_ev || {})))].sort();
+    const goals = Array.isArray(attrs.goal_summary) ? attrs.goal_summary : [];
+    const hasAssignmentMap = Array.isArray(this._config.assignments);
+    const validGoals = goals.filter((goal) => {
+      if (!hasAssignmentMap) return true;
+      const mapping = this._config.assignments.find((item) => item.charger_id === goal.charger_id);
+      const current = mapping && this.state(mapping.entity);
+      return Boolean(current
+        && goal.assignment_id === current.attributes?.wattnav_assignment_id
+        && Number(goal.assignment_generation ?? 0) === Number(current.attributes?.wattnav_assignment_generation ?? 0));
+    });
+    const validAliases = new Set(validGoals.map((goal) => goal.alias).filter(Boolean));
+    const chartRows = rows.map((row) => ({ ...row, energy_kwh_by_ev: hasAssignmentMap
+      ? Object.fromEntries(Object.entries(row.energy_kwh_by_ev || {}).filter(([name]) => validAliases.has(name)))
+      : (row.energy_kwh_by_ev || {}) }));
+    const vehicleNames = [...new Set(chartRows.flatMap((row) => Object.keys(row.energy_kwh_by_ev || {})))].sort();
+    const height = Math.max(238, 216 + vehicleNames.length * 23);
     const vehicleRows = vehicleNames.map((name, rowIndex) => {
-      const y = 204 + rowIndex * 20;
-      const rects = rows.map((row, index) => Number(row.energy_kwh_by_ev?.[name] || 0) > 0
+      const y = 202 + rowIndex * 23;
+      const rects = chartRows.map((row, index) => Number(row.energy_kwh_by_ev?.[name] || 0) > 0
         ? `<rect class="vehicle-slot vehicle-slot-${rowIndex % 4}" x="${plotLeft + index * slotWidth + 1}" y="${y - 11}" width="${Math.max(1, slotWidth - 1)}" height="11"><title>${escapeText(name)} · ${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }))} · ${escapeText(row.energy_kwh_by_ev[name])} kWh</title></rect>` : "").join("");
-      return `${rects}<text x="${plotLeft}" y="${y + 5}" font-size="18" fill="currentColor">${escapeText(name)}</text>`;
+      return `${rects}<text x="3" y="${y - 1}" font-size="12" fill="currentColor"><title>${escapeText(name)}</title>${escapeText(name)}</text>`;
     }).join("");
     const yTicks = [...new Set([max, 0, min])].map((value) => {
       const y = plotTop + ((max - value) / range) * (plotBottom - plotTop);
       return `<line class="gridline" x1="${plotLeft}" y1="${y}" x2="${plotRight}" y2="${y}"/><text class="chart-label" x="2" y="${y + 4}" font-size="13" fill="currentColor">${escapeText(this.formatNumber(value * 100, 0))}</text>`;
     }).join("");
-    const tickIndices = [0, Math.floor((rows.length - 1) / 2), Math.max(0, rows.length - 1)].filter((value, index, list) => list.indexOf(value) === index);
+    const tickCount = Math.min(rows.length, Math.max(2, Math.floor(plotWidth / 180) + 1));
+    const tickIndices = rows.length <= 1 ? [0]
+      : Array.from({ length: tickCount }, (_, index) => Math.round(index * (rows.length - 1) / (tickCount - 1)))
+        .filter((value, index, list) => list.indexOf(value) === index);
     const xTicks = tickIndices.map((index, tickIndex) => {
       const row = rows[index];
       if (!row) return "";
@@ -687,8 +787,7 @@ class WattNavPlannerCard extends WattNavCard {
       const labelX = tickIndex === 0 ? plotLeft : tickIndex === tickIndices.length - 1 ? plotRight : x;
       return `<line class="tick" x1="${x}" y1="${plotBottom}" x2="${x}" y2="${plotBottom + 5}"/><text class="chart-label" x="${labelX}" y="${plotBottom + (dayLabel ? 14 : 18)}" text-anchor="${anchor}" font-size="${dayLabel ? 10 : 12}" fill="currentColor"><title>${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }))}</title>${dayLabel ? `<tspan x="${labelX}" dy="0">${escapeText(dayLabel)}</tspan><tspan x="${labelX}" dy="12">${escapeText(shortTime)}</tspan>` : escapeText(shortTime)}</text>`;
     }).join("");
-    const goals = Array.isArray(attrs.goal_summary) ? attrs.goal_summary : [];
-    const summary = goals.map((goal) => {
+    const summary = validGoals.map((goal) => {
       const currency = this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "kr" : "SEK";
       const outcome = goal.plan_outcome || "unavailable";
       const finish = outcome === "complete" && goal.last_slot_end_utc
@@ -708,7 +807,9 @@ class WattNavPlannerCard extends WattNavCard {
     const horizonState = this.state(this._config.horizon);
     const horizonOptions = Array.isArray(horizonState?.attributes?.options) ? horizonState.attributes.options : ["24", "48"];
     const localClock = this._hass.config?.time_zone || "UTC";
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("timeline")}</strong><span class="pill info">${this.t("sim")}</span></header><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(this.planStatus(state?.state))}</strong></div><div class="metric"><span class="muted tiny">${this.t("price")}</span><strong>${escapeText(basis)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceRange")}</span><strong>${escapeText(rangeLabel)}</strong></div>${this._config.budget ? `<label class="metric"><span class="muted tiny">${this.t("cap")}</span><input type="number" value="${escapeText(this.draftValue(this._config.budget, numeric(budgetState) ?? ""))}" min="${budgetState?.attributes?.min ?? 0.1}" max="${budgetState?.attributes?.max ?? 100}" step="${budgetState?.attributes?.step ?? 0.1}" data-number="${escapeText(this._config.budget)}" /></label>` : ""}${this._config.horizon ? `<label class="metric"><span class="muted tiny">${this.t("horizon")}</span><select data-select="${escapeText(this._config.horizon)}">${horizonOptions.map((option) => `<option value="${escapeText(option)}" ${String(option) === String(this.selectValue(this._config.horizon, horizonState?.state)) ? "selected" : ""}>${escapeText(option)} h</option>`).join("")}</select></label>` : ""}</div><svg class="chart" viewBox="0 0 ${width} ${Math.max(height, 230 + vehicleNames.length * 20)}" role="img" aria-label="${this.t("timeline")}; ${this.t("price")}: ${escapeText(basis)}"><line class="axis" x1="${plotLeft}" y1="${zeroY}" x2="${plotRight}" y2="${zeroY}" />${yTicks}${bars}${xTicks}${vehicleRows}</svg><p class="note">${this.t("planOnly")} ${escapeText(basis)} · ${this.t("price")}. ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Okända kvart visas som luckor. Lokal tid: " : "Unknown quarters are shown as gaps. Local time: "}${escapeText(localClock)}.</p>${summary ? `<div class="metrics">${summary}</div>` : ""}<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><thead><tr><th>${this.t("quarter")}</th><th>${this.t("price")}</th><th>${this.t("energy")}</th></tr></thead><tbody>${table}</tbody></table></div></details></section>`;
+    const transitionNote = hasAssignmentMap && validGoals.length < goals.length
+      ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("timeline")}</strong><span class="pill info">${this.t("sim")}</span></header><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(this.planStatus(state?.state))}</strong></div><div class="metric"><span class="muted tiny">${this.t("price")}</span><strong>${escapeText(basis)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceRange")}</span><strong>${escapeText(rangeLabel)}</strong></div>${this._config.budget ? `<label class="metric"><span class="muted tiny">${this.t("cap")}</span><input type="number" value="${escapeText(this.draftValue(this._config.budget, numeric(budgetState) ?? ""))}" min="${budgetState?.attributes?.min ?? 0.1}" max="${budgetState?.attributes?.max ?? 100}" step="${budgetState?.attributes?.step ?? 0.1}" data-number="${escapeText(this._config.budget)}" /></label>` : ""}${this._config.horizon ? `<label class="metric"><span class="muted tiny">${this.t("horizon")}</span><select data-select="${escapeText(this._config.horizon)}">${horizonOptions.map((option) => `<option value="${escapeText(option)}" ${String(option) === String(this.selectValue(this._config.horizon, horizonState?.state)) ? "selected" : ""}>${escapeText(option)} h</option>`).join("")}</select></label>` : ""}</div><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${this.t("timeline")}; ${this.t("price")}: ${escapeText(basis)}"><line class="axis" x1="${plotLeft}" y1="${zeroY}" x2="${plotRight}" y2="${zeroY}" />${yTicks}${bars}${xTicks}${vehicleRows}</svg>${transitionNote}<p class="note">${this.t("planOnly")} ${escapeText(basis)} · ${this.t("price")}. ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Okända kvart visas som luckor. Lokal tid: " : "Unknown quarters are shown as gaps. Local time: "}${escapeText(localClock)}.</p>${summary ? `<div class="metrics">${summary}</div>` : ""}<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><thead><tr><th>${this.t("quarter")}</th><th>${this.t("price")}</th><th>${this.t("energy")}</th></tr></thead><tbody>${table}</tbody></table></div></details></section>`;
     this.bindControls();
   }
 }
@@ -731,7 +832,12 @@ class WattNavProfileCard extends WattNavCard {
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || "WattNav")}</strong>${this.assignmentControl?.() || ""}</header>${profile}${c.charger_limit ? `<label class="charger-limit">${this.t("chargerLimit")}${numberInput(c.charger_limit)}${chargerLimit === 100 ? `<span class="muted tiny">${this.t("capWarning")}</span>` : ""}</label>` : ""}</section>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action=save]").forEach((button) => button.addEventListener("click", async () => {
-      if (await this.flushDrafts("[data-number]")) await this.service(c.save_profile, "press");
+      const assignment = this.assignmentContext();
+      if (!assignment || !this.assignmentContextMatches(assignment)) return;
+      if (await this.flushDrafts("[data-number]", assignment)
+          && this.assignmentContextMatches(assignment)) {
+        await this.service(c.save_profile, "press", {}, assignment);
+      }
     }));
   }
 }
