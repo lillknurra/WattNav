@@ -35,18 +35,20 @@ async def async_apply_ev_control(call) -> None:
 
     # A custom integration service does not inherit entity-service permission
     # checks. Preserve HA's per-entity control policy before dispatching.
-    user_id = getattr(getattr(call, "context", None), "user_id", None)
-    if user_id:
-        from homeassistant.auth.permissions.const import POLICY_CONTROL
-        from homeassistant.exceptions import Unauthorized, UnknownUser
+    from homeassistant.auth.permissions.const import POLICY_CONTROL
+    from homeassistant.exceptions import Unauthorized, UnknownUser
 
-        user = await call.hass.auth.async_get_user(user_id)
-        if user is None:
-            raise UnknownUser(context=call.context, entity_id=entity_id,
-                              permission=POLICY_CONTROL)
-        if not user.permissions.check_entity(entity_id, POLICY_CONTROL):
-            raise Unauthorized(context=call.context, entity_id=entity_id,
-                               permission=POLICY_CONTROL)
+    user_id = getattr(getattr(call, "context", None), "user_id", None)
+    if not user_id:
+        raise Unauthorized(context=call.context, entity_id=entity_id,
+                           permission=POLICY_CONTROL)
+    user = await call.hass.auth.async_get_user(user_id)
+    if user is None:
+        raise UnknownUser(context=call.context, entity_id=entity_id,
+                          permission=POLICY_CONTROL)
+    if not user.permissions.check_entity(entity_id, POLICY_CONTROL):
+        raise Unauthorized(context=call.context, entity_id=entity_id,
+                           permission=POLICY_CONTROL)
 
     charger_id = control.charger.entry_id
     current = get_assignment_store(call.hass).assignment(charger_id)

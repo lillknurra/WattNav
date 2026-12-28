@@ -32,6 +32,21 @@ def load_controls():
         return __import__(package.__name__ + ".energy.controls", fromlist=["confirm_goal"])
 
 
+def permission_stubs():
+    permissions = types.ModuleType("homeassistant.auth.permissions.const")
+    permissions.POLICY_CONTROL = "control"
+    exceptions = types.ModuleType("homeassistant.exceptions")
+    exceptions.Unauthorized = type("PermissionDenied", (Exception,), {})
+    exceptions.UnknownUser = type("UnknownUser", (Exception,), {})
+    return {
+        "homeassistant": types.ModuleType("homeassistant"),
+        "homeassistant.auth": types.ModuleType("homeassistant.auth"),
+        "homeassistant.auth.permissions": types.ModuleType("homeassistant.auth.permissions"),
+        "homeassistant.auth.permissions.const": permissions,
+        "homeassistant.exceptions": exceptions,
+    }
+
+
 controls = load_controls()
 from offline_wattnav_ev_controls.energy.assignment_store import AssignmentStore
 from offline_wattnav_ev_controls.energy.ev_inputs import vehicle_profile
@@ -193,9 +208,13 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
             "entity_id": "number.wattnav_charger_a_target", "action": "set_value",
             "value": 76, "assignment_id": old_assignment["id"],
             "assignment_generation": old_assignment["generation"],
-        })
-        with self.assertRaisesRegex(ValueError, "Assignment changed"):
-            await async_apply_ev_control(call)
+        }, context=types.SimpleNamespace(user_id="synthetic-user"))
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+        with patch.dict(sys.modules, permission_stubs()):
+            with self.assertRaisesRegex(ValueError, "Assignment changed"):
+                await async_apply_ev_control(call)
         self.assertEqual(calls, [])
         self.assertEqual(self.store.assignment("charger-a").generation, 2)
 
@@ -219,13 +238,19 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         base = {"action": "set_value", "value": 76,
                 "assignment_id": "vehicle", "assignment_generation": 0}
         valid = types.SimpleNamespace(hass=self.hass, data={
-            **base, "entity_id": "number.wattnav_charger_a_target"})
-        await async_apply_ev_control(valid)
+            **base, "entity_id": "number.wattnav_charger_a_target"},
+            context=types.SimpleNamespace(user_id="synthetic-user"))
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+        with patch.dict(sys.modules, permission_stubs()):
+            await async_apply_ev_control(valid)
         self.assertEqual(calls, [(76, {"id": "vehicle", "generation": 0})])
         self.assertEqual(controls.get_draft(self.hass, self.first)["target_pct"], 76)
 
         external = types.SimpleNamespace(hass=self.hass, data={
-            **base, "entity_id": "number.external_target"})
+            **base, "entity_id": "number.external_target"},
+            context=types.SimpleNamespace(user_id="synthetic-user"))
         with self.assertRaisesRegex(ValueError, "Unknown WattNav"):
             await async_apply_ev_control(external)
 
@@ -265,6 +290,12 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
                 await async_apply_ev_control(call)
         self.assertEqual(raised.exception.details["entity_id"], control.entity_id)
         self.assertEqual(raised.exception.details["permission"], "control")
+        self.hass.auth.async_get_user.reset_mock()
+        call.context.user_id = None
+        with patch.dict(sys.modules, modules):
+            with self.assertRaises(PermissionDenied):
+                await async_apply_ev_control(call)
+        self.hass.auth.async_get_user.assert_not_awaited()
 
     def test_dashboard_service_registration_is_idempotent(self):
         from offline_wattnav_ev_controls.energy.frontend_services import (
