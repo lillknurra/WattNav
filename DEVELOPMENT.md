@@ -216,12 +216,15 @@ git diff --check
 ```
 
 Frontend screenshots are rendered from the synthetic HA fixture at 390, 768,
-1280 and 1920 px in both color schemes. The committed PNGs under
-`docs/images/wattnav-v0.3.5` are proposed visual baselines: review each changed
-image before accepting it. To deliberately regenerate them, run
-`npm run test:frontend -- --update-snapshots` locally after `npm ci`; never
-regenerate baselines automatically in CI. CI compares screenshots and requires
-the complete matrix plus the broad state-gallery screenshot as artifacts. The
+1280 and 1920 px in both color schemes. Automated screenshot comparisons use
+fixed viewport captures (the `*-viewport.png` baselines) to avoid platform-
+dependent full-page height differences. Full-page render evidence and the broad
+state gallery are captured separately and uploaded by CI. The committed PNGs
+under `docs/images/wattnav-v0.3.5` are proposed visual baselines: review each
+changed image before accepting it. To deliberately regenerate both comparison
+and full-page baseline images, run `npm run update:visual-baselines` locally
+after `npm ci`; never regenerate baselines automatically in CI. CI compares the
+viewport matrix and requires all ten full-page screenshots as artifacts. The
 fixture's grid is not evidence of Home Assistant Sections placement, and neither
 fixture rendering nor screenshots prove installation in isolated or owner HA.
 

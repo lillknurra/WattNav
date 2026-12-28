@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:frontend": "playwright test"
+    "test:frontend": "playwright test",
+    "update:visual-baselines": "playwright test --update-snapshots && node tests/frontend/update-visual-baselines.js"
   },
   "devDependencies": {
     "@fontsource/roboto": "^6.0.1",
