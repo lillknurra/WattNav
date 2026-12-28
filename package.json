@@ -6,6 +6,7 @@
     "test:frontend": "playwright test"
   },
   "devDependencies": {
+    "@fontsource/roboto": "^6.0.1",
     "@playwright/test": "1.66.1"
   }
 }

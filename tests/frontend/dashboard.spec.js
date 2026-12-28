@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date("2027-03-28T00:00:00Z") });
   await page.goto("http://127.0.0.1:4173/tests/frontend/fixtures/dashboard.html");
   await page.locator("wattnav-diagnostics-card").waitFor();
+  await page.evaluate(async () => { await document.fonts.ready; return true; });
 });
 
 for (const { width, theme } of matrix) {
