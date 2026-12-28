@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.5, experimentell prerelease)
+# WattNav-dashboard (v0.3.6, experimentell prereleasekandidat)
 
-WattNav 0.3.5 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.6 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -8,6 +8,14 @@ Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
 krävs.
 
 ## Skapa dashboarden
+
+v0.3.6 visar ett kort övergångsläge när en manuell biltilldelning byts och
+väntar på Home Assistants bekräftelse innan fordonsdata visas igen. Boxens egna
+status- och effektobservationer är fortsatt separata. SOC och plan är inte
+fysiska styrsignaler. Laddmålet väljs med tangentbordsvänlig lista (60, 70, 80,
+90 eller 100 procent) direkt på batterimarkören eller med tangentbordsvänlig
+lista, och måste fortfarande bekräftas uttryckligen. Ett äldre
+värde, exempelvis 87 %, visas och bevaras tills ett nytt värde väljs.
 
 1. Installera eller uppdatera WattNav och starta om Home Assistant. Aktivera
    minst en WattNav-konfigurationspost. Integrationen registrerar sin paketerade
@@ -140,7 +148,7 @@ dashboard eller användarvald ikon ändras inte vid uppdatering.
 
 ## Befintlig dashboard från v0.3.3/v0.3.4
 
-v0.3.5 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
+v0.3.6 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
 importerade dashboards. De behandlas som användarägda. Skapa en ny dashboard
 med en ledig URL om den gamla finns kvar. Ta inte bort eller redigera den gamla
 om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
@@ -162,7 +170,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.5: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.6: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
@@ -193,14 +201,12 @@ inte slutligt ägargodkända bilder:
 
 | Bredd | Ljust | Mörkt |
 |---:|---|---|
-| 390 px | [bild](./images/wattnav-v0.3.5/390-light.png) | [bild](./images/wattnav-v0.3.5/390-dark.png) |
-| 768 px | [bild](./images/wattnav-v0.3.5/768-light.png) | [bild](./images/wattnav-v0.3.5/768-dark.png) |
-| 1280 px | [bild](./images/wattnav-v0.3.5/1280-light.png) | [bild](./images/wattnav-v0.3.5/1280-dark.png) |
-| 1920 px | [bild](./images/wattnav-v0.3.5/1920-light.png) | [bild](./images/wattnav-v0.3.5/1920-dark.png) |
+| 390 px | [bild](./images/wattnav-v0.3.6/390-light.png) | [bild](./images/wattnav-v0.3.6/390-dark.png) |
+| 768 px | [bild](./images/wattnav-v0.3.6/768-light.png) | [bild](./images/wattnav-v0.3.6/768-dark.png) |
+| 1280 px | [bild](./images/wattnav-v0.3.6/1280-light.png) | [bild](./images/wattnav-v0.3.6/1280-dark.png) |
+| 1920 px | [bild](./images/wattnav-v0.3.6/1920-light.png) | [bild](./images/wattnav-v0.3.6/1920-dark.png) |
 
-Den bredare tillståndsbilden finns [här](./images/wattnav-v0.3.5/states-1280-light.png), och den fullbredda mobila deadlinekontrollen [här](./images/wattnav-v0.3.5/charger-deadline-390.png).
-Den är en syntetisk fixture-grid och bevisar inte placering i Home Assistants
-Sections-vy. För att avsiktligt uppdatera referenser: installera låsta beroenden
+Den bredare tillståndsbilden finns [här](./images/wattnav-v0.3.6/states-1280-light.png), och den fullbredda mobila deadlinekontrollen [här](./images/wattnav-v0.3.6/charger-deadline-390.png). Bilderna är syntetiska browser-fixtures och bevisar inte placeringen i Home Assistants Sections-vy. För att avsiktligt uppdatera referenser: installera låsta beroenden
 med `npm ci`, kör `npm run test:frontend -- --update-snapshots`, granska alla
 ändrade PNG visuellt och inkludera dem i PR-granskningen. CI uppdaterar aldrig
 referensbilder automatiskt.

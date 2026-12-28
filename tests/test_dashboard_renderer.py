@@ -139,12 +139,16 @@ class DashboardRendererTests(unittest.TestCase):
         mapping = config(1)
         mapping["lastvakt"] = {"current_l1": {"entity": "sensor.test_l1", "name": "L1"}}
         mapping["chargers"][0]["diagnostics"] = [
-            {"entity": "sensor.test_quality", "name": "Source quality"}
+            {"entity": "sensor.test_quality", "name": "Source quality", "group": "vehicles"}
         ]
         dashboard = render_dashboard.dashboard_generator.render(mapping)
         self.assertIn("custom:wattnav-lastvakt-card", str(dashboard["views"][0]))
         self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
         self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
+        diagnostic_card = dashboard["views"][3]["sections"][0]["cards"][0]
+        groups = {item["group"] for item in diagnostic_card["items"]}
+        self.assertIn("vehicles", groups)
+        self.assertIn("load", groups)
         self.assertIn("custom:wattnav-diagnostics-card", str(dashboard["views"][3]))
 
     def test_partial_charger_mapping_keeps_available_status_but_hides_missing_controls(self):

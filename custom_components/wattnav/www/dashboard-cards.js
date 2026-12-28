@@ -13,6 +13,7 @@ const TEXT = {
     vehicle: "Välj fordon", guest: "Gästbil / okänd", import: "Nätimport",
     evPower: "Faktisk total laddeffekt", coverage: "Pristäckning", cap: "Simulerad effektgräns",
     horizon: "Planeringshorisont", error: "Fel / otillgänglig", unplugged: "Urkopplad",
+    priceCoverage: "Tillgängliga kvartpriser",
     plugged: "Inkopplad", auth: "Väntar på behörighet", scheduled: "Väntar på schemalagd laddning",
     paused: "Pausad", charging: "Aktiv laddning", waiting: "Väntar", ready: "Ansluten, ej laddning",
     achieved: "Rapporterad SOC har nått eller passerat målet",
@@ -21,6 +22,12 @@ const TEXT = {
     achievedUnverified: "Rapporterad SOC över målet – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
     previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
     assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
+    assignmentPending: "Byter fordon … fordonsdata visas när tilldelningen har bekräftats.",
+    targetChoices: "Laddmål i procent", legacyTarget: "befintligt mål",
+    groupPlanning: "Planering och elpriser", groupLoad: "Lastvakt", groupBoxes: "Laddboxar", groupVehicles: "Tilldelade fordon och SOC",
+    technicalDetails: "Tekniska detaljer",
+    phaseScale: "Staplarna jämförs med rapporterad maxström; det är inte tillgänglig laddkapacitet.",
+    phaseScaleMissing: "Referens för fasstaplar saknas; mätvärden visas som de rapporteras.",
     planOnly: "Planvärden är simulerade; faktisk laddning visas separat.",
     planMissing: "Planering saknas", pricesMissing: "Användbara elpriser saknas",
     socMissing: "SOC saknas eller är otillgänglig", capacityMissing: "Batterikapacitet saknas",
@@ -60,6 +67,7 @@ const TEXT = {
     vehicle: "Choose vehicle", guest: "Guest / unknown", import: "Grid import",
     evPower: "Actual total charging power", coverage: "Price coverage", cap: "Simulated power limit",
     horizon: "Planning horizon", error: "Error / unavailable", unplugged: "Unplugged",
+    priceCoverage: "Available quarter prices",
     plugged: "Connected", auth: "Waiting for authorization", scheduled: "Waiting for scheduled charging",
     paused: "Paused", charging: "Charging", waiting: "Waiting", ready: "Connected, not charging",
     achieved: "Reported SOC has reached or exceeded the target",
@@ -68,6 +76,12 @@ const TEXT = {
     achievedUnverified: "Reported SOC is at or above target — not verified", guestSatisfied: "Guest energy goal met in simulation",
     previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
     assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
+    assignmentPending: "Changing vehicle … vehicle data will appear when the assignment is confirmed.",
+    targetChoices: "Charging target percentage", legacyTarget: "existing target",
+    groupPlanning: "Planning and electricity prices", groupLoad: "Load monitor", groupBoxes: "Charging boxes", groupVehicles: "Assigned vehicles and SOC",
+    technicalDetails: "Technical details",
+    phaseScale: "Bars are relative to reported maximum current; this is not available charging capacity.",
+    phaseScaleMissing: "No phase-bar reference is available; measurements are shown as reported.",
     planOnly: "Plan values are simulated; actual charging is shown separately.",
     planMissing: "Planning unavailable", pricesMissing: "No usable electricity prices",
     socMissing: "SOC missing or unavailable", capacityMissing: "Battery capacity unavailable",
@@ -181,6 +195,7 @@ class WattNavCard extends HTMLElement {
     this._pendingPayload = new Map();
     this._dependencySnapshot = null;
     this._serviceError = null;
+    this._assignmentPending = null;
   }
 
   setConfig(config) {
@@ -194,6 +209,10 @@ class WattNavCard extends HTMLElement {
     const previous = this._dependencySnapshot;
     this._hass = value;
     const next = this.dependenciesSnapshot();
+    if (this._assignmentPending && this.state(this._config.assignment)?.state === this._assignmentPending.value) {
+      clearTimeout(this._assignmentPending.timer);
+      this._assignmentPending = null;
+    }
     if (previous) {
       const assignment = this._config.assignment;
       if (assignment && JSON.stringify(previous[assignment]) !== JSON.stringify(next[assignment])) {
@@ -352,10 +371,12 @@ class WattNavCard extends HTMLElement {
   }
 
   diagnosticQuality(value) {
+    if (STATUS[value]) return this.t(STATUS[value][0]);
+    if (PLAN_STATUS[value]) return this.planStatus(value);
     const text = this._hass?.locale?.language?.toLowerCase().startsWith("sv");
     const labels = text
-      ? { fresh: "Aktuell", observed: "Observerad", manual_estimate: "Manuellt uppskattad", estimated_timestamp: "Uppskattad mättid", stale: "Inaktuell", ambiguous: "Tvetydig", invalid_timestamp: "Ogiltig mättid", unknown_timestamp: "Okänd mättid", unavailable: "Otillgänglig", offline: "Frånkopplad", missing: "Saknas" }
-      : { fresh: "Current", observed: "Observed", manual_estimate: "Manual estimate", estimated_timestamp: "Estimated time", stale: "Stale", ambiguous: "Ambiguous", invalid_timestamp: "Invalid measurement time", unknown_timestamp: "Unknown measurement time", unavailable: "Unavailable", offline: "Offline", missing: "Missing" };
+      ? { fresh: "Aktuell", measured: "Uppmätt", observed: "Observerad", manual_estimate: "Manuellt uppskattad", estimated_timestamp: "Uppskattad mättid", stale: "Inaktuell", ambiguous: "Tvetydig", invalid_timestamp: "Ogiltig mättid", unknown_timestamp: "Okänd mättid", unavailable: "Otillgänglig", offline: "Frånkopplad", disconnected: "Urkopplad", no_goals: "Inga bekräftade mål", missing: "Saknas", off: "Av", on: "På" }
+      : { fresh: "Current", measured: "Measured", observed: "Observed", manual_estimate: "Manual estimate", estimated_timestamp: "Estimated time", stale: "Stale", ambiguous: "Ambiguous", invalid_timestamp: "Invalid measurement time", unknown_timestamp: "Unknown measurement time", unavailable: "Unavailable", offline: "Offline", disconnected: "Unplugged", no_goals: "No confirmed goals", missing: "Missing", off: "Off", on: "On" };
     return labels[value] || value || this.t("unknown");
   }
 
@@ -477,16 +498,86 @@ class WattNavCard extends HTMLElement {
       if (ok) this._lastSent.set(entity, value);
       return ok;
     }
+    if (entity === this._config.assignment) {
+      if (this._assignmentPending) return false;
+      this._assignmentPending = { value, timer: setTimeout(() => {
+        if (this._assignmentPending?.value !== value) return;
+        this._assignmentPending = null;
+        this.setFeedback(this.t("actionFailed"), true);
+        this.renderPreservingInteraction();
+      }, 15000) };
+      this.renderPreservingInteraction();
+      this.shadowRoot.querySelector(".assignment")?.focus();
+    }
     const ok = await this.service(entity, "select_option", { option: value }, entity === this._config.assignment ? null : assignment);
+    if (entity === this._config.assignment && !ok && this._assignmentPending?.value === value) {
+      clearTimeout(this._assignmentPending.timer);
+      this._assignmentPending = null;
+      this.renderPreservingInteraction();
+    }
     if (ok) this._lastSent.set(entity, value);
     return ok;
   }
 
   bindControls() {
     this.shadowRoot.querySelectorAll("[data-number],[data-datetime],[data-select]").forEach((input) => {
-      input.addEventListener("input", () => this.setDraft(input.dataset.number || input.dataset.datetime || input.dataset.select, input.value));
+      input.addEventListener("input", () => {
+        const entity = input.dataset.number || input.dataset.datetime || input.dataset.select;
+        if (entity === this._config.assignment && this._assignmentPending) {
+          input.value = this._assignmentPending.value;
+          return;
+        }
+        this.setDraft(entity, input.value);
+      });
       input.addEventListener("change", () => { void this.commitControl(input); });
     });
+    const battery = this.shadowRoot.querySelector(".battery[data-target-entity]");
+    const targetControl = battery && this.shadowRoot.querySelector(`[data-number="${battery.dataset.targetEntity}"]`);
+    if (battery && targetControl) {
+      let pointerId = null;
+      const chooseTarget = (event) => {
+        const bounds = battery.getBoundingClientRect();
+        const percent = Math.max(60, Math.min(100, (event.clientX - bounds.left) / Math.max(bounds.width, 1) * 100));
+        const value = String(Math.round(percent / 10) * 10);
+        setTarget(value);
+      };
+      const setTarget = (value) => {
+        targetControl.value = value;
+        this.setDraft(battery.dataset.targetEntity, value);
+        battery.setAttribute("aria-valuenow", value);
+        const marker = battery.querySelector(".battery-target");
+        if (marker) marker.style.left = `${value}%`;
+        const targetLabel = this.shadowRoot.querySelector("[data-target-value]");
+        if (targetLabel) targetLabel.textContent = `${this.t("target")} ${value}%`;
+      };
+      battery.addEventListener("keydown", (event) => {
+        const current = Number(battery.getAttribute("aria-valuenow")) || 60;
+        const next = event.key === "ArrowRight" || event.key === "ArrowUp" ? Math.min(100, current + 10)
+          : event.key === "ArrowLeft" || event.key === "ArrowDown" ? Math.max(60, current - 10)
+            : event.key === "Home" ? 60 : event.key === "End" ? 100 : null;
+        if (next === null) return;
+        event.preventDefault();
+        setTarget(String(next));
+        void this.commitControl(targetControl);
+      });
+      battery.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        pointerId = event.pointerId;
+        battery.setPointerCapture(pointerId);
+        chooseTarget(event);
+        event.preventDefault();
+      });
+      battery.addEventListener("pointermove", (event) => {
+        if (event.pointerId === pointerId) chooseTarget(event);
+      });
+      battery.addEventListener("pointerup", (event) => {
+        if (event.pointerId !== pointerId) return;
+        chooseTarget(event);
+        pointerId = null;
+        void this.commitControl(targetControl);
+      });
+      battery.addEventListener("pointercancel", () => { pointerId = null; });
+    }
   }
 
   async flushDrafts(selector = "[data-number],[data-datetime],[data-select]", expectedAssignment = undefined) {
@@ -513,14 +604,14 @@ class WattNavCard extends HTMLElement {
     if (!state || this._hass.entities?.[entity]?.platform !== "wattnav") return "";
     const current = state.state;
     const options = Array.isArray(state.attributes?.options) ? state.attributes.options : [];
-      const selected = this.selectValue(entity, current);
-      return `<select class="assignment" aria-label="${this.t("vehicle")}" data-select="${escapeText(entity)}"><option value="" disabled ${options.includes(selected) ? "" : "selected"}>${this.t("vehicle")}</option>${options.map((option) => `<option value="${escapeText(option)}" ${option === selected ? "selected" : ""}>${escapeText(option)}</option>`).join("")}</select>`;
+      const selected = this._assignmentPending?.value || this.selectValue(entity, current);
+      return `<select class="assignment" aria-label="${this.t("vehicle")}" data-select="${escapeText(entity)}" ${this._assignmentPending ? "aria-busy=\"true\"" : ""}><option value="" disabled ${options.includes(selected) ? "" : "selected"}>${this.t("vehicle")}</option>${options.map((option) => `<option value="${escapeText(option)}" ${option === selected ? "selected" : ""}>${escapeText(option)}</option>`).join("")}</select>`;
   }
 
   addBaseStyles() {
     return `<style>
       :host{display:block;color:var(--primary-text-color);font:inherit;--wn-border:var(--divider-color,#8886);--wn-surface:var(--ha-card-background,var(--card-background-color,#fff));--wn-muted:var(--secondary-text-color,#666);--wn-accent:var(--primary-color,#03a9f4);--wn-ok:var(--success-color,#2e7d32);--wn-warn:var(--warning-color,#edb300);--wn-bad:var(--error-color,#c62828)}
-      *{box-sizing:border-box}.card{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:var(--ha-card-border-radius,12px);padding:14px;min-width:0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.stack{display:grid;gap:12px}.muted{color:var(--wn-muted)}.tiny{font-size:.82em}.title{font-size:1.04em;font-weight:600;min-width:0;overflow-wrap:anywhere}.subhead{font-size:.9em;font-weight:600;margin:0}.pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 9px;border:1px solid var(--wn-border);font-size:.83em;line-height:1.25}.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.good{color:var(--wn-ok)}.warning{color:var(--wn-warn)}.bad{color:var(--wn-bad)}.info{color:var(--wn-accent)}.muted{color:var(--wn-muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.metric{border:1px solid var(--wn-border);border-radius:9px;padding:9px;min-width:0}.metric strong{display:block;margin-top:3px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit;color:inherit}button{border:1px solid var(--wn-border);border-radius:8px;padding:7px 10px;background:var(--secondary-background-color,var(--wn-surface));cursor:pointer;min-height:36px}button.primary{background:var(--primary-color,var(--wn-accent));color:var(--text-primary-color,#fff);border-color:transparent}button:focus-visible,button:focus,select:focus-visible,select:focus,input:focus-visible,input:focus,summary:focus-visible,summary:focus{outline:2px solid var(--wn-accent);outline-offset:2px}select,input{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:7px;padding:7px;min-width:0;max-width:100%}.assignment{flex:0 1 54%;min-width:120px;text-overflow:ellipsis}label{display:grid;gap:4px;font-size:.88em}.deadline{grid-column:1/-1}.deadline input{width:100%;min-width:0}.battery{position:relative;height:14px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:visible}.battery-fill{height:100%;border-radius:8px;background:var(--wn-accent)}.battery-target{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--primary-text-color);z-index:1}.battery-target:after{content:"";position:absolute;left:-3px;top:-2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--primary-text-color)}.quality{font-size:.78em}.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}.note{border-left:3px solid var(--wn-accent);padding:6px 9px;color:var(--wn-muted);font-size:.88em}.chart{width:100%;height:auto;display:block}.axis{stroke:var(--primary-text-color);stroke-width:1.6}.gridline{stroke:var(--wn-border);stroke-width:1;stroke-dasharray:3 5}.tick{stroke:var(--wn-muted);stroke-width:1}.chart-label{paint-order:stroke;stroke:var(--wn-surface);stroke-width:2px;stroke-linejoin:round}.price-bar{fill:var(--primary-color,var(--wn-accent));opacity:.78}.slot-gap{stroke:var(--wn-muted);stroke-width:1;stroke-dasharray:3 3}.vehicle-slot{fill:var(--wn-accent);opacity:.9}.vehicle-slot-1{fill:var(--wn-ok)}.vehicle-slot-2{fill:var(--wn-warn)}.vehicle-slot-3{fill:var(--wn-bad)}.phase{display:grid;grid-template-columns:30px minmax(40px,1fr) auto;gap:8px;align-items:center}.track{height:8px;background:var(--secondary-background-color,#8882);border-radius:8px;overflow:hidden}.track>i{display:block;height:100%;background:var(--wn-accent)}.goal-timeline{display:grid;gap:5px;min-width:0}.goal-track{position:relative;height:10px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:hidden}.goal-track i{position:absolute;top:0;bottom:0;background:var(--wn-accent);border-right:1px solid var(--wn-surface)}details{border-top:1px solid var(--wn-border);padding-top:8px}summary{cursor:pointer;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.82em}td,th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--wn-border)}.table-wrap{overflow:auto;max-height:300px}.goal-timeline,.table-wrap,label,.metric,.row{min-width:0;max-width:100%}.assignment{max-width:55%}
+      *{box-sizing:border-box}.card{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:var(--ha-card-border-radius,12px);padding:14px;min-width:0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.stack{display:grid;gap:12px}.muted{color:var(--wn-muted)}.tiny{font-size:.82em}.title{font-size:1.04em;font-weight:600;min-width:0;overflow-wrap:anywhere}.subhead{font-size:.9em;font-weight:600;margin:0}.pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 9px;border:1px solid var(--wn-border);font-size:.83em;line-height:1.25}.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.good{color:var(--wn-ok)}.warning{color:var(--wn-warn)}.bad{color:var(--wn-bad)}.info{color:var(--wn-accent)}.muted{color:var(--wn-muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.metric{border:1px solid var(--wn-border);border-radius:9px;padding:9px;min-width:0}.metric strong{display:block;margin-top:3px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit;color:inherit}button{border:1px solid var(--wn-border);border-radius:8px;padding:7px 10px;background:var(--secondary-background-color,var(--wn-surface));cursor:pointer;min-height:36px}button.primary{background:var(--primary-color,var(--wn-accent));color:var(--text-primary-color,#fff);border-color:transparent}button:focus-visible,button:focus,select:focus-visible,select:focus,input:focus-visible,input:focus,summary:focus-visible,summary:focus,.battery:focus-visible{outline:2px solid var(--wn-accent);outline-offset:2px}select,input{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:7px;padding:7px;min-width:0;max-width:100%}.assignment{flex:0 1 54%;min-width:120px;text-overflow:ellipsis}label{display:grid;gap:4px;font-size:.88em}.deadline{grid-column:1/-1}.deadline input{width:100%;min-width:0}.battery{position:relative;height:14px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:visible}.battery.target-draggable{touch-action:none;cursor:ew-resize}.battery-fill{height:100%;border-radius:8px;background:var(--wn-accent)}.battery-target{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--primary-text-color);z-index:1}.battery-target:after{content:"";position:absolute;left:-3px;top:-2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--primary-text-color)}.quality{font-size:.78em}.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}.note{border-left:3px solid var(--wn-accent);padding:6px 9px;color:var(--wn-muted);font-size:.88em}.chart{width:100%;height:auto;display:block}.axis{stroke:var(--primary-text-color);stroke-width:1.6}.gridline{stroke:var(--wn-border);stroke-width:1;stroke-dasharray:3 5}.tick{stroke:var(--wn-muted);stroke-width:1}.chart-label{paint-order:stroke;stroke:var(--wn-surface);stroke-width:2px;stroke-linejoin:round}.price-bar{fill:var(--primary-color,var(--wn-accent));opacity:.78}.slot-gap{stroke:var(--wn-muted);stroke-width:1;stroke-dasharray:3 3}.vehicle-slot{fill:var(--wn-accent);opacity:.9}.vehicle-slot-1{fill:var(--wn-ok)}.vehicle-slot-2{fill:var(--wn-warn)}.vehicle-slot-3{fill:var(--wn-bad)}.phase{display:grid;grid-template-columns:30px minmax(40px,1fr) auto;gap:8px;align-items:center}.track{height:8px;background:var(--secondary-background-color,#8882);border-radius:8px;overflow:hidden}.track>i{display:block;height:100%;background:var(--wn-accent)}.goal-timeline{display:grid;gap:5px;min-width:0}.goal-track{position:relative;height:10px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:hidden}.goal-track i{position:absolute;top:0;bottom:0;background:var(--wn-accent);border-right:1px solid var(--wn-surface)}details{border-top:1px solid var(--wn-border);padding-top:8px}summary{cursor:pointer;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.82em}td,th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--wn-border)}.table-wrap{overflow:auto;max-height:300px}.goal-timeline,.table-wrap,label,.metric,.row{min-width:0;max-width:100%}.assignment{max-width:55%}
       details,.table-wrap,label{min-width:0;max-width:100%}.table-wrap{width:100%;overflow-x:auto}table{table-layout:fixed}td,th{overflow-wrap:anywhere}input,select{width:100%;min-width:0}
       .battery-fill{display:block}@media(max-width:480px){.card{padding:11px}.row{gap:7px;flex-wrap:wrap}.row>.pill,.row>.tiny{min-width:0}.actions button{flex:1 1 auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
     </style>`;
@@ -589,7 +680,7 @@ class WattNavChargerCard extends WattNavCard {
     const goal = this.goal();
     const confirmed = this.confirmed(goal);
     const assignment = this.state(c.assignment_status)?.state || "unassigned";
-    const assigned = assignment === "known" || assignment === "guest";
+    const assigned = !this._assignmentPending && (assignment === "known" || assignment === "guest");
     const known = assignment === "known";
     const guest = assignment === "guest";
     const currentGoal = goal && !goal.assignmentMismatch ? goal : null;
@@ -627,12 +718,17 @@ class WattNavChargerCard extends WattNavCard {
       const reason = this.t(reasonKey);
       if (outcome !== "already_satisfied") planningMessage = `<p class="note">${this.t(outcome === "no_allocation" ? "noAllocation" : "noPlan")}: ${escapeText(reason)}</p>`;
     }
-    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted">${escapeText(quality.label)}</span></div><div class="battery" role="img" aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted"><span>${this.t("battery")}</span>${target !== null ? `<span>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
+    const targetDraggable = known && (this._editing || !confirmed) && c.target;
+    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${target ?? 60}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted"><span>${this.t("battery")}</span>${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
     const strategyDraft = this.selectValue(c.strategy, "economic");
     const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
     const deadlineField = strategyDraft === "finish_by" ? `<label class="deadline">${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast · lokal tid" : "Ready by · local time"}<input type="text" inputmode="numeric" autocomplete="off" placeholder="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}" aria-label="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast, lokal tid ÅÅÅÅ-MM-DD TT:MM" : "Ready by, local time YYYY-MM-DD HH:MM"}" value="${escapeText(this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass)))}" data-datetime="${escapeText(c.deadline || "")}" /><span class="tiny muted">${escapeText(this._hass.config?.time_zone || "UTC")} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}</span></label>` : "";
     const guestMode = this.selectValue(c.guest_mode, "energy");
-    const editFields = `<div class="form">${known ? `<label>${this.t("target")} (%)<input type="number" min="0" max="100" step="1" value="${targetDraft ?? ""}" data-number="${escapeText(c.target || "")}" /></label>${strategyField}${deadlineField}` : guest ? `<label>${this.t("guest")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label><label>${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Maxeffekt (kW)" : "Max power (kW)"}<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : ""}</div><div class="actions"><button class="primary" data-action="confirm">${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
+    const normalTargets = [60, 70, 80, 90, 100];
+    const existingTarget = numeric(targetState);
+    const targetOptions = [...(existingTarget !== null && !normalTargets.includes(existingTarget) ? [existingTarget] : []), ...normalTargets];
+    const targetControl = `<label>${this.t("targetChoices")}<select aria-label="${this.t("targetChoices")}" data-number="${escapeText(c.target || "")}">${targetOptions.map((value) => `<option value="${value}" ${Number(targetDraft) === value ? "selected" : ""}>${value}%${value === existingTarget && !normalTargets.includes(value) ? ` · ${this.t("legacyTarget")}` : ""}</option>`).join("")}</select></label>`;
+    const editFields = `<div class="form">${known ? `${targetControl}${strategyField}${deadlineField}` : guest ? `<label>${this.t("guest")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label><label>${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Maxeffekt (kW)" : "Max power (kW)"}<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : ""}</div><div class="actions"><button class="primary" data-action="confirm">${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
     const goalTimeline = (() => {
       const rows = Array.isArray(planAttrs.timeline) ? planAttrs.timeline : [];
       if (!goal?.alias || !hasPlan) return "";
@@ -667,7 +763,7 @@ class WattNavChargerCard extends WattNavCard {
         : achieved ? this.t("achievedUnverified") : "";
     const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
     const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span><div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span>${this._assignmentPending ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
       const action = button.dataset.action;
@@ -723,6 +819,7 @@ class WattNavPlannerCard extends WattNavCard {
     const plotRight = width - 8;
     const plotWidth = plotRight - plotLeft;
     const prices = rows.map((row) => row.price_sek_kwh).filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value)));
+    const coverage = `${prices.length}/${rows.length}`;
     const min = prices.length ? Math.min(...prices, 0) : -1;
     const max = prices.length ? Math.max(...prices, 0) : 1;
     const range = max - min || 1;
@@ -809,7 +906,7 @@ class WattNavPlannerCard extends WattNavCard {
     const localClock = this._hass.config?.time_zone || "UTC";
     const transitionNote = hasAssignmentMap && validGoals.length < goals.length
       ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("timeline")}</strong><span class="pill info">${this.t("sim")}</span></header><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(this.planStatus(state?.state))}</strong></div><div class="metric"><span class="muted tiny">${this.t("price")}</span><strong>${escapeText(basis)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceRange")}</span><strong>${escapeText(rangeLabel)}</strong></div>${this._config.budget ? `<label class="metric"><span class="muted tiny">${this.t("cap")}</span><input type="number" value="${escapeText(this.draftValue(this._config.budget, numeric(budgetState) ?? ""))}" min="${budgetState?.attributes?.min ?? 0.1}" max="${budgetState?.attributes?.max ?? 100}" step="${budgetState?.attributes?.step ?? 0.1}" data-number="${escapeText(this._config.budget)}" /></label>` : ""}${this._config.horizon ? `<label class="metric"><span class="muted tiny">${this.t("horizon")}</span><select data-select="${escapeText(this._config.horizon)}">${horizonOptions.map((option) => `<option value="${escapeText(option)}" ${String(option) === String(this.selectValue(this._config.horizon, horizonState?.state)) ? "selected" : ""}>${escapeText(option)} h</option>`).join("")}</select></label>` : ""}</div><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${this.t("timeline")}; ${this.t("price")}: ${escapeText(basis)}"><line class="axis" x1="${plotLeft}" y1="${zeroY}" x2="${plotRight}" y2="${zeroY}" />${yTicks}${bars}${xTicks}${vehicleRows}</svg>${transitionNote}<p class="note">${this.t("planOnly")} ${escapeText(basis)} · ${this.t("price")}. ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Okända kvart visas som luckor. Lokal tid: " : "Unknown quarters are shown as gaps. Local time: "}${escapeText(localClock)}.</p>${summary ? `<div class="metrics">${summary}</div>` : ""}<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><thead><tr><th>${this.t("quarter")}</th><th>${this.t("price")}</th><th>${this.t("energy")}</th></tr></thead><tbody>${table}</tbody></table></div></details></section>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("timeline")}</strong><span class="pill info">${this.t("sim")}</span></header><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(this.planStatus(state?.state))}</strong></div><div class="metric"><span class="muted tiny">${this.t("price")}</span><strong>${escapeText(basis)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceRange")}</span><strong>${escapeText(rangeLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceCoverage")}</span><strong>${escapeText(coverage)} ${this.t("quarter")}</strong></div>${this._config.budget ? `<label class="metric"><span class="muted tiny">${this.t("cap")}</span><input type="number" value="${escapeText(this.draftValue(this._config.budget, numeric(budgetState) ?? ""))}" min="${budgetState?.attributes?.min ?? 0.1}" max="${budgetState?.attributes?.max ?? 100}" step="${budgetState?.attributes?.step ?? 0.1}" data-number="${escapeText(this._config.budget)}" /></label>` : ""}${this._config.horizon ? `<label class="metric"><span class="muted tiny">${this.t("horizon")}</span><select data-select="${escapeText(this._config.horizon)}">${horizonOptions.map((option) => `<option value="${escapeText(option)}" ${String(option) === String(this.selectValue(this._config.horizon, horizonState?.state)) ? "selected" : ""}>${escapeText(option)} h</option>`).join("")}</select></label>` : ""}</div><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${this.t("timeline")}; ${this.t("price")}: ${escapeText(basis)}"><line class="axis" x1="${plotLeft}" y1="${zeroY}" x2="${plotRight}" y2="${zeroY}" />${yTicks}${bars}${xTicks}${vehicleRows}</svg>${transitionNote}<p class="note">${this.t("planOnly")} ${escapeText(basis)} · ${this.t("price")}. ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Okända kvart visas som luckor. Lokal tid: " : "Unknown quarters are shown as gaps. Local time: "}${escapeText(localClock)}.</p>${summary ? `<div class="metrics">${summary}</div>` : ""}<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><thead><tr><th>${this.t("quarter")}</th><th>${this.t("price")}</th><th>${this.t("energy")}</th></tr></thead><tbody>${table}</tbody></table></div></details></section>`;
     this.bindControls();
   }
 }
@@ -848,12 +945,15 @@ class WattNavLastvaktCard extends WattNavCard {
     const c = this._config;
     const phaseRows = [["L1", c.current_l1], ["L2", c.current_l2], ["L3", c.current_l3]].filter(([, id]) => id);
     const powerRows = [["importPower", c.import_kw], ["export", c.export_kw]].filter(([, id]) => id);
+    const referenceLimit = numeric(this.state(c.max_current_a));
+    const phaseScale = referenceLimit !== null && referenceLimit > 0 && referenceLimit <= 100;
     const phases = phaseRows.map(([name, id]) => {
       const value = numeric(this.state(id));
-      return `<div class="phase"><span>${name}</span><div class="track" aria-label="${name}"><i style="width:${value === null ? 0 : Math.min(100, Math.abs(value))}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
+      const width = value === null || !phaseScale ? 0 : Math.min(100, Math.abs(value) / referenceLimit * 100);
+      return `<div class="phase"><span>${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${phaseScale ? ` / ${this.formatNumber(referenceLimit, 1)} A` : ""}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
     }).join("");
     const quality = c.source_quality ? this.state(c.source_quality)?.state : null;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(quality)}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}` : ""}<div class="metrics">${powerRows.map(([label, id]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`).join("")}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(quality))}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}<p class="tiny muted">${this.t(phaseScale ? "phaseScale" : "phaseScaleMissing")}</p>` : ""}<div class="metrics">${powerRows.map(([label, id]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`).join("")}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
   }
 }
 
@@ -861,7 +961,15 @@ class WattNavDiagnosticsCard extends WattNavCard {
   render() {
     if (!this.shadowRoot || !this._hass) return;
     const items = this._config.items || [];
-    const rows = items.map((item) => {
+    const groups = new Map();
+    for (const item of items) {
+      const group = item.group || (item.plan ? "planning" : "boxes");
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(item);
+    }
+    const groupLabels = { planning: "groupPlanning", load: "groupLoad", boxes: "groupBoxes", vehicles: "groupVehicles" };
+    const renderedGroups = [...groups].map(([group, entries]) => {
+      const rows = entries.map((item) => {
       const state = this.state(item.entity);
       const attrs = state?.attributes || {};
       const quality = attrs.data_quality || state?.state || this.t("unknown");
@@ -871,10 +979,13 @@ class WattNavDiagnosticsCard extends WattNavCard {
       ].filter(([, value]) => value && value !== state?.state).map(([label, value]) => `<span class="tiny muted">${this.t(label === "measured_at" ? "measured" : label)}: ${escapeText(localDate(value, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}</span>`).join("");
       const priceBasis = attrs.price_basis === "marginal_buy" ? this.t("basisBuy") : attrs.price_basis === "spot_only" ? this.t("basisSpot") : this.t("unknown");
       const price = item.plan && attrs.price_summary ? `<span class="tiny muted">${this.t("priceRange")}: ${attrs.price_summary.spot_min_sek_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(attrs.price_summary.spot_min_sek_kwh) * 100)}–${this.formatNumber(Number(attrs.price_summary.spot_max_sek_kwh) * 100)} öre/kWh`} · ${escapeText(priceBasis)}</span>` : "";
-      const details = state ? `<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><tbody><tr><th>${this.t("source")}</th><td>${escapeText(item.entity)}</td></tr><tr><th>${this.t("status")}</th><td>${escapeText(state.state)}</td></tr>${Object.entries(attrs).map(([key, value]) => `<tr><th>${escapeText(key)}</th><td>${escapeText(typeof value === "object" ? JSON.stringify(value) : value)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+      const details = state ? `<details><summary>${this.t("technicalDetails")}</summary><div class="table-wrap"><table><tbody><tr><th>${this.t("source")}</th><td>${escapeText(item.entity)}</td></tr><tr><th>${this.t("status")}</th><td>${escapeText(this.diagnosticQuality(state.state))}</td></tr>${Object.entries(attrs).filter(([key]) => !item.plan || !["timeline", "goal_summary", "goals"].includes(key)).map(([key, value]) => `<tr><th>${escapeText(key)}</th><td>${escapeText(typeof value === "object" ? JSON.stringify(value) : value)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
       return `<div class="metric"><span class="muted tiny">${escapeText(item.name || this.t("source"))}</span><strong>${escapeText(this.diagnosticQuality(quality))}</strong>${dates}${price}${details}</div>`;
+      }).join("");
+      const label = groupLabels[group] || "groupBoxes";
+      return `<details class="diagnostic-group" open><summary>${this.t(label)}</summary><div class="metrics">${rows}</div></details>`;
     }).join("");
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><strong class="title">${this.t("diagnostics")}</strong><div class="metrics">${rows || `<span class="muted">${this.t("unknown")}</span>`}</div></section>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><strong class="title">${this.t("diagnostics")}</strong>${renderedGroups || `<span class="muted">${this.t("unknown")}</span>`}</section>`;
   }
 }
 

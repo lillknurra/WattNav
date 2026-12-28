@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.6 - 2026-12-28 (experimental prerelease candidate)
+
+- Add immediate vehicle-assignment transition feedback and suppress assigned
+  vehicle data while a changed assignment awaits Home Assistant confirmation.
+  Keep box observations visible and preserve assignment-generation checks.
+- Replace fine-grained dashboard target editing with an accessible 60/70/80/90/
+  100% selector. Existing nonstandard targets remain visible and unchanged until
+  the owner deliberately selects another value; confirmation stays explicit.
+- Group diagnostics by planning/prices, Lastvakt, charging boxes and assigned
+  vehicles; localize common technical states and keep detailed raw information
+  available without duplicating quarter-plan data.
+- Scale phase-current bars only against a valid reported current limit and label
+  it as a reference, never as available charging capacity.
+- Preserve compass icon geometry and assets. All charging plans remain local
+  simulation; no physical charger or vehicle commands were added.
+- Expand assignment-race, transition, target-compatibility and frontend
+  regression coverage. Keep the 20-screenshot CI artifact contract and use a
+  separate v0.3.6 visual baseline directory.
+- Real Home Assistant installation, field telemetry and physical device checks
+  are not part of this candidate and remain unverified.
+
 ## 0.3.5 - 2026-12-28 (experimental prerelease candidate)
 
 - Replace the dashboard's independent standard-card fragments with packaged,
