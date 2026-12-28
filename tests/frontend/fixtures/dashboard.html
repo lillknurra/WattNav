@@ -23,6 +23,7 @@
   <section id="load" class="secondary"></section>
   <section id="diagnostics" class="secondary"></section>
   <script type="module">
+    window.generatedLayout = await fetch("./generated-layout.json").then((response) => response.json());
     const entities = {};
     const states = {};
     const events = [];
@@ -100,6 +101,14 @@
       add(fields.guest_mode, "energy", { options: ["energy", "duration"] });
       add(fields.guest_amount, "15", { min: 0.1, max: 250, step: 0.1, unit_of_measurement: "kWh" });
       add(fields.session_energy, charger.session ?? "unavailable", { unit_of_measurement: "kWh" });
+      const assignmentId = states[fields.assignment].attributes.wattnav_assignment_id;
+      const generation = states[fields.assignment].attributes.wattnav_assignment_generation;
+      const scoped = [fields.assigned_soc, fields.target, fields.strategy, fields.deadline,
+        fields.confirm, fields.remove_goal, fields.capacity, fields.max_power, fields.efficiency,
+        fields.manual_soc, fields.guest_mode, fields.guest_amount];
+      for (const entity of scoped) states[entity].attributes = { ...states[entity].attributes,
+        wattnav_assignment_id: assignmentId, wattnav_assignment_generation: generation };
+      states[fields.assignment].attributes.wattnav_assignment_status = charger.assignment_status;
       const { session_energy, ...baseFields } = fields;
       return { title: charger.title, charger_id: chargerIds[index], ...baseFields,
         ...(charger.session !== undefined ? { session_energy } : {}) };
@@ -112,11 +121,23 @@
         const index = options.indexOf(data.option);
         const assignmentId = index <= 1 ? (index === 1 ? "guest" : "unassigned") : `vehicle-${index}`;
         const statusId = data.entity_id.replace("select.", "sensor.").replace("_assignment", "_assignment_status");
-        updateHass({
-          [data.entity_id]: { ...states[data.entity_id], state: data.option,
-            attributes: { ...states[data.entity_id].attributes, wattnav_assignment_id: assignmentId,
-              wattnav_assignment_generation: Number(states[data.entity_id].attributes.wattnav_assignment_generation || 0) + 1 } },
-          [statusId]: { ...states[statusId], state: index <= 0 ? "unassigned" : index === 1 ? "guest" : "known" },
+        const generation = Number(states[data.entity_id].attributes.wattnav_assignment_generation || 0) + 1;
+        const assignmentStatus = index <= 0 ? "unassigned" : index === 1 ? "guest" : "known";
+        // Deliberately publish the selector first. Vehicle-scoped entities
+        // remain old until their independent follow-up update below.
+        updateHass({ [data.entity_id]: { ...states[data.entity_id], state: data.option,
+          attributes: { ...states[data.entity_id].attributes, wattnav_assignment_id: assignmentId,
+            wattnav_assignment_generation: generation, wattnav_assignment_status: assignmentStatus } } });
+        queueMicrotask(() => {
+          const prefix = data.entity_id.split(".")[1].replace("_assignment", "");
+          const scoped = Object.values(states).filter((state) =>
+            state.entity_id.split(".")[1].startsWith(prefix)
+              && state.attributes?.wattnav_assignment_id !== undefined);
+          const updates = { [statusId]: { ...states[statusId], state: assignmentStatus } };
+          for (const state of scoped) updates[state.entity_id] = { ...state,
+            attributes: { ...state.attributes, wattnav_assignment_id: assignmentId,
+              wattnav_assignment_generation: generation } };
+          updateHass(updates);
         });
       }
     } };

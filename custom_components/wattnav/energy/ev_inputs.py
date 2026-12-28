@@ -17,6 +17,16 @@ MAX_GOALS = 12
 class ChargeLimitError(ValueError):
     """Requested target exceeds a reported vehicle charge limit."""
 
+    reason = "invalid_target"
+
+
+class GoalValidationError(ValueError):
+    """A goal confirmation rejection with a stable, non-sensitive reason."""
+
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(reason)
+
 
 def bounded(value, lo, hi):
     if isinstance(value, bool):
@@ -172,6 +182,23 @@ def connected(charger, now):
             and snapshot.signal("power_kw", now) is not None)
 
 
+def goal_connection_reason(charger, now):
+    """Distinguish a known unplugged state from incomplete observations."""
+    snapshot = runtime_snapshot(charger)
+    if snapshot is None:
+        return "connection_unknown"
+    plugged = snapshot.signal("plugged", now)
+    status = snapshot.value("status", now)
+    power = snapshot.signal("power_kw", now)
+    if plugged is False or status == "disconnected":
+        return "vehicle_not_connected"
+    if plugged is not True or status not in CONNECTED:
+        return "connection_unknown"
+    if power is None:
+        return "source_unavailable"
+    return None
+
+
 def vehicle_limit(vehicle, now):
     snapshot = runtime_snapshot(vehicle)
     reading = snapshot.readings.get("target_soc") if snapshot else None
@@ -190,8 +217,13 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
     selected_assignment = (getattr(assignment, "vehicle_id", assignment)
                            if assignment is not None else charger.options.get("assignment"))
     status, _ = assignment_state(entries, charger, selected_assignment, assignments)
-    if status != ("known" if known else "guest") or data.get("confirm") is not True or not connected(charger, now):
-        raise ValueError("Confirm connection and assignment")
+    if status != ("known" if known else "guest"):
+        raise GoalValidationError("missing_assignment")
+    if data.get("confirm") is not True:
+        raise GoalValidationError("invalid_input")
+    connection_reason = goal_connection_reason(charger, now)
+    if connection_reason:
+        raise GoalValidationError(connection_reason)
     explicit_strategy = data.get("strategy")
     legacy_required = data.get("required", False)
     if not isinstance(legacy_required, bool):
@@ -206,12 +238,15 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
         required = strategy == "finish_by"
         if "required" in data and legacy_required != required:
             raise ValueError("Strategy and required priority disagree")
-    deadline = ((local_departure(data["departure"], market_zone) if market_zone else
-                 iso_time(data["departure"])) if data.get("departure") else None)
+    try:
+        deadline = ((local_departure(data["departure"], market_zone) if market_zone else
+                     iso_time(data["departure"])) if data.get("departure") else None)
+    except (ValueError, TypeError, OverflowError) as err:
+        raise GoalValidationError("invalid_deadline") from err
     if deadline is not None and not now < deadline <= now + timedelta(hours=48):
-        raise ValueError("Departure outside horizon")
+        raise GoalValidationError("invalid_deadline")
     if strategy == "finish_by" and deadline is None:
-        raise ValueError("Finish-by goal needs departure")
+        raise GoalValidationError("missing_deadline")
     if explicit_strategy is not None and strategy != "finish_by" and deadline is not None:
         raise ValueError("Only finish-by goals may have a deadline")
     if not isinstance(assignment_generation, int) or assignment_generation < 0:
@@ -220,9 +255,14 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
             "confirmed_at": now.isoformat(), "departure": deadline.isoformat() if deadline else "",
             "required": required, "strategy": strategy, "max_kw": bounded(data["max_kw"], .1, 100)}
     if known:
-        capacity = bounded(data["capacity_kwh"], 1, 250)
-        efficiency = bounded(data["efficiency_pct"], 50, 100) / 100
-        target = bounded(data["target_pct"], 0, 100)
+        if data.get("capacity_kwh") in (None, ""):
+            raise GoalValidationError("missing_capacity")
+        try:
+            capacity = bounded(data["capacity_kwh"], 1, 250)
+            efficiency = bounded(data.get("efficiency_pct"), 50, 100) / 100
+            target = bounded(data.get("target_pct"), 0, 100)
+        except (ValueError, TypeError, OverflowError) as err:
+            raise GoalValidationError("invalid_input") from err
         soc = bounded(data["manual_soc"], 0, 100) if data.get("manual_soc") not in (None, "") else None
         vehicle = next(x for x in entries if x.entry_id == goal["assignment"])
         # Even old reported limits warn; a user must never implicitly override them.
@@ -245,7 +285,7 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
         else:
             goal["confirmation_basis"] = "unknown"
             if explicit_strategy is not None:
-                raise ValueError("Fresh battery data or a confirmed manual SOC is required")
+                raise GoalValidationError("missing_soc")
     else:
         mode = data["guest_mode"]
         if mode not in {"energy", "duration"}:

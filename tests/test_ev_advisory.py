@@ -12,7 +12,8 @@ package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
 
 from offline_ev_advisory.energy.ev_inputs import (
-    validate_settings, validate_goal, price_horizon, prepare_scenario, known_need, ChargeLimitError, local_departure)
+    validate_settings, validate_goal, price_horizon, prepare_scenario, known_need,
+    ChargeLimitError, GoalValidationError, local_departure)
 from offline_ev_advisory.energy.ev_runtime import simulate, display_attributes, redacted
 from offline_ev_advisory.providers.easee.model import ChargerSnapshot, Observation
 from offline_ev_advisory.providers.volkswagen.model import Snapshot, Reading
@@ -113,8 +114,9 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_goal(data, c, [c], NOW, False)
         off = charger("A", plugged=False)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(GoalValidationError) as rejected:
             validate_goal(guest_input(), off, [off], NOW, False)
+        self.assertEqual(rejected.exception.reason, "vehicle_not_connected")
         goal = validate_goal(guest_input(guest_mode="duration", guest_amount=.5), c, [c], NOW, False)
         result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
         self.assertEqual(result.details[0]["required_kwh"], 2)
@@ -131,6 +133,24 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(known_need(goal, v, NOW), (None, "soc_unconfirmed"))
         goal = validate_goal(known_input(manual_soc=40), c, [c,v], NOW, True)
         self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
+
+    def test_goal_validation_exposes_stable_non_sensitive_reasons(self):
+        v, c = vehicle("V", "ha_observation", None), charger("A", "V")
+        cases = ((known_input(capacity_kwh=None), "missing_capacity"),
+                 (known_input(strategy="finish_by"), "missing_soc"),
+                 (guest_input(departure="not-a-date"), "invalid_deadline"))
+        for data, reason in cases:
+            with self.subTest(reason=reason):
+                with self.assertRaises(GoalValidationError) as rejected:
+                    validate_goal(data, c, [c, v], NOW, True)
+                self.assertEqual(rejected.exception.reason, reason)
+
+    def test_goal_validation_distinguishes_confirmed_connection_from_missing_power(self):
+        c = charger("A")
+        c.runtime_data.data.readings.pop("power_kw")
+        with self.assertRaises(GoalValidationError) as rejected:
+            validate_goal(guest_input(), c, [c], NOW, False)
+        self.assertEqual(rejected.exception.reason, "source_unavailable")
 
     def test_strategy_goals_and_assignment_generation(self):
         from offline_ev_advisory.energy.assignment_store import Assignment

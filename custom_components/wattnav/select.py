@@ -7,7 +7,7 @@ from .const import DOMAIN
 from .energy.assignment_store import get_assignment_store
 from .energy.control_entities import ChargerControl
 from .energy.controls import refresh_planning, set_draft
-from .providers.easee.model import ASSIGNMENT_GUEST, ASSIGNMENT_NONE, vehicle_entries
+from .providers.easee.model import ASSIGNMENT_GUEST, ASSIGNMENT_NONE, assignment_state, vehicle_entries
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -72,9 +72,13 @@ class AssignmentSelect(SelectEntity):
 
     @property
     def extra_state_attributes(self):
-        assignment = get_assignment_store(self.hass).assignment(self.charger.entry_id)
+        store = get_assignment_store(self.hass)
+        assignment = store.assignment(self.charger.entry_id)
+        status, _ = assignment_state(self.hass.config_entries.async_entries(DOMAIN), self.charger,
+                                     assignment.vehicle_id, store.snapshot())
         return {"wattnav_assignment_id": assignment.vehicle_id,
-                "wattnav_assignment_generation": assignment.generation}
+                "wattnav_assignment_generation": assignment.generation,
+                "wattnav_assignment_status": status}
 
     @property
     def available(self):
@@ -89,6 +93,8 @@ class AssignmentSelect(SelectEntity):
         selectors = self.hass.data.setdefault(f"{DOMAIN}.assignment_selects", {})
         for charger_id in changed:
             for entity in selectors.get(charger_id, ()):
+                entity.async_write_ha_state()
+            for entity in self.hass.data.setdefault(f"{DOMAIN}.assignment_soc_entities", {}).get(charger_id, ()):
                 entity.async_write_ha_state()
 
     async def async_added_to_hass(self):

@@ -10,6 +10,14 @@ from .assignment_store import get_assignment_store
 SERVICE_APPLY_EV_CONTROL = "apply_ev_control"
 
 
+class WattNavControlError(ValueError):
+    """Stable, non-sensitive failure contract for the dashboard service."""
+
+    def __init__(self, reason):
+        super().__init__(f"WATTNAV_CONTROL:{reason}")
+        self.reason = reason
+
+
 async def async_apply_ev_control(call) -> None:
     """Apply one WattNav-owned control only if its assignment token is current.
 
@@ -26,7 +34,7 @@ async def async_apply_ev_control(call) -> None:
     if (not isinstance(entity_id, str) or not isinstance(action, str)
             or not isinstance(assignment_id, str) or type(generation) is not int
             or generation < 0):
-        raise ValueError("Invalid assignment-bound WattNav control request")
+        raise WattNavControlError("invalid_input")
 
     control = next((entity for values in call.hass.data.get(f"{DOMAIN}.control_entities", {}).values()
                     for entity in values if getattr(entity, "entity_id", None) == entity_id), None)
@@ -40,21 +48,21 @@ async def async_apply_ev_control(call) -> None:
 
     user_id = getattr(getattr(call, "context", None), "user_id", None)
     if not user_id:
-        raise Unauthorized(context=call.context, entity_id=entity_id,
-                           permission=POLICY_CONTROL)
+        raise WattNavControlError("permission_denied") from Unauthorized(
+            context=call.context, entity_id=entity_id, permission=POLICY_CONTROL)
     user = await call.hass.auth.async_get_user(user_id)
     if user is None:
-        raise UnknownUser(context=call.context, entity_id=entity_id,
-                          permission=POLICY_CONTROL)
+        raise WattNavControlError("permission_denied") from UnknownUser(
+            context=call.context, entity_id=entity_id, permission=POLICY_CONTROL)
     if not user.permissions.check_entity(entity_id, POLICY_CONTROL):
-        raise Unauthorized(context=call.context, entity_id=entity_id,
-                           permission=POLICY_CONTROL)
+        raise WattNavControlError("permission_denied") from Unauthorized(
+            context=call.context, entity_id=entity_id, permission=POLICY_CONTROL)
 
     charger_id = control.charger.entry_id
     current = get_assignment_store(call.hass).assignment(charger_id)
     expected = {"id": assignment_id, "generation": generation}
     if current.vehicle_id != assignment_id or current.generation != generation:
-        raise ValueError("Assignment changed before WattNav control dispatch")
+        raise WattNavControlError("assignment_changed")
 
     domain = entity_id.split(".", 1)[0]
     if action == "set_value" and domain == "number":
@@ -81,7 +89,13 @@ async def async_apply_ev_control(call) -> None:
         method = getattr(control, "async_press", None)
         if method is None:
             raise ValueError("Unsupported WattNav planning action")
-        await method(expected)
+        try:
+            await method(expected)
+        except ValueError as err:
+            reason = getattr(err, "reason", None)
+            if reason:
+                raise WattNavControlError(reason) from err
+            raise WattNavControlError("service_failure") from err
     else:
         raise ValueError("Unsupported WattNav control action")
 

@@ -3,11 +3,18 @@
 ## 0.3.6 - 2026-12-28 (experimental prerelease candidate)
 
 - Add immediate vehicle-assignment transition feedback and suppress assigned
-  vehicle data while a changed assignment awaits Home Assistant confirmation.
-  Keep box observations visible and preserve assignment-generation checks.
+  vehicle data until entity assignment identity and generation match the
+  authoritative selector. Keep box observations visible and preserve
+  assignment-generation checks for controls and profiles.
 - Replace fine-grained dashboard target editing with an accessible 60/70/80/90/
   100% selector. Existing nonstandard targets remain visible and unchanged until
-  the owner deliberately selects another value; confirmation stays explicit.
+  the owner deliberately selects another value; keyboard navigation snaps to
+  valid choices and confirmation stays explicit.
+- Return stable, non-sensitive local validation reasons for rejected goal
+  confirmations and translate supported reasons in Swedish and English. Unknown
+  service failures retain a generic message; authorization checks are unchanged.
+- Allocate the planner and diagnostics across the generated Sections view and
+  deduplicate Lastvakt diagnostics with the Lastvakt group taking precedence.
 - Group diagnostics by planning/prices, Lastvakt, charging boxes and assigned
   vehicles; localize common technical states and keep detailed raw information
   available without duplicating quarter-plan data.

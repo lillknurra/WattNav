@@ -23,6 +23,7 @@ const TEXT = {
     previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
     assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
     assignmentPending: "Byter fordon … fordonsdata visas när tilldelningen har bekräftats.",
+    goalErrorMissingAssignment: "Kontrollera fordonstilldelningen och bekräfta igen.", goalErrorAssignmentChanged: "Biltilldelningen ändrades. Bekräfta igen.", goalErrorNotConnected: "Anslut bilen innan du bekräftar laddmålet.", goalErrorConnectionUnknown: "Bilens anslutning kunde inte verifieras.", goalErrorSourceUnavailable: "Nödvändiga fordons- eller ladddata saknas.", goalErrorCapacity: "Ange användbar batterikapacitet i fordonsprofilen.", goalErrorSoc: "Ange eller verifiera bilens laddnivå.", goalErrorDeadline: "Kontrollera tiden då bilen ska vara färdigladdad.", goalErrorInvalid: "Kontrollera laddmålets värden.", goalErrorPermission: "Behörighet för åtgärden saknas.", goalErrorService: "Den lokala WattNav-åtgärden kunde inte genomföras.",
     targetChoices: "Laddmål i procent", legacyTarget: "befintligt mål",
     groupPlanning: "Planering och elpriser", groupLoad: "Lastvakt", groupBoxes: "Laddboxar", groupVehicles: "Tilldelade fordon och SOC",
     technicalDetails: "Tekniska detaljer",
@@ -77,6 +78,7 @@ const TEXT = {
     previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
     assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
     assignmentPending: "Changing vehicle … vehicle data will appear when the assignment is confirmed.",
+    goalErrorMissingAssignment: "Check the vehicle assignment and confirm again.", goalErrorAssignmentChanged: "The vehicle assignment changed. Confirm again.", goalErrorNotConnected: "Connect the vehicle before confirming the charging target.", goalErrorConnectionUnknown: "The vehicle connection could not be verified.", goalErrorSourceUnavailable: "Required vehicle or charger data is unavailable.", goalErrorCapacity: "Enter usable battery capacity in the vehicle profile.", goalErrorSoc: "Enter or verify the vehicle charge level.", goalErrorDeadline: "Check the time by which the vehicle should be charged.", goalErrorInvalid: "Check the charging goal values.", goalErrorPermission: "Permission for this action is missing.", goalErrorService: "The local WattNav action could not be completed.",
     targetChoices: "Charging target percentage", legacyTarget: "existing target",
     groupPlanning: "Planning and electricity prices", groupLoad: "Load monitor", groupBoxes: "Charging boxes", groupVehicles: "Assigned vehicles and SOC",
     technicalDetails: "Technical details",
@@ -321,6 +323,25 @@ class WattNavCard extends HTMLElement {
     return { id: state.attributes?.wattnav_assignment_id, generation: state.attributes?.wattnav_assignment_generation };
   }
 
+  scopedState(entity, context = this.assignmentContext()) {
+    const state = this.state(entity);
+    if (!state || !context || context.id === undefined || context.generation === undefined) return null;
+    const attrs = state.attributes || {};
+    return attrs.wattnav_assignment_id === context.id
+      && Number(attrs.wattnav_assignment_generation) === Number(context.generation) ? state : null;
+  }
+
+  goalError(error) {
+    const reason = typeof error?.message === "string" ? error.message.match(/WATTNAV_CONTROL:([a-z_]+)/)?.[1] : null;
+    const key = ({ missing_assignment: "goalErrorMissingAssignment", assignment_changed: "goalErrorAssignmentChanged",
+      vehicle_not_connected: "goalErrorNotConnected", connection_unknown: "goalErrorConnectionUnknown",
+      source_unavailable: "goalErrorSourceUnavailable", missing_capacity: "goalErrorCapacity",
+      missing_soc: "goalErrorSoc", invalid_deadline: "goalErrorDeadline", missing_deadline: "goalErrorDeadline",
+      invalid_target: "goalErrorInvalid", invalid_input: "goalErrorInvalid", permission_denied: "goalErrorPermission",
+      service_failure: "goalErrorService" })[reason] || "actionFailed";
+    return this.t(key);
+  }
+
   assignmentContextMatches(expected, entity = null) {
     if (!this._config.assignment) return true;
     if (entity === this._config.assignment) return true;
@@ -435,8 +456,8 @@ class WattNavCard extends HTMLElement {
         }
         this.setFeedback(null);
         return true;
-      } catch (_error) {
-        this.setFeedback(this.t("actionFailed"), true);
+      } catch (error) {
+        this.setFeedback(this.goalError(error), true);
         return false;
       } finally {
         this._pending.delete(key);
@@ -503,6 +524,9 @@ class WattNavCard extends HTMLElement {
       this._assignmentPending = { value, timer: setTimeout(() => {
         if (this._assignmentPending?.value !== value) return;
         this._assignmentPending = null;
+        this._drafts.delete(entity);
+        this._draftAssignments.delete(entity);
+        this._lastSent.delete(entity);
         this.setFeedback(this.t("actionFailed"), true);
         this.renderPreservingInteraction();
       }, 15000) };
@@ -513,6 +537,9 @@ class WattNavCard extends HTMLElement {
     if (entity === this._config.assignment && !ok && this._assignmentPending?.value === value) {
       clearTimeout(this._assignmentPending.timer);
       this._assignmentPending = null;
+      this._drafts.delete(entity);
+      this._draftAssignments.delete(entity);
+      this._lastSent.delete(entity);
       this.renderPreservingInteraction();
     }
     if (ok) this._lastSent.set(entity, value);
@@ -535,48 +562,65 @@ class WattNavCard extends HTMLElement {
     const targetControl = battery && this.shadowRoot.querySelector(`[data-number="${battery.dataset.targetEntity}"]`);
     if (battery && targetControl) {
       let pointerId = null;
+      let pointerAssignment = null;
+      let pointerStart = null;
       const chooseTarget = (event) => {
         const bounds = battery.getBoundingClientRect();
         const percent = Math.max(60, Math.min(100, (event.clientX - bounds.left) / Math.max(bounds.width, 1) * 100));
         const value = String(Math.round(percent / 10) * 10);
-        setTarget(value);
+        setTarget(value, pointerAssignment);
       };
-      const setTarget = (value) => {
+      const setTarget = (value, expectedAssignment = this.assignmentContext()) => {
+        if (!this.assignmentContextMatches(expectedAssignment)) return false;
         targetControl.value = value;
         this.setDraft(battery.dataset.targetEntity, value);
+        this._draftAssignments.set(battery.dataset.targetEntity, expectedAssignment);
         battery.setAttribute("aria-valuenow", value);
+        battery.setAttribute("aria-valuetext", `${value}% ${this.t("target")}`);
         const marker = battery.querySelector(".battery-target");
         if (marker) marker.style.left = `${value}%`;
         const targetLabel = this.shadowRoot.querySelector("[data-target-value]");
         if (targetLabel) targetLabel.textContent = `${this.t("target")} ${value}%`;
+        return true;
       };
       battery.addEventListener("keydown", (event) => {
         const current = Number(battery.getAttribute("aria-valuenow")) || 60;
-        const next = event.key === "ArrowRight" || event.key === "ArrowUp" ? Math.min(100, current + 10)
-          : event.key === "ArrowLeft" || event.key === "ArrowDown" ? Math.max(60, current - 10)
+        const choices = [60, 70, 80, 90, 100];
+        const next = event.key === "ArrowRight" || event.key === "ArrowUp" ? (choices.find((value) => value > current) ?? 100)
+          : event.key === "ArrowLeft" || event.key === "ArrowDown" ? ([...choices].reverse().find((value) => value < current) ?? 60)
             : event.key === "Home" ? 60 : event.key === "End" ? 100 : null;
         if (next === null) return;
         event.preventDefault();
-        setTarget(String(next));
-        void this.commitControl(targetControl);
+        const assignment = this.assignmentContext();
+        if (setTarget(String(next), assignment)) void this.commitControl(targetControl, assignment);
       });
       battery.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
+        pointerAssignment = this.assignmentContext();
+        if (!pointerAssignment) return;
+        pointerStart = targetControl.value;
         pointerId = event.pointerId;
         battery.setPointerCapture(pointerId);
         chooseTarget(event);
         event.preventDefault();
       });
       battery.addEventListener("pointermove", (event) => {
-        if (event.pointerId === pointerId) chooseTarget(event);
+        if (event.pointerId === pointerId && this.assignmentContextMatches(pointerAssignment)) chooseTarget(event);
       });
       battery.addEventListener("pointerup", (event) => {
         if (event.pointerId !== pointerId) return;
-        chooseTarget(event);
+        const assignment = pointerAssignment;
+        if (this.assignmentContextMatches(assignment)) chooseTarget(event);
         pointerId = null;
-        void this.commitControl(targetControl);
+        pointerAssignment = null;
+        if (this.assignmentContextMatches(assignment)) void this.commitControl(targetControl, assignment);
       });
-      battery.addEventListener("pointercancel", () => { pointerId = null; });
+      battery.addEventListener("pointercancel", () => {
+        pointerId = null;
+        if (pointerStart !== null && this.assignmentContextMatches(pointerAssignment)) setTarget(pointerStart, pointerAssignment);
+        pointerAssignment = null;
+        pointerStart = null;
+      });
     }
   }
 
@@ -671,20 +715,25 @@ class WattNavChargerCard extends WattNavCard {
     const c = this._config;
     const status = this.physicalStatus();
     const connectedState = this.state(c.connected)?.state;
-    const socState = this.state(c.assigned_soc);
+    const assignmentState = this.state(c.assignment);
+    const context = this.assignmentContext();
+    const socState = this.scopedState(c.assigned_soc, context);
     const soc = numeric(socState);
     const quality = this.quality(c.assigned_soc);
-    const targetState = this.state(c.target);
+    const targetState = this.scopedState(c.target, context);
     const targetDraft = this.draftValue(c.target, numeric(targetState) ?? "");
     const targetDraftNumber = numeric({ state: targetDraft });
     const goal = this.goal();
     const confirmed = this.confirmed(goal);
-    const assignment = this.state(c.assignment_status)?.state || "unassigned";
-    const assigned = !this._assignmentPending && (assignment === "known" || assignment === "guest");
+    const assignment = assignmentState?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
+    const requiredControls = [c.target, c.strategy, c.deadline, c.confirm,
+      assignment === "guest" ? c.guest_mode : null, assignment === "guest" ? c.guest_amount : null].filter(Boolean);
+    const scopedReady = Boolean(context) && requiredControls.every((entity) => this.scopedState(entity, context));
+    const assigned = !this._assignmentPending && scopedReady && (assignment === "known" || assignment === "guest");
     const known = assignment === "known";
     const guest = assignment === "guest";
-    const currentGoal = goal && !goal.assignmentMismatch ? goal : null;
-    const target = numeric({ state: currentGoal?.target_pct }) ?? targetDraftNumber;
+    const currentGoal = goal && !goal.assignmentMismatch && assigned ? goal : null;
+    const target = targetDraftNumber ?? numeric({ state: currentGoal?.target_pct }) ?? numeric(targetState);
     const reliable = quality.key === "fresh";
     const achieved = soc !== null && target !== null && soc >= target;
     const actualPower = this.value(c.charger_power, 2);
@@ -719,7 +768,7 @@ class WattNavChargerCard extends WattNavCard {
       if (outcome !== "already_satisfied") planningMessage = `<p class="note">${this.t(outcome === "no_allocation" ? "noAllocation" : "noPlan")}: ${escapeText(reason)}</p>`;
     }
     const targetDraggable = known && (this._editing || !confirmed) && c.target;
-    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${target ?? 60}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted"><span>${this.t("battery")}</span>${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
+    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted"><span>${this.t("battery")}</span>${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
     const strategyDraft = this.selectValue(c.strategy, "economic");
     const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
     const deadlineField = strategyDraft === "finish_by" ? `<label class="deadline">${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast · lokal tid" : "Ready by · local time"}<input type="text" inputmode="numeric" autocomplete="off" placeholder="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}" aria-label="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast, lokal tid ÅÅÅÅ-MM-DD TT:MM" : "Ready by, local time YYYY-MM-DD HH:MM"}" value="${escapeText(this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass)))}" data-datetime="${escapeText(c.deadline || "")}" /><span class="tiny muted">${escapeText(this._hass.config?.time_zone || "UTC")} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}</span></label>` : "";
@@ -763,7 +812,7 @@ class WattNavChargerCard extends WattNavCard {
         : achieved ? this.t("achievedUnverified") : "";
     const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
     const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span>${this._assignmentPending ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span>${this._assignmentPending || !scopedReady && (assignment === "known" || assignment === "guest") ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
       const action = button.dataset.action;
@@ -915,18 +964,20 @@ class WattNavProfileCard extends WattNavCard {
   render() {
     if (!this.shadowRoot || !this._hass) return;
     const c = this._config;
-    const assignment = this.state(c.assignment_status)?.state || "unassigned";
+    const assignment = this.state(c.assignment)?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
+    const context = this.assignmentContext();
+    const ready = Boolean(context) && fieldsReady(this, c, context);
     const fields = [
       ["capacity", "capacity", "kWh"], ["max_power", "maxPower", "kW"],
       ["efficiency", "efficiency", "%"], ["manual_soc", "manualSoc", "%"],
     ].filter(([key]) => c[key]);
-    const numberInput = (entity) => {
-      const state = this.state(entity);
+    const numberInput = (entity, vehicleBound = true) => {
+      const state = vehicleBound ? this.scopedState(entity, context) : this.state(entity);
       return `<input type="number" min="${state?.attributes?.min ?? ""}" max="${state?.attributes?.max ?? ""}" step="${state?.attributes?.step ?? "any"}" value="${escapeText(this.draftValue(entity, numeric(state) ?? ""))}" data-number="${escapeText(entity)}" />`;
     };
-    const profile = assignment === "known" ? `<div class="form">${fields.map(([key, label, unit]) => `<label>${this.t(label)}<span class="unit-input">${numberInput(c[key])}<span class="muted tiny">${unit}</span></span></label>`).join("")}</div><div class="actions"><button data-action="save">${this.t("saveProfile")}</button></div>` : `<p class="muted">${assignment === "guest" ? this.t("guest") : this.t("none")}</p>`;
+    const profile = assignment === "known" && ready ? `<div class="form">${fields.map(([key, label, unit]) => `<label>${this.t(label)}<span class="unit-input">${numberInput(c[key])}<span class="muted tiny">${unit}</span></span></label>`).join("")}</div><div class="actions"><button data-action="save">${this.t("saveProfile")}</button></div>` : `<p class="muted" role="status">${assignment === "guest" ? this.t("guest") : assignment === "known" || this._assignmentPending ? this.t("assignmentPending") : this.t("none")}</p>`;
     const chargerLimit = numeric(this.state(c.charger_limit));
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || "WattNav")}</strong>${this.assignmentControl?.() || ""}</header>${profile}${c.charger_limit ? `<label class="charger-limit">${this.t("chargerLimit")}${numberInput(c.charger_limit)}${chargerLimit === 100 ? `<span class="muted tiny">${this.t("capWarning")}</span>` : ""}</label>` : ""}</section>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || "WattNav")}</strong>${this.assignmentControl?.() || ""}</header>${profile}${c.charger_limit ? `<label class="charger-limit">${this.t("chargerLimit")}${numberInput(c.charger_limit, false)}${chargerLimit === 100 ? `<span class="muted tiny">${this.t("capWarning")}</span>` : ""}</label>` : ""}</section>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action=save]").forEach((button) => button.addEventListener("click", async () => {
       const assignment = this.assignmentContext();
@@ -937,6 +988,11 @@ class WattNavProfileCard extends WattNavCard {
       }
     }));
   }
+}
+
+function fieldsReady(card, config, context) {
+  return ["capacity", "max_power", "efficiency", "manual_soc"].filter((key) => config[key])
+    .every((key) => card.scopedState(config[key], context));
 }
 
 class WattNavLastvaktCard extends WattNavCard {

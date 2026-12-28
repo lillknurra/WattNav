@@ -231,7 +231,7 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
             types.SimpleNamespace(permissions=types.SimpleNamespace(
                 check_entity=lambda _entity_id, _permission: True))))
         with patch.dict(sys.modules, permission_stubs()):
-            with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:assignment_changed"):
                 await async_apply_ev_control(call)
         self.assertEqual(calls, [])
         self.assertEqual(self.store.assignment("charger-a").generation, 2)
@@ -304,14 +304,13 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
             })
 
         with patch.dict(sys.modules, modules):
-            with self.assertRaises(PermissionDenied) as raised:
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:permission_denied") as raised:
                 await async_apply_ev_control(call)
-        self.assertEqual(raised.exception.details["entity_id"], control.entity_id)
-        self.assertEqual(raised.exception.details["permission"], "control")
+        self.assertIsInstance(raised.exception.__cause__, PermissionDenied)
         self.hass.auth.async_get_user.reset_mock()
         call.context.user_id = None
         with patch.dict(sys.modules, modules):
-            with self.assertRaises(PermissionDenied):
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:permission_denied"):
                 await async_apply_ev_control(call)
         self.hass.auth.async_get_user.assert_not_awaited()
 
