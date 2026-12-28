@@ -24,6 +24,44 @@ def draft_for(hass, charger_id):
     return all_drafts.setdefault(charger_id, {})
 
 
+def _draft_revision(hass, charger_id):
+    return draft_for(hass, charger_id).get("_revision", 0)
+
+
+def _draft_field_revisions(hass, charger_id):
+    return dict(draft_for(hass, charger_id).get("_field_revisions", {}))
+
+
+def _clear_draft_after_remove(hass, charger_id, assignment, revision):
+    current = get_assignment_store(hass).assignment(charger_id)
+    stored = draft_for(hass, charger_id)
+    if (current.vehicle_id != assignment.vehicle_id
+            or current.generation != assignment.generation
+            or stored.get("_revision", 0) != revision):
+        return False
+    stored.clear()
+    return True
+
+
+def _clear_confirmed_session_fields(hass, charger_id, assignment, field_revisions):
+    current = get_assignment_store(hass).assignment(charger_id)
+    stored = draft_for(hass, charger_id)
+    if (current.vehicle_id != assignment.vehicle_id
+            or current.generation != assignment.generation):
+        return False
+    current_revisions = stored.get("_field_revisions", {})
+    clear_fields = [key for key in ("manual_soc", "guest_amount")
+                    if current_revisions.get(key) == field_revisions.get(key)]
+    if not clear_fields:
+        return False
+    for key in clear_fields:
+        stored.pop(key, None)
+        current_revisions.pop(key, None)
+    stored["_field_revisions"] = current_revisions
+    stored["_revision"] = stored.get("_revision", 0) + 1
+    return True
+
+
 def default_draft(hass, charger):
     entry = advisory_entry(hass)
     assignment_store = get_assignment_store(hass)
@@ -100,8 +138,14 @@ def set_draft(hass, charger_id, key, value, expected_assignment=None):
                 or store.get("_assignment") != assignment.vehicle_id):
             store.clear()
             store.update(_assignment=assignment.vehicle_id,
-                         _assignment_generation=assignment.generation)
+                         _assignment_generation=assignment.generation,
+                         _revision=0, _field_revisions={})
+    revision = store.get("_revision", 0) + 1
     store[key] = value
+    store["_revision"] = revision
+    field_revisions = dict(store.get("_field_revisions", {}))
+    field_revisions[key] = revision
+    store["_field_revisions"] = field_revisions
     for entity in hass.data.setdefault(f"{DOMAIN}.control_entities", {}).get(charger_id, ()):
         entity.async_write_ha_state()
 
@@ -179,6 +223,7 @@ async def confirm_goal(hass, charger, expected_assignment=None):
     if status not in {"known", ASSIGNMENT_GUEST}:
         raise ValueError("Assign a known or guest vehicle first")
     draft = get_draft(hass, charger)
+    field_revisions = _draft_field_revisions(hass, charger.entry_id)
     known = status == "known"
     goals = dict(ev_entry.options.get("goals", {}))
     if charger.entry_id not in goals and len(goals) >= MAX_GOALS:
@@ -220,12 +265,11 @@ async def confirm_goal(hass, charger, expected_assignment=None):
             }
             updated["profiles"] = profiles
         return updated
-    await _async_update_options(hass, ev_entry, update)
-    # Do not let a later confirmation silently recycle this session's manual
-    # SOC or guest energy/duration input from the local draft.
-    stored_draft = draft_for(hass, charger.entry_id)
-    stored_draft.pop("manual_soc", None)
-    stored_draft.pop("guest_amount", None)
+    await _async_update_options(
+        hass, ev_entry, update,
+        after_commit=lambda: _clear_confirmed_session_fields(
+            hass, charger.entry_id, assignment, field_revisions),
+    )
     for entity in hass.data.setdefault(f"{DOMAIN}.control_entities", {}).get(charger.entry_id, ()):
         entity.async_write_ha_state()
 
@@ -234,23 +278,32 @@ async def remove_goal(hass, charger_id, expected_assignment=None):
     ev_entry = advisory_entry(hass)
     if ev_entry is None:
         return
-    _require_assignment(hass, charger_id, expected_assignment)
+    assignment = _require_assignment(hass, charger_id, expected_assignment)
+    revision = _draft_revision(hass, charger_id)
     def update(options):
-        _require_assignment(hass, charger_id, expected_assignment)
+        current = get_assignment_store(hass).assignment(charger_id)
+        if (current.vehicle_id != assignment.vehicle_id
+                or current.generation != assignment.generation):
+            raise ValueError("Assignment changed during goal removal")
         goals = dict(options.get("goals", {}))
         goals.pop(charger_id, None)
         return {**options, "goals": goals}
-    await _async_update_options(hass, ev_entry, update)
-    draft_for(hass, charger_id).clear()
+    await _async_update_options(
+        hass, ev_entry, update,
+        after_commit=lambda: _clear_draft_after_remove(
+            hass, charger_id, assignment, revision),
+    )
     for entity in hass.data.setdefault(f"{DOMAIN}.control_entities", {}).get(charger_id, ()):
         entity.async_write_ha_state()
 
 
-async def _async_update_options(hass, entry, options):
+async def _async_update_options(hass, entry, options, *, after_commit=None):
     locks = hass.data.setdefault(_LOCKS, {})
     lock = locks.setdefault(entry.entry_id, asyncio.Lock())
     async with lock:
         current = dict(entry.options)
         new_options = options(current) if callable(options) else {**current, **options}
         hass.config_entries.async_update_entry(entry, options=new_options)
+        if after_commit is not None:
+            after_commit()
     await refresh_planning(hass)

@@ -26,6 +26,8 @@
   assignment ID/generation at action start, checked again when the WattNav-only
   backend service handles the request. Reject delayed writes after reassignment
   and preserve Home Assistant per-entity control permission checks.
+- Prevent delayed successful goal confirmation/removal cleanup from clearing a
+  newer vehicle draft or newer session input.
 - Distinguish reliable measured SOC from manual estimates and stale readings;
   compare confirmed deadlines as instants only for deadline-based strategies.
 - Re-measure the planning graph after layout changes and keep its vehicle lanes,

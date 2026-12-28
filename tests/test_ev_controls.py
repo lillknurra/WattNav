@@ -1,4 +1,5 @@
 """Dashboard goal confirmation keeps only validated vehicle-scoped settings."""
+import asyncio
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -93,6 +94,21 @@ def make_vehicle():
                  }))
 
 
+class WaitingLock:
+    """Deterministically pause an options update before its commit section."""
+
+    def __init__(self):
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def __aenter__(self):
+        self.waiting.set()
+        await self.release.wait()
+
+    async def __aexit__(self, *_):
+        return False
+
+
 class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.ev = entry("ev", "ev_advisory", data={"settings": {"market_zone": "UTC"}},
@@ -138,6 +154,8 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("confirmed_at", profile)
         self.assertNotIn("manual_soc", controls.get_draft(self.hass, self.first))
         self.assertIsNone(controls.get_draft(self.hass, self.first).get("guest_amount"))
+        self.assertNotIn("manual_soc", controls.draft_for(self.hass, "charger-a"))
+        self.assertNotIn("guest_amount", controls.draft_for(self.hass, "charger-a"))
 
         old_goal = self.ev.options["goals"]["charger-a"]
         self.assertEqual(old_goal["target_pct"], 70)
@@ -431,6 +449,170 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
                     "target_pct": 80, "capacity_kwh": 40, "max_kw": 7,
                     "efficiency_pct": 90, **invalid,
                 }, "UTC")
+
+    def pause_planning_refresh(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def refresh():
+            started.set()
+            await release.wait()
+
+        self.ev.runtime_data = types.SimpleNamespace(async_request_refresh=refresh)
+        return started, release
+
+    def add_second_vehicle(self):
+        from datetime import datetime, timezone
+        seen = datetime.now(timezone.utc)
+        vehicle = entry("vehicle-b", "volkswagen", title="Synthetic vehicle B",
+                        snapshot=Snapshot("data_received", readings={
+                            "soc": Reading(55, seen, "field_timestamp"),
+                            "target_soc": Reading(100, seen, "field_timestamp"),
+                        }))
+        self.entries.append(vehicle)
+        return vehicle
+
+    async def test_delayed_remove_does_not_clear_new_vehicle_draft(self):
+        self.add_second_vehicle()
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        started, release = self.pause_planning_refresh()
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await started.wait()
+        await self.store.async_assign("charger-a", "vehicle-b")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment"], "vehicle-b")
+        self.assertEqual(draft["_assignment_generation"], 1)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_delayed_confirm_preserves_new_vehicle_session_values(self):
+        self.add_second_vehicle()
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+        started, release = self.pause_planning_refresh()
+
+        operation = asyncio.create_task(controls.confirm_goal(self.hass, self.first))
+        await started.wait()
+        await self.store.async_assign("charger-a", "vehicle-b")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        controls.set_draft(self.hass, "charger-a", "guest_amount", 11)
+        release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment"], "vehicle-b")
+        self.assertEqual(draft["_assignment_generation"], 1)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertEqual(draft["guest_amount"], 11)
+        self.assertEqual(self.ev.options["goals"]["charger-a"]["assignment"], "vehicle")
+
+    async def test_new_same_generation_input_survives_delayed_remove(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await lock.waiting.wait()
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        lock.release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_new_same_generation_session_input_survives_delayed_confirm(self):
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.confirm_goal(self.hass, self.first))
+        await lock.waiting.wait()
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        controls.set_draft(self.hass, "charger-a", "guest_amount", 11)
+        lock.release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertEqual(draft["guest_amount"], 11)
+        self.assertEqual(self.ev.options["goals"]["charger-a"]["target_pct"], 75)
+
+    async def test_assignment_away_and_back_preserves_new_generation_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await lock.waiting.wait()
+        await self.store.async_assign("charger-a", "unassigned")
+        await self.store.async_assign("charger-a", "vehicle")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        lock.release.set()
+        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            await operation
+
+        self.assertEqual(self.store.assignment("charger-a").generation, 2)
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment_generation"], 2)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertIn("charger-a", self.ev.options["goals"])
+
+    async def test_failed_options_update_does_not_clear_remove_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+
+        def fail_update(*_args, **_kwargs):
+            raise RuntimeError("synthetic options write failure")
+
+        self.hass.config_entries.async_update_entry = fail_update
+        with self.assertRaisesRegex(RuntimeError, "synthetic options write failure"):
+            await controls.remove_goal(self.hass, "charger-a")
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+
+    async def test_successful_remove_clears_unchanged_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+
+        await controls.remove_goal(self.hass, "charger-a")
+
+        self.assertEqual(controls.draft_for(self.hass, "charger-a"), {})
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_failed_confirmation_does_not_clear_session_draft(self):
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+
+        def fail_update(*_args, **_kwargs):
+            raise RuntimeError("synthetic options write failure")
+
+        self.hass.config_entries.async_update_entry = fail_update
+        with self.assertRaisesRegex(RuntimeError, "synthetic options write failure"):
+            await controls.confirm_goal(self.hass, self.first)
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["manual_soc"], 44)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
 
 
 if __name__ == "__main__":
