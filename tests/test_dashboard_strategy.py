@@ -1,4 +1,5 @@
 """Dashboard strategy mappings and its actual WebSocket handler (HA mocked)."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -185,6 +186,11 @@ def registry_for_entries(module, entries):
 
 
 class DashboardStrategyTests(unittest.TestCase):
+    def test_approved_brand_icon_png_is_unchanged(self):
+        icon = ROOT / "custom_components/wattnav/brand/icon.png"
+        digest = hashlib.sha256(icon.read_bytes()).hexdigest()
+        self.assertEqual(digest, "8853e29a30e5ddf542e7411403d08bde65fdf8e357eb379c223a97aa5a9f3995")
+
     def setUp(self):
         self.module = load_dashboard_module()
 

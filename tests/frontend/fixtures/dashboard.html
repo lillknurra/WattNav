@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>WattNav visual regression fixture</title>
   <style>
-    :root{font:16px/1.45 system-ui,sans-serif;color-scheme:light;--primary-text-color:#17221f;--secondary-text-color:#53615d;--primary-color:#087f8c;--success-color:#187744;--warning-color:#8a6200;--error-color:#a51d2d;--divider-color:#cbd5d0;--card-background-color:#fff;--ha-card-background:#fff;--secondary-background-color:#edf2f0;--text-primary-color:#fff;--ha-card-border-radius:14px}
-    [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--text-primary-color:#10201c}
+    :root{font:16px/1.45 system-ui,sans-serif;color-scheme:light;--primary-text-color:#17221f;--secondary-text-color:#53615d;--primary-color:#087f8c;--success-color:#187744;--warning-color:#8a6200;--error-color:#a51d2d;--divider-color:#cbd5d0;--card-background-color:#fff;--ha-card-background:#fff;--secondary-background-color:#edf2f0;--primary-background-color:#f3f6f4;--text-primary-color:#fff;--ha-card-border-radius:14px}
+    [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--primary-background-color:#121916;--text-primary-color:#10201c}
     *{box-sizing:border-box}body{margin:0;background:var(--primary-background-color,#f3f6f4);color:var(--primary-text-color)}header.page{padding:18px 20px;max-width:1840px;margin:auto}h1{font-size:1.35rem;margin:0}.overview{max-width:1800px;margin:0 auto 16px;padding:0 16px}.charger-grid{max-width:1800px;margin:auto;padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.secondary{max-width:1800px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr;gap:14px}.icon-checks{display:flex;align-items:center;gap:12px;padding:8px 0}.icon-checks svg{color:var(--primary-color)}@media(max-width:1023px){.charger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.charger-grid{grid-template-columns:minmax(0,1fr);padding:0 10px}.overview,.secondary{padding:0 10px}header.page{padding:14px 12px}}
   </style>
   <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.5"></script>
@@ -37,14 +37,14 @@
     }));
     const chargerIds = ["entry-disconnected", "entry-guest", "entry-scheduled", "entry-charging", "entry-paused", "entry-achieved", "entry-error"];
     const goalSummary = [
-      { charger_id: chargerIds[3], alias: "EV 1", strategy: "economic", target_pct: 75, planned_kwh: 8.6, unmet_kwh: 1.4, estimated_cost_sek: 4.12, first_slot_utc: timeline[12].start_utc, last_slot_end_utc: new Date(Date.parse(timeline[20].start_utc) + 15 * 60000).toISOString() },
-      { charger_id: chargerIds[4], alias: "EV 2", strategy: "finish_by", target_pct: 80, planned_kwh: null, unmet_kwh: null, estimated_cost_sek: null },
-      { charger_id: chargerIds[5], alias: "EV 3", strategy: "asap", target_pct: 80, planned_kwh: 0, unmet_kwh: 0, estimated_cost_sek: 0 },
+      { charger_id: chargerIds[3], assignment_id: "vehicle-3", assignment_generation: 1, alias: "EV 1", plan_outcome: "partial", strategy: "economic", target_pct: 75, planned_kwh: 8.6, unmet_kwh: 1.4, estimated_cost_sek: 4.12, first_slot_utc: timeline[12].start_utc, last_slot_end_utc: new Date(Date.parse(timeline[20].start_utc) + 15 * 60000).toISOString() },
+      { charger_id: chargerIds[4], assignment_id: "vehicle-4", assignment_generation: 1, alias: "EV 2", plan_outcome: "unavailable", strategy: "finish_by", target_pct: 80, planned_kwh: null, unmet_kwh: null, estimated_cost_sek: null },
+      { charger_id: chargerIds[5], assignment_id: "vehicle-5", assignment_generation: 1, alias: "EV 3", plan_outcome: "already_satisfied", strategy: "asap", target_pct: 80, planned_kwh: 0, unmet_kwh: 0, estimated_cost_sek: 0 },
     ];
     const goals = [
-      { charger_id: chargerIds[3], alias: "EV 1", status: "measured", strategy: "economic", target_pct: 75, required_kwh: 10, confirmation_basis: "measured" },
-      { charger_id: chargerIds[4], alias: "EV 2", status: "soc_unconfirmed", strategy: "finish_by", target_pct: 80, required_kwh: null },
-      { charger_id: chargerIds[5], alias: "EV 3", status: "measured", strategy: "asap", target_pct: 80, required_kwh: 0, confirmation_basis: "measured" },
+      { charger_id: chargerIds[3], assignment_id: "vehicle-3", assignment_generation: 1, alias: "EV 1", status: "measured", strategy: "economic", target_pct: 75, required_kwh: 10, confirmation_basis: "measured" },
+      { charger_id: chargerIds[4], assignment_id: "vehicle-4", assignment_generation: 1, alias: "EV 2", status: "soc_unconfirmed", strategy: "finish_by", target_pct: 80, required_kwh: null },
+      { charger_id: chargerIds[5], assignment_id: "vehicle-5", assignment_generation: 1, alias: "EV 3", status: "measured", strategy: "asap", target_pct: 80, required_kwh: 0, confirmation_basis: "measured" },
     ];
     add(id("sensor", "status"), "partial");
     add(id("sensor", "network_import"), "1.42", { unit_of_measurement: "kW", data_quality: "observed" });
@@ -77,7 +77,9 @@
         guest_mode: id("select", `${suffix}_guest_mode`), guest_amount: id("number", `${suffix}_guest_amount`),
         session_energy: id("sensor", `${suffix}_session_energy`), plan: planId,
       };
-      add(fields.assignment, charger.assignment, { options });
+      add(fields.assignment, charger.assignment, { options,
+        wattnav_assignment_id: charger.assignment_status === "known" ? `vehicle-${index}` : charger.assignment_status === "guest" ? "guest" : "unassigned",
+        wattnav_assignment_generation: 1 });
       add(fields.assignment_status, charger.assignment_status);
       add(fields.charger_status, charger.status);
       add(fields.charger_power, charger.power, { unit_of_measurement: "kW" });
@@ -99,8 +101,16 @@
       return { title: charger.title, charger_id: chargerIds[index], ...baseFields,
         ...(charger.session !== undefined ? { session_energy } : {}) };
     });
-    window.hass = { locale: { language: "sv" }, config: { time_zone: "Europe/Stockholm" }, states, entities, callService: async (domain, service, data) => events.push({ domain, service, data }) };
+    window.hass = { locale: { language: "sv" }, config: { time_zone: "Europe/Stockholm" }, states, entities, callService: async (domain, service, data) => {
+      if (window.failNextService) { window.failNextService = false; throw new Error("synthetic service rejection"); }
+      if (window.serviceDelay) await new Promise((resolve) => setTimeout(resolve, window.serviceDelay));
+      events.push({ domain, service, data });
+    } };
     window.serviceEvents = events;
+    window.updateHass = (updates = {}, registryUpdates = {}) => {
+      window.hass = { ...window.hass, states: { ...window.hass.states, ...updates }, entities: { ...window.hass.entities, ...registryUpdates } };
+      window.renderCards();
+    };
     const card = (tag, config, parent) => { const element = document.createElement(tag); element.setConfig(config); element.hass = window.hass; parent.append(element); return element; };
     card("wattnav-overview-card", { planning: { status: id("sensor", "status"), network_import: id("sensor", "network_import"), actual_ev_power: id("sensor", "actual_ev_power"), coverage: id("sensor", "coverage"), budget: id("number", "budget"), horizon: id("select", "horizon") } }, document.querySelector("#overview"));
     chargerConfig.forEach((config) => card("wattnav-charger-card", config, document.querySelector("#chargers")));
@@ -124,6 +134,28 @@
     document.querySelector("#icons").innerHTML = [16, 24, 48].map((size) => `<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" role="img" aria-label="WattNav compass ${size}px"><path d="${icon.path}" fill="currentColor"/></svg>`).join("");
     window.chargerConfig = chargerConfig;
     window.renderCards = () => document.querySelectorAll("wattnav-overview-card,wattnav-charger-card,wattnav-planner-card,wattnav-profile-card,wattnav-lastvakt-card,wattnav-diagnostics-card").forEach((element) => { element.hass = window.hass; });
+    window.showThreeChargerView = () => {
+      const all = [...document.querySelectorAll("wattnav-charger-card")];
+      const showcase = [
+        [all[3], "Garage North", "Volkswagen ID.4"],
+        [all[4], "Garage East", "Peugeot e-2008"],
+        [all[0], "Garage West", "Unassigned"],
+      ];
+      const states = { ...window.hass.states };
+      const keep = new Set(showcase.map(([element]) => element));
+      all.filter((element) => !keep.has(element)).forEach((element) => element.remove());
+      showcase.forEach(([element, title, vehicle]) => {
+        element._config.title = title;
+        const entity = element._config.assignment;
+        const state = states[entity];
+        states[entity] = { ...state, state: vehicle, attributes: { ...state.attributes, options: ["Unassigned", "Guest / unknown", "Volkswagen ID.4", "Peugeot e-2008", "Vehicle — exceptionally long registered name for readability checks"] } };
+        document.querySelector("#chargers").append(element);
+      });
+      window.hass = { ...window.hass, states };
+      showcase.forEach(([element]) => {
+        element.hass = window.hass;
+      });
+    };
   </script>
 </body>
 </html>

@@ -51,6 +51,21 @@ det bekräftade målet enligt befintlig backendsemantik. **Ta bort mål** tar ba
 bort WattNavs lokala mål. Faktisk rapporterad laddning och simulerad plan hålls
 isär. Ingen fysisk start-, paus-, godkänn- eller stoppåtgärd finns.
 
+Vid Home Assistant-uppdateringar behåller korten sitt DOM när deras beroende-
+entiteter inte ändrats. Under redigering bevaras utkast, fokus, markörposition,
+öppnade detaljer och kvartstabellens scrollposition. Utkast är bundna till
+laddboxens tilldelnings-ID och generation och kasseras vid bilbyte. Inmatning
+valideras mot entitetens gränser; nekade eller misslyckade tjänsteanrop lämnar
+redigeringsläget öppet.
+
+Individuell planstatus kommer från respektive bekräftat laddmål, inte från den
+globala planstatusen. En delvis genomförbar plan visar planerad AC-energi,
+kvarvarande oplanerat behov, kostnad för planerade perioder och sista planerade
+period. Den tiden märks inte som färdigtid för hela målet. Ingen säker orsak,
+kostnad, tid eller energi hittas på när backend saknar underlag. Planperioder i
+laddboxkortet och i planeringsgrafen är alltid simulerade; endast tillförlitligt
+rapporterad SOC kan visa att målet redan är uppnått.
+
 Planeringsvyn visar kvartpriser och simulerade fordonsperioder. Den använder
 planens befintliga prisdata och visar saknade priser som luckor, även när priset
 är negativt. Tider visas i HA:s konfigurerade tidszon; sekundär kvartstabell
@@ -105,7 +120,9 @@ inte som aktuella.
 ## Ikon
 
 `wattnav:compass` registreras via HA:s dokumenterade `window.customIconsets`
-gränssnitt och föreslås när en ny dashboard skapas. HA tillåter ett anpassat
+gränssnitt och föreslås när en ny dashboard skapas. Den paketerade pathen har
+vända delbanor för negativ blixt enligt HA:s path-fyllning; centrumpricken och
+väderstrecken förblir monokroma. HA tillåter ett anpassat
 ikonvärde i dashboardens ikonfält, även om HA:s sökbara ikonlista inte
 publicerar ett dokumenterat kontrakt för egna ikonset. Om ikonen inte renderas
 tillförlitligt i den aktuella HA-versionen, välj `mdi:compass`. En redan skapad
@@ -155,9 +172,14 @@ genererad data med privata entity_id:n får inte checkas in eller delas.
 ## Verifieringsstatus
 
 Browser-regressionerna använder syntetiska HA-tillstånd i Chromium. Den lokala
-körningen täcker 390/768/1280/1920 px i ljust och mörkt tema, sju varierande
-laddbox-/måltillstånd, negativt pris och prisglapp, fokus, behörighetsgräns för
-åtgärder samt ikoner i 16/24/48 px. Skärmbilderna är faktiska webbläsarrenderingar:
+körningen täcker en realistisk treboxarsvy vid 390/768/1280/1920 px i ljust och
+mörkt tema. Ett separat sju-boxars tillståndsprov omfattar urkopplad, gästbil,
+schemalagd väntan, faktisk laddning, paus, uppnått mål, fel, partiell plan och
+saknad SOC. Tester omfattar även negativt pris/prisglapp, layout, tangentbord,
+fokus, tjänstefel, uppdatering under redigering, tilldelningsbyte samt ikoner i
+16/24/48 px. Skärmbilderna är faktiska webbläsarrenderingar; de åtta
+treboxarsbilderna nedan är **föreslagna visuella baslinjer för ägargranskning**,
+inte slutligt ägargodkända bilder:
 
 | Bredd | Ljust | Mörkt |
 |---:|---|---|
@@ -165,6 +187,13 @@ laddbox-/måltillstånd, negativt pris och prisglapp, fokus, behörighetsgräns 
 | 768 px | [bild](./images/wattnav-v0.3.5/768-light.png) | [bild](./images/wattnav-v0.3.5/768-dark.png) |
 | 1280 px | [bild](./images/wattnav-v0.3.5/1280-light.png) | [bild](./images/wattnav-v0.3.5/1280-dark.png) |
 | 1920 px | [bild](./images/wattnav-v0.3.5/1920-light.png) | [bild](./images/wattnav-v0.3.5/1920-dark.png) |
+
+Den bredare tillståndsbilden finns [här](./images/wattnav-v0.3.5/states-1280-light.png), och den fullbredda mobila deadlinekontrollen [här](./images/wattnav-v0.3.5/charger-deadline-390.png).
+Den är en syntetisk fixture-grid och bevisar inte placering i Home Assistants
+Sections-vy. För att avsiktligt uppdatera referenser: installera låsta beroenden
+med `npm ci`, kör `npm run test:frontend -- --update-snapshots`, granska alla
+ändrade PNG visuellt och inkludera dem i PR-granskningen. CI uppdaterar aldrig
+referensbilder automatiskt.
 
 Generator- och registryadaptertester använder syntetiska data/mocks. Browser-
 regressionerna är inte samma evidens som installation och rendering i isolerad

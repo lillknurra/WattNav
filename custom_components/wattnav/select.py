@@ -71,6 +71,12 @@ class AssignmentSelect(SelectEntity):
                     next(iter(self._options_map)))
 
     @property
+    def extra_state_attributes(self):
+        assignment = get_assignment_store(self.hass).assignment(self.charger.entry_id)
+        return {"wattnav_assignment_id": assignment.vehicle_id,
+                "wattnav_assignment_generation": assignment.generation}
+
+    @property
     def available(self):
         return super().available
 

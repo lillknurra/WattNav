@@ -39,9 +39,9 @@ def vehicle(key, source="field_timestamp", measured_at=NOW):
         "soc": Reading(50, measured_at, source), "target_soc": Reading(80, measured_at, source)}))
 
 
-def settings(fmt="explicit"):
+def settings(fmt="explicit", site_kw=4):
     return validate_settings({"price_source": "sensor.synthetic", "price_area": "XX1", "price_format": fmt,
-                              "site_kw": 4, "horizon_hours": 24}, "Europe/Stockholm")
+                              "site_kw": site_kw, "horizon_hours": 24}, "Europe/Stockholm")
 
 
 def price_state(fmt="explicit", unit="SEK/kWh", observed=NOW, n=8):
@@ -289,6 +289,47 @@ class AdapterTests(unittest.TestCase):
         summary = display_attributes(result)["goal_summary"][0]
         self.assertEqual(summary["planned_kwh"], 3)
         self.assertEqual(summary["unmet_kwh"], 0)
+
+    def test_per_goal_outcome_distinguishes_complete_partial_no_allocation_and_satisfied(self):
+        from offline_ev_advisory.energy.assignment_store import Assignment
+        c = charger("A")
+        assigned = {"A": Assignment("guest", 3)}
+        goal = validate_goal(guest_input(), c, [c], NOW, False, assignment="guest",
+                             assignment_generation=3, assignments=assigned)
+
+        complete = display_attributes(simulate([c], {"A": goal}, settings(), price_state(), NOW,
+                                               assignments=assigned))["goal_summary"][0]
+        self.assertEqual(complete["plan_outcome"], "complete")
+        self.assertEqual((complete["assignment_id"], complete["assignment_generation"]), ("guest", 3))
+
+        partial = display_attributes(simulate([c], {"A": goal}, settings(site_kw=1), price_state(), NOW,
+                                              assignments=assigned))["goal_summary"][0]
+        self.assertEqual(partial["plan_outcome"], "partial")
+        self.assertEqual((partial["planned_kwh"], partial["unmet_kwh"]), (2, 1))
+        self.assertIsNotNone(partial["last_slot_end_utc"])
+
+        too_soon = validate_goal(guest_input(departure=(NOW + timedelta(minutes=5)).isoformat()),
+                                 c, [c], NOW, False, assignment="guest",
+                                 assignment_generation=3, assignments=assigned)
+        no_allocation = display_attributes(simulate([c], {"A": too_soon}, settings(), price_state(), NOW,
+                                                    assignments=assigned))["goal_summary"][0]
+        self.assertEqual(no_allocation["plan_outcome"], "no_allocation")
+        self.assertEqual(no_allocation["planned_kwh"], 0)
+        self.assertGreater(no_allocation["unmet_kwh"], 0)
+        self.assertIsNone(no_allocation["last_slot_end_utc"])
+
+        v = vehicle("V")
+        known = charger("K", "V")
+        satisfied_goal = validate_goal(known_input(target_pct=50), known, [known, v], NOW, True)
+        satisfied = display_attributes(simulate([known, v], {"K": satisfied_goal}, settings(),
+                                                 price_state(), NOW))["goal_summary"][0]
+        self.assertEqual(satisfied["plan_outcome"], "already_satisfied")
+        self.assertEqual((satisfied["planned_kwh"], satisfied["unmet_kwh"]), (0, 0))
+        satisfied_without_prices = display_attributes(simulate(
+            [known, v], {"K": satisfied_goal}, settings(), price_state(n=0), NOW
+        ))["goal_summary"][0]
+        self.assertEqual(satisfied_without_prices["plan_outcome"], "already_satisfied")
+        self.assertEqual(satisfied_without_prices["planned_kwh"], 0)
 
     def test_equalizer_context_never_changes_budget(self):
         from offline_ev_advisory.providers.equalizer.model import EqualizerSnapshot

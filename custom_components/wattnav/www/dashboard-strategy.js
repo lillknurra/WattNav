@@ -5,10 +5,11 @@ window.customIconsets = window.customIconsets || {};
 if (!window.customIconsets.wattnav) {
   window.customIconsets.wattnav = async (iconName) => {
     if (iconName !== "compass") return null;
-    // Monochrome currentColor compass; reverse bolt winding cuts the negative-space bolt.
+    // Home Assistant fills `path` with nonzero winding: reverse both the outer
+    // body and center dot relative to the bolt, leaving the bolt transparent.
     return {
       viewBox: "0 0 256 256",
-      path: "M128 45a83 83 0 1 1 0 166a83 83 0 1 1 0-166z M147 72L134 117L171 117L109 184L122 139L89 139z M128 120a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M123 30h10v22h-10z M123 204h10v22h-10z M30 123h22v10H30z M204 123h22v10h-22z",
+      path: "M128 45a83 83 0 1 0 0 166a83 83 0 1 0 0-166z M147 72L134 117L171 117L109 184L122 139L89 139z M128 120a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M123 30h10v22h-10z M123 204h10v22h-10z M30 123h22v10H30z M204 123h22v10h-22z",
     };
   };
 }

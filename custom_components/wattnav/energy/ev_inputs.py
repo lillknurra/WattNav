@@ -357,6 +357,10 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         current_assignment = (getattr(assignment_record, "vehicle_id", assignment_record)
                               if assignment_record is not None else charger.options.get("assignment"))
         current_generation = getattr(assignment_record, "generation", 0)
+        detail.update(assignment_id=goal.get("assignment"),
+                      assignment_generation=goal.get("assignment_generation", 0),
+                      current_assignment_id=current_assignment,
+                      current_assignment_generation=current_generation)
         status, _ = assignment_state(entries, charger, current_assignment, assignments)
         if (status not in {"known", "guest"} or current_assignment != goal["assignment"]
                 or goal.get("assignment_generation", 0) != current_generation):

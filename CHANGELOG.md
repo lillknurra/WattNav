@@ -15,6 +15,13 @@
   fallback and add only the specified center dot to the packaged brand icon.
 - Correct network-import presentation to read the same direct Equalizer context
   already used by the planner; preserve unknown/stale data as unavailable.
+- Keep card DOM stable for unrelated HA state updates, preserve in-progress
+  edits and details, bind car-specific drafts to assignment identity/generation,
+  and show per-goal complete/partial/unavailable outcomes without calling a
+  partial plan's last slot a full-goal finish.
+- Correct the compass path winding so its bolt is negative space; preserve the
+  reviewed brand PNG. Improve graph axes/local-time labels and add deterministic
+  browser screenshot comparison for the three-charger synthetic fixture.
 - Version the packaged frontend resource as 0.3.5 and document upgrade,
   dashboard creation, goal editing/removal, and rollback behavior.
 - Browser, isolated Home Assistant and field verification are reported

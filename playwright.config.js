@@ -7,7 +7,8 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   outputDir: "test-results",
-  use: { browserName: "chromium", headless: true },
+  snapshotPathTemplate: "docs/images/wattnav-v0.3.5/{arg}{ext}",
+  use: { browserName: "chromium", headless: true, locale: "sv-SE", timezoneId: "Europe/Stockholm", colorScheme: "light", reducedMotion: "reduce" },
   webServer: {
     command: "node tests/frontend/server.js",
     url: "http://127.0.0.1:4173/",

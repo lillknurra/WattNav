@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,19 +30,21 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run test:frontend
+      - name: Verify the full rendered screenshot set
+        run: test "$(find test-results/screenshots -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')" = 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: wattnav-v0.3.5-visual-regressions
           path: test-results/screenshots/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
   hassfest:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
   marketplace:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: hacs/action@main

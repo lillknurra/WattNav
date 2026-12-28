@@ -38,10 +38,11 @@ def solve(prepared, now):
     return AdvisorySnapshot(status, now, result, details, context, site_kw, horizon)
 
 
-def simulate(entries, goals, settings, price_state, now, invalidated=None):
+def simulate(entries, goals, settings, price_state, now, invalidated=None, assignments=None):
     """Offline convenience wrapper used in regression tests."""
     try:
-        prepared = prepare_scenario(entries, goals, settings, price_state, now, invalidated)
+        prepared = prepare_scenario(entries, goals, settings, price_state, now, invalidated,
+                                    assignments)
     except (ValueError, KeyError, TypeError, OverflowError):
         return AdvisorySnapshot("invalid_inputs", now)
     return solve(prepared, now)
@@ -117,14 +118,32 @@ def display_attributes(data):
     for detail in data.details:
         alias = detail["alias"]
         rows = [a for a in result.allocations if a.alias == alias]
+        has_plan_inputs = alias in result.unmet_kwh
+        required_kwh = detail.get("required_kwh")
+        remaining_kwh = result.unmet_kwh.get(alias)
+        already_satisfied = (required_kwh is not None and remaining_kwh is not None
+                             and required_kwh <= 1e-6 and remaining_kwh <= 1e-6
+                             and detail.get("status") in {"measured", "manual_estimate"})
+        eligible = has_plan_inputs and (result.usable_price_slots > 0 or already_satisfied)
+        if not has_plan_inputs or required_kwh is None or remaining_kwh is None:
+            outcome = "unavailable"
+        elif already_satisfied:
+            outcome = "already_satisfied"
+        elif remaining_kwh > 1e-6:
+            outcome = "partial" if rows and fsum(a.kwh for a in rows) > 1e-9 else "no_allocation"
+        else:
+            outcome = "complete"
         summary.append({"alias": alias, "charger_id": detail["charger_id"],
+                        "assignment_id": detail.get("assignment_id"),
+                        "assignment_generation": detail.get("assignment_generation", 0),
                         "charger": detail["charger"], "vehicle": detail.get("vehicle"),
                         "status": detail["status"], "strategy": detail.get("strategy"),
                         "target_pct": detail.get("target_pct"),
                         "confirmation_basis": detail.get("confirmation_basis"),
-                        "planned_kwh": round(sum(a.kwh for a in rows), 3) if alias in result.unmet_kwh and result.usable_price_slots else None,
-                        "unmet_kwh": (round(result.unmet_kwh[alias], 3) if alias in result.unmet_kwh else None),
-                        "estimated_cost_sek": round(sum(a.kwh * a.price_sek_kwh for a in rows), 2) if alias in result.unmet_kwh and result.usable_price_slots else None,
+                        "plan_outcome": outcome,
+                        "planned_kwh": round(fsum(a.kwh for a in rows), 3) if eligible else None,
+                        "unmet_kwh": round(remaining_kwh, 3) if remaining_kwh is not None else None,
+                        "estimated_cost_sek": round(fsum(a.kwh * a.price_sek_kwh for a in rows), 2) if eligible else None,
                         "first_slot_utc": min((a.start for a in rows), default=None).isoformat() if rows else None,
                         "last_slot_end_utc": (max(a.start for a in rows)+timedelta(minutes=15)).isoformat() if rows else None})
     attrs.update(goal_summary=summary, price_basis=result.price_basis, missing_price_slots=result.missing_price_slots,

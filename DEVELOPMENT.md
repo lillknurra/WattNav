@@ -215,6 +215,16 @@ npm run test:frontend
 git diff --check
 ```
 
+Frontend screenshots are rendered from the synthetic HA fixture at 390, 768,
+1280 and 1920 px in both color schemes. The committed PNGs under
+`docs/images/wattnav-v0.3.5` are proposed visual baselines: review each changed
+image before accepting it. To deliberately regenerate them, run
+`npm run test:frontend -- --update-snapshots` locally after `npm ci`; never
+regenerate baselines automatically in CI. CI compares screenshots and requires
+the complete matrix plus the broad state-gallery screenshot as artifacts. The
+fixture's grid is not evidence of Home Assistant Sections placement, and neither
+fixture rendering nor screenshots prove installation in isolated or owner HA.
+
 These checks do not prove HA installation, authentication, actual Volkswagen
 telemetry or physical control. Record such checks as NOT RUN unless observed.
 A pre-existing failing CI check is still a failure; document it and resolve it
