@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.4, experimentell)
+# WattNav-dashboard (v0.3.5, experimentell prerelease)
 
-WattNav 0.3.4 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.5 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -15,7 +15,7 @@ krävs.
 2. Öppna **Settings → Dashboards → Add dashboard → New dashboard from a
    strategy** (ordalydelsen kan variera något mellan HA-versioner).
 3. Välj **WattNav** under **Community dashboards**. HA:s egen dialog föreslår
-   namnet **WattNav** och ikonen `mdi:ev-station`; välj URL, synlighet i
+   namnet **WattNav** och ikonen `wattnav:compass`; välj URL, synlighet i
    sidomenyn och om den bara ska visas för administratörer i samma dialog.
    Dessa inställningar tillhör HA:s dashboard och användarbehörigheter.
 4. Skapa dashboarden. WattNav läser endast de nödvändiga entity-registry-ID:na
@@ -26,23 +26,38 @@ krävs.
 ## Innehåll och uppdatering
 
 Strategin använder WattNavs gemensamma Python-generator, även använd av det
-bibehållna CLI-verktyget. HA kör strategin när dashboarden laddas och när
-entity-registret ändras; därför uppdateras mappningen när WattNav-entiteter
-tillkommer eller tas bort utan en manuell entity-map. Tillståndsändringar i sig
-regenererar inte layouten. Efter en WattNav-uppdatering ladda HA-frontendens
-resurs om genom att uppdatera sidan omedelbart efter omstart.
+bibehållna CLI-verktyget. Generatorn konfigurerar egna WattNav-kort som laddas
+från integrationens statiska frontendresurs. Inga externa kort eller CDN krävs.
+HA kör strategin när dashboarden laddas och när entity-registret ändras; därför
+uppdateras mappningen när WattNav-entiteter tillkommer eller tas bort utan en
+manuell entity-map. Tillståndsändringar i sig regenererar inte layouten. Efter
+en WattNav-uppdatering ladda HA-frontendens resurs om genom att uppdatera sidan
+omedelbart efter omstart.
 
-Den genererar inbyggda HA-kort: en kompakt gemensam
-energiöversikt, laddboxsektioner (upp till tre kolumner på bred skärm), en
-simulerad plan, kvartstabell, fordonsprofiler och diagnostik. SOC visas kompakt
-med kvalitetsinformation; status, manuell tilldelning och fysisk anslutning är
-åtskilda. Lastvaktens tillgängliga värden visas som observationer, aldrig som
-ny laddkapacitet. Översikten använder kompakta inbyggda tile-kort och laddboxar
-ligger i separata HA-sektioner så att HA kan lägga upp till tre bredvid
-varandra och minska kolumnantalet på smalare ytor. SOC har textbaserad procent-
-och kvalitetsvisning; ingen anpassad batteristapel införs eftersom en stabil,
-kompakt horisontell indikator inte ingår i de valda inbyggda korten. Saknade
-värden fabriceras inte som noll.
+Huvudvyn börjar med en kompakt energiöversikt: nätimport, faktisk total laddeffekt,
+pristäckning, gemensam simulerad gräns, horisont och planstatus. Laddboxarna är
+huvudobjekt och visas i HA:s responsiva sektioner (tre kolumner på bred desktop,
+två på mellanstor yta och en på mobil). Varje WattNav-kort håller rubrik,
+bilväljare, faktisk status/anslutning/effekt, SOC med datakvalitet och
+målmarkering samt WattNav-lokala planinställningar sammanhängande. Aktuell
+laddström visas bara om en korrekt WattNav-källa finns; sessionsenergi visas när
+den valts och är tillgänglig. Manuell bilmatchning är inte fysisk identifiering.
+
+Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
+inte en deadline; strategier med deadline visar färdigtid. Bekräftat mål visar
+planenergi, kostnad och beräknat sluttillfälle endast när backend har underlag.
+**Ändra mål** visar WattNavs lokala utkast igen; **Bekräfta laddmål** ersätter
+det bekräftade målet enligt befintlig backendsemantik. **Ta bort mål** tar bara
+bort WattNavs lokala mål. Faktisk rapporterad laddning och simulerad plan hålls
+isär. Ingen fysisk start-, paus-, godkänn- eller stoppåtgärd finns.
+
+Planeringsvyn visar kvartpriser och simulerade fordonsperioder. Den använder
+planens befintliga prisdata och visar saknade priser som luckor, även när priset
+är negativt. Tider visas i HA:s konfigurerade tidszon; sekundär kvartstabell
+redovisar exakta lokala start- och sluttider. Grafen skiljer fordon med text
+utöver färg. Fordonsprofiler är separata från laddboxens simulerade gräns.
+Lastvaktens L1/L2/L3, import och export är observationer; rapporterad maxström är
+inte tillgänglig laddström. Okända värden visas inte som noll.
 
 En laddbox kan visas även när vissa WattNav-entiteter saknas eller är
 inaktiverade. Varje kontroll byggs bara när dess entitet kan identifieras och
@@ -87,9 +102,18 @@ entiteter tillhandahåller dem. En genomförd kontroll betyder inte att mätvär
 är färskt. Saknade eller gamla data märks som saknade/inaktuella och beskrivs
 inte som aktuella.
 
-## Befintlig dashboard från v0.3.3
+## Ikon
 
-v0.3.4 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
+`wattnav:compass` registreras via HA:s dokumenterade `window.customIconsets`
+gränssnitt och föreslås när en ny dashboard skapas. HA tillåter ett anpassat
+ikonvärde i dashboardens ikonfält, även om HA:s sökbara ikonlista inte
+publicerar ett dokumenterat kontrakt för egna ikonset. Om ikonen inte renderas
+tillförlitligt i den aktuella HA-versionen, välj `mdi:compass`. En redan skapad
+dashboard eller användarvald ikon ändras inte vid uppdatering.
+
+## Befintlig dashboard från v0.3.3/v0.3.4
+
+v0.3.5 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
 importerade dashboards. De behandlas som användarägda. Skapa en ny dashboard
 med en ledig URL om den gamla finns kvar. Ta inte bort eller redigera den gamla
 om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
@@ -109,6 +133,12 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   dashboardinställningar. WattNav avinstalleras inte automatiskt någon
   användardashboard. En dashboard som tagits över manuellt återställs via HA:s
   egen dashboardeditor eller en HA-backup.
+- Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
+  dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
+- För återgång efter v0.3.5: välj föregående godkända WattNav-version via
+  Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
+  eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
+  lämnas kvar; radera eller ändra den endast i HA:s UI.
 
 ## CLI-verktyg
 
@@ -124,7 +154,20 @@ genererad data med privata entity_id:n får inte checkas in eller delas.
 
 ## Verifieringsstatus
 
-Generator- och registryadaptertester använder syntetiska data/mocks. De bevisar
-inte faktisk HA-installation, frontendrendering, mobilresponsivitet, tema eller
-HA-behörighetsruntime. Isolerad HA-testmiljö och visuell verifiering ska
-redovisas separat; de får inte härledas från gröna enhetstester.
+Browser-regressionerna använder syntetiska HA-tillstånd i Chromium. Den lokala
+körningen täcker 390/768/1280/1920 px i ljust och mörkt tema, sju varierande
+laddbox-/måltillstånd, negativt pris och prisglapp, fokus, behörighetsgräns för
+åtgärder samt ikoner i 16/24/48 px. Skärmbilderna är faktiska webbläsarrenderingar:
+
+| Bredd | Ljust | Mörkt |
+|---:|---|---|
+| 390 px | [bild](./images/wattnav-v0.3.5/390-light.png) | [bild](./images/wattnav-v0.3.5/390-dark.png) |
+| 768 px | [bild](./images/wattnav-v0.3.5/768-light.png) | [bild](./images/wattnav-v0.3.5/768-dark.png) |
+| 1280 px | [bild](./images/wattnav-v0.3.5/1280-light.png) | [bild](./images/wattnav-v0.3.5/1280-dark.png) |
+| 1920 px | [bild](./images/wattnav-v0.3.5/1920-light.png) | [bild](./images/wattnav-v0.3.5/1920-dark.png) |
+
+Generator- och registryadaptertester använder syntetiska data/mocks. Browser-
+regressionerna är inte samma evidens som installation och rendering i isolerad
+Home Assistant eller fältverifiering hos ägaren. Dessa senare evidensklasser är
+NOT RUN. Genererad dashboard-JSON och gröna Python-tester bevisar inte faktisk
+HA-installation.

@@ -15,4 +15,7 @@ secrets.yaml
 *.pem
 *.key
 .DS_Store
+node_modules/
+test-results/
+playwright-report/
 vw_request_probe.json

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.5 - 2026-12-28 (experimental prerelease candidate)
+
+- Replace the dashboard's independent standard-card fragments with packaged,
+  responsive WattNav overview, charger, planning, vehicle-profile, load-monitor
+  and diagnostics cards. Keep the existing Community Dashboard Strategy,
+  authenticated registry mapping, CLI generator and local-only entities.
+- Show actual charger status separately from the simulated plan, including
+  manual assignment disclosure, reported SOC quality, target marker, available
+  session energy, and confirmed-goal edit/removal controls. No physical commands.
+- Add a local-time quarter-price/vehicle-plan graph with negative prices and
+  missing-price gaps; keep exact quarter start/end values in a secondary table.
+- Add the documented `wattnav:compass` custom icon set with `mdi:compass`
+  fallback and add only the specified center dot to the packaged brand icon.
+- Correct network-import presentation to read the same direct Equalizer context
+  already used by the planner; preserve unknown/stale data as unavailable.
+- Version the packaged frontend resource as 0.3.5 and document upgrade,
+  dashboard creation, goal editing/removal, and rollback behavior.
+- Browser, isolated Home Assistant and field verification are reported
+  separately; this candidate makes no installation or release claim.
+
 ## 0.3.4 - 2026-12-27 (experimental prerelease)
 
 - Package a Home Assistant Custom Dashboard Strategy and shared dependency-free

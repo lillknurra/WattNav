@@ -51,7 +51,9 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             observation = (data.site_context or {}).get("actual_ev_power", {})
             return observation.get("power_kw") if observation.get("status") == "observed" else None
         if self.key == "network_import":
-            observation = (data.site_context or {}).get("equalizer_observation", {})
+            # prepare_scenario supplies the Equalizer context directly;
+            # display_attributes nests it only on the aggregate status entity.
+            observation = data.site_context or {}
             return observation.get("import_kw")
         if self.key == "status":
             return data.status
@@ -74,9 +76,9 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             observation = (data.site_context or {}).get("actual_ev_power", {})
             return {**observation, "timestamp_source": "ha_observation"}
         if self.key == "network_import":
-            observation = (data.site_context or {}).get("equalizer_observation", {})
+            observation = data.site_context or {}
             return {"data_quality": observation.get("status"),
-                    "observed_at": observation.get("observed_at", {}).get("import_kw"),
+                    "observed_at": (observation.get("observed_at") or {}).get("import_kw"),
                     "timestamp_source": "ha_observation"}
         if self.key != "status":
             return {}

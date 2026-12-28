@@ -399,7 +399,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.4")
+        self.assertEqual(output["version"], "0.3.5")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

@@ -279,14 +279,21 @@ class DashboardStrategyTests(unittest.TestCase):
         integration = ROOT / "custom_components/wattnav"
         source = (integration / "www/dashboard-strategy.js").read_text()
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
-        self.assertEqual(manifest["version"], "0.3.4")
+        self.assertEqual(manifest["version"], "0.3.5")
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))
         self.assertTrue((integration / "dashboard_generator.py").is_file())
         self.assertIn("window.customStrategies.push", source)
         self.assertIn("getCreateSuggestions", source)
         self.assertIn('registryDependencies = ["entities"]', source)
-        self.assertIn('icon: "mdi:ev-station"', source)
+        self.assertIn('wattnav:compass', source)
+        self.assertIn('window.customIconsets.wattnav', source)
+        self.assertIn('import "./dashboard-cards.js?v=0.3.5"', source)
         self.assertIn('type: "wattnav/dashboard/config"', source)
+        cards = (integration / "www/dashboard-cards.js").read_text()
+        for tag in ("wattnav-overview-card", "wattnav-charger-card", "wattnav-planner-card",
+                    "wattnav-profile-card", "wattnav-lastvakt-card", "wattnav-diagnostics-card"):
+            self.assertIn(tag, cards)
+        self.assertIn('this._hass.entities?.[entity]?.platform !== "wattnav"', cards)
 
     def test_frontend_registration_is_shared_and_removed_after_last_entry(self):
         spec = importlib.util.spec_from_file_location("wattnav_frontend_test", FRONTEND_MODULE)

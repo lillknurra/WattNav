@@ -1,0 +1,11 @@
+{
+  "name": "wattnav-frontend-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:frontend": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

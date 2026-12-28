@@ -194,7 +194,8 @@ Never deploy automatically on ordinary branch pushes.
 - Use synthetic data and mocked providers; keep real HA config, identifiers,
   credentials, datasets and HARs outside the public repository.
 - Preserve the existing CI workflow at `.github/workflows/validate.yml`.
-  It runs unit tests, compilation, JSON validation, hassfest and Marketplace/HACS.
+  It runs unit tests, compilation, JSON validation, frontend browser regressions,
+  hassfest and Marketplace/HACS.
 - Review safety, data handling, existing automations and upstream licenses.
   Functional changes require scope-appropriate HA lifecycle validation and,
   where applicable, a separately authorized real owner/device test.
@@ -208,6 +209,9 @@ Use a local virtual environment with Python 3.12 (the CI version) and install
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q custom_components tools tests
 python3 -c 'import json,pathlib; [json.loads(p.read_text()) for p in pathlib.Path(".").rglob("*.json") if not any(x in p.parts for x in (".git", ".venv"))]'
+npm ci
+npx playwright install chromium
+npm run test:frontend
 git diff --check
 ```
 
@@ -222,7 +226,7 @@ failure, but it does not authorize merge with failing required checks.
 Use semantic versioning; release tags match the manifest (e.g. `0.1.1`).
 Prepare synchronized manifest, version references, CHANGELOG and release notes
 in the same PR as the planned functional release, not for ordinary documentation
-commits (Project-Template 2.2). Use GitHub Releases (prerelease for experimental
+commits (Project-Template 2.3.0). Use GitHub Releases (prerelease for experimental
 builds) from the exact merged commit after required main CI and explicit owner
 release approval; use Marketplace's update/install flow. Validate the
 installed version on the target HA. No automatic deployment from branch pushes.

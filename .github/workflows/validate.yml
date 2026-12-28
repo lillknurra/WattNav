@@ -23,6 +23,19 @@ jobs:
           for p in pathlib.Path(".").rglob("*.json"):
               json.loads(p.read_text())
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wattnav-v0.3.5-visual-regressions
+          path: test-results/screenshots/*.png
+          if-no-files-found: warn
   hassfest:
     runs-on: ubuntu-latest
     steps:
