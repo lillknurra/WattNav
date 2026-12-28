@@ -1,4 +1,5 @@
 """Dashboard goal confirmation keeps only validated vehicle-scoped settings."""
+import asyncio
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -30,6 +31,21 @@ def load_controls():
     }
     with patch.dict(sys.modules, modules):
         return __import__(package.__name__ + ".energy.controls", fromlist=["confirm_goal"])
+
+
+def permission_stubs():
+    permissions = types.ModuleType("homeassistant.auth.permissions.const")
+    permissions.POLICY_CONTROL = "control"
+    exceptions = types.ModuleType("homeassistant.exceptions")
+    exceptions.Unauthorized = type("PermissionDenied", (Exception,), {})
+    exceptions.UnknownUser = type("UnknownUser", (Exception,), {})
+    return {
+        "homeassistant": types.ModuleType("homeassistant"),
+        "homeassistant.auth": types.ModuleType("homeassistant.auth"),
+        "homeassistant.auth.permissions": types.ModuleType("homeassistant.auth.permissions"),
+        "homeassistant.auth.permissions.const": permissions,
+        "homeassistant.exceptions": exceptions,
+    }
 
 
 controls = load_controls()
@@ -78,6 +94,21 @@ def make_vehicle():
                  }))
 
 
+class WaitingLock:
+    """Deterministically pause an options update before its commit section."""
+
+    def __init__(self):
+        self.waiting = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def __aenter__(self):
+        self.waiting.set()
+        await self.release.wait()
+
+    async def __aexit__(self, *_):
+        return False
+
+
 class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.ev = entry("ev", "ev_advisory", data={"settings": {"market_zone": "UTC"}},
@@ -123,6 +154,8 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("confirmed_at", profile)
         self.assertNotIn("manual_soc", controls.get_draft(self.hass, self.first))
         self.assertIsNone(controls.get_draft(self.hass, self.first).get("guest_amount"))
+        self.assertNotIn("manual_soc", controls.draft_for(self.hass, "charger-a"))
+        self.assertNotIn("guest_amount", controls.draft_for(self.hass, "charger-a"))
 
         old_goal = self.ev.options["goals"]["charger-a"]
         self.assertEqual(old_goal["target_pct"], 70)
@@ -167,6 +200,153 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         controls.set_draft(self.hass, "charger-a", "target_pct", 101)
         with self.assertRaises(ValueError):
             await controls.save_profile(self.hass, self.first)
+
+    async def test_assignment_bound_draft_rejects_a_queued_old_generation(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
+
+        calls = []
+
+        class DraftControl:
+            entity_id = "number.wattnav_charger_a_target"
+            charger = self.first
+
+            async def async_set_native_value(inner, value, expected):
+                calls.append((value, expected))
+                controls.set_draft(self.hass, "charger-a", "target_pct", value, expected)
+
+            def async_write_ha_state(inner):
+                return None
+
+        self.hass.data.setdefault("wattnav.control_entities", {})["charger-a"] = [DraftControl()]
+        old_assignment = {"id": "vehicle", "generation": 0}
+        await self.store.async_assign("charger-a", "unassigned")
+        await self.store.async_assign("charger-a", "vehicle")
+
+        call = types.SimpleNamespace(hass=self.hass, data={
+            "entity_id": "number.wattnav_charger_a_target", "action": "set_value",
+            "value": 76, "assignment_id": old_assignment["id"],
+            "assignment_generation": old_assignment["generation"],
+        }, context=types.SimpleNamespace(user_id="synthetic-user"))
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+        with patch.dict(sys.modules, permission_stubs()):
+            with self.assertRaisesRegex(ValueError, "Assignment changed"):
+                await async_apply_ev_control(call)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.store.assignment("charger-a").generation, 2)
+
+    async def test_assignment_bound_service_dispatches_only_registered_wattnav_entities(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
+
+        calls = []
+
+        class DraftControl:
+            entity_id = "number.wattnav_charger_a_target"
+            charger = self.first
+
+            async def async_set_native_value(inner, value, expected):
+                calls.append((value, expected))
+                controls.set_draft(self.hass, "charger-a", "target_pct", value, expected)
+
+            def async_write_ha_state(inner):
+                return None
+
+        self.hass.data.setdefault("wattnav.control_entities", {})["charger-a"] = [DraftControl()]
+        base = {"action": "set_value", "value": 76,
+                "assignment_id": "vehicle", "assignment_generation": 0}
+        valid = types.SimpleNamespace(hass=self.hass, data={
+            **base, "entity_id": "number.wattnav_charger_a_target"},
+            context=types.SimpleNamespace(user_id="synthetic-user"))
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+        with patch.dict(sys.modules, permission_stubs()):
+            await async_apply_ev_control(valid)
+        self.assertEqual(calls, [(76, {"id": "vehicle", "generation": 0})])
+        self.assertEqual(controls.get_draft(self.hass, self.first)["target_pct"], 76)
+
+        external = types.SimpleNamespace(hass=self.hass, data={
+            **base, "entity_id": "number.external_target"},
+            context=types.SimpleNamespace(user_id="synthetic-user"))
+        with self.assertRaisesRegex(ValueError, "Unknown WattNav"):
+            await async_apply_ev_control(external)
+
+    async def test_assignment_bound_service_preserves_entity_control_permissions(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
+
+        class PermissionDenied(Exception):
+            def __init__(self, **kwargs):
+                self.details = kwargs
+
+        const = types.ModuleType("homeassistant.auth.permissions.const")
+        const.POLICY_CONTROL = "control"
+        exceptions = types.ModuleType("homeassistant.exceptions")
+        exceptions.Unauthorized = PermissionDenied
+        exceptions.UnknownUser = PermissionDenied
+        modules = {
+            "homeassistant": types.ModuleType("homeassistant"),
+            "homeassistant.auth": types.ModuleType("homeassistant.auth"),
+            "homeassistant.auth.permissions": types.ModuleType("homeassistant.auth.permissions"),
+            "homeassistant.auth.permissions.const": const,
+            "homeassistant.exceptions": exceptions,
+        }
+        control = types.SimpleNamespace(entity_id="number.wattnav_charger_a_target",
+                                        charger=self.first)
+        self.hass.data.setdefault("wattnav.control_entities", {})["charger-a"] = [control]
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda entity_id, permission: False))))
+        call = types.SimpleNamespace(hass=self.hass,
+            context=types.SimpleNamespace(user_id="synthetic-user"), data={
+                "entity_id": control.entity_id, "action": "set_value", "value": 76,
+                "assignment_id": "vehicle", "assignment_generation": 0,
+            })
+
+        with patch.dict(sys.modules, modules):
+            with self.assertRaises(PermissionDenied) as raised:
+                await async_apply_ev_control(call)
+        self.assertEqual(raised.exception.details["entity_id"], control.entity_id)
+        self.assertEqual(raised.exception.details["permission"], "control")
+        self.hass.auth.async_get_user.reset_mock()
+        call.context.user_id = None
+        with patch.dict(sys.modules, modules):
+            with self.assertRaises(PermissionDenied):
+                await async_apply_ev_control(call)
+        self.hass.auth.async_get_user.assert_not_awaited()
+
+    def test_dashboard_service_registration_is_idempotent(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import (
+            SERVICE_APPLY_EV_CONTROL, async_register_frontend_services,
+        )
+        registered = {}
+
+        class Services:
+            def has_service(inner, domain, name):
+                return (domain, name) in registered
+
+            def async_register(inner, domain, name, handler):
+                registered[(domain, name)] = handler
+
+        hass = types.SimpleNamespace(services=Services())
+        async_register_frontend_services(hass)
+        async_register_frontend_services(hass)
+        self.assertEqual(list(registered), [("wattnav", SERVICE_APPLY_EV_CONTROL)])
+
+    async def test_goal_and_profile_actions_reject_stale_generation_before_mutation(self):
+        old_assignment = {"id": "vehicle", "generation": 0}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 72)
+        await self.store.async_assign("charger-a", "unassigned")
+        await self.store.async_assign("charger-a", "vehicle")
+
+        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            await controls.confirm_goal(self.hass, self.first, old_assignment)
+        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            await controls.save_profile(self.hass, self.first, old_assignment)
+        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            await controls.remove_goal(self.hass, "charger-a", old_assignment)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+        self.assertEqual(self.ev.options["profiles"]["vehicle"]["target_pct"], 80)
 
     async def test_profile_wins_over_stale_session_after_two_assignment_moves(self):
         # A: 80% confirmation, then move to B, confirm the newer 90% profile,
@@ -269,6 +449,170 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
                     "target_pct": 80, "capacity_kwh": 40, "max_kw": 7,
                     "efficiency_pct": 90, **invalid,
                 }, "UTC")
+
+    def pause_planning_refresh(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def refresh():
+            started.set()
+            await release.wait()
+
+        self.ev.runtime_data = types.SimpleNamespace(async_request_refresh=refresh)
+        return started, release
+
+    def add_second_vehicle(self):
+        from datetime import datetime, timezone
+        seen = datetime.now(timezone.utc)
+        vehicle = entry("vehicle-b", "volkswagen", title="Synthetic vehicle B",
+                        snapshot=Snapshot("data_received", readings={
+                            "soc": Reading(55, seen, "field_timestamp"),
+                            "target_soc": Reading(100, seen, "field_timestamp"),
+                        }))
+        self.entries.append(vehicle)
+        return vehicle
+
+    async def test_delayed_remove_does_not_clear_new_vehicle_draft(self):
+        self.add_second_vehicle()
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        started, release = self.pause_planning_refresh()
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await started.wait()
+        await self.store.async_assign("charger-a", "vehicle-b")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment"], "vehicle-b")
+        self.assertEqual(draft["_assignment_generation"], 1)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_delayed_confirm_preserves_new_vehicle_session_values(self):
+        self.add_second_vehicle()
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+        started, release = self.pause_planning_refresh()
+
+        operation = asyncio.create_task(controls.confirm_goal(self.hass, self.first))
+        await started.wait()
+        await self.store.async_assign("charger-a", "vehicle-b")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        controls.set_draft(self.hass, "charger-a", "guest_amount", 11)
+        release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment"], "vehicle-b")
+        self.assertEqual(draft["_assignment_generation"], 1)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertEqual(draft["guest_amount"], 11)
+        self.assertEqual(self.ev.options["goals"]["charger-a"]["assignment"], "vehicle")
+
+    async def test_new_same_generation_input_survives_delayed_remove(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await lock.waiting.wait()
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        lock.release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_new_same_generation_session_input_survives_delayed_confirm(self):
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.confirm_goal(self.hass, self.first))
+        await lock.waiting.wait()
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+        controls.set_draft(self.hass, "charger-a", "guest_amount", 11)
+        lock.release.set()
+        await operation
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["manual_soc"], 61)
+        self.assertEqual(draft["guest_amount"], 11)
+        self.assertEqual(self.ev.options["goals"]["charger-a"]["target_pct"], 75)
+
+    async def test_assignment_away_and_back_preserves_new_generation_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 78)
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+
+        operation = asyncio.create_task(controls.remove_goal(self.hass, "charger-a"))
+        await lock.waiting.wait()
+        await self.store.async_assign("charger-a", "unassigned")
+        await self.store.async_assign("charger-a", "vehicle")
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        lock.release.set()
+        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+            await operation
+
+        self.assertEqual(self.store.assignment("charger-a").generation, 2)
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["_assignment_generation"], 2)
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertIn("charger-a", self.ev.options["goals"])
+
+    async def test_failed_options_update_does_not_clear_remove_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+
+        def fail_update(*_args, **_kwargs):
+            raise RuntimeError("synthetic options write failure")
+
+        self.hass.config_entries.async_update_entry = fail_update
+        with self.assertRaisesRegex(RuntimeError, "synthetic options write failure"):
+            await controls.remove_goal(self.hass, "charger-a")
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["target_pct"], 92)
+        self.assertEqual(draft["manual_soc"], 61)
+
+    async def test_successful_remove_clears_unchanged_draft(self):
+        self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
+        controls.set_draft(self.hass, "charger-a", "target_pct", 92)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 61)
+
+        await controls.remove_goal(self.hass, "charger-a")
+
+        self.assertEqual(controls.draft_for(self.hass, "charger-a"), {})
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_failed_confirmation_does_not_clear_session_draft(self):
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        controls.set_draft(self.hass, "charger-a", "manual_soc", 44)
+
+        def fail_update(*_args, **_kwargs):
+            raise RuntimeError("synthetic options write failure")
+
+        self.hass.config_entries.async_update_entry = fail_update
+        with self.assertRaisesRegex(RuntimeError, "synthetic options write failure"):
+            await controls.confirm_goal(self.hass, self.first)
+
+        draft = controls.draft_for(self.hass, "charger-a")
+        self.assertEqual(draft["manual_soc"], 44)
+        self.assertNotIn("charger-a", self.ev.options["goals"])
 
 
 if __name__ == "__main__":

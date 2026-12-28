@@ -1,0 +1,50 @@
+apply_ev_control:
+  name: Apply EV planning control
+  description: Apply one WattNav-only planning change for the current vehicle assignment.
+  fields:
+    entity_id:
+      name: WattNav control entity
+      description: A registered WattNav planning entity. External entities are rejected.
+      required: true
+      selector:
+        entity:
+          integration: wattnav
+          multiple: false
+    action:
+      name: Action
+      required: true
+      selector:
+        select:
+          options:
+            - set_value
+            - select_option
+            - press
+    assignment_id:
+      name: Assignment ID
+      description: Stable assignment identity captured when the dashboard action began.
+      required: true
+      selector:
+        text:
+    assignment_generation:
+      name: Assignment generation
+      description: Assignment generation captured when the dashboard action began.
+      required: true
+      selector:
+        number:
+          min: 0
+          step: 1
+          mode: box
+    value:
+      name: Numeric value
+      selector:
+        number:
+          mode: box
+    option:
+      name: Selected option
+      selector:
+        text:
+    datetime:
+      name: Local deadline
+      description: Local date/time supplied by the WattNav dashboard.
+      selector:
+        text:

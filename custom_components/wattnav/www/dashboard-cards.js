@@ -1,0 +1,896 @@
+/* Packaged WattNav-only Lovelace cards. All displayed values come from HA state. */
+const TEXT = {
+  sv: {
+    status: "Status", connected: "Anslutning", power: "Faktisk laddeffekt",
+    current: "Rapporterad laddström", session: "Sessionsenergi", battery: "Batteri",
+    target: "Mål", strategy: "Strategi", deadline: "Klar senast", confirm: "Bekräfta laddmål",
+    edit: "Ändra mål", remove: "Ta bort mål", cancel: "Stäng", confirmed: "Laddmål bekräftat",
+    sim: "Simulerad plan", noPlan: "Ingen genomförbar plan", noGoal: "Inget bekräftat laddmål",
+    planStatus: "Planstatus", planned: "Planerad AC-energi", cost: "Beräknad kostnad",
+    finish: "Beräknad färdigtid", quality: "Datakvalitet", fresh: "Aktuell",
+    estimate: "Manuellt uppskattad", unknown: "Okänd", stale: "Inaktuell",
+    ambiguous: "Tvetydig", invalid: "Ogiltig mättid", none: "Ej tilldelad",
+    vehicle: "Välj fordon", guest: "Gästbil / okänd", import: "Nätimport",
+    evPower: "Faktisk total laddeffekt", coverage: "Pristäckning", cap: "Simulerad effektgräns",
+    horizon: "Planeringshorisont", error: "Fel / otillgänglig", unplugged: "Urkopplad",
+    plugged: "Inkopplad", auth: "Väntar på behörighet", scheduled: "Väntar på schemalagd laddning",
+    paused: "Pausad", charging: "Aktiv laddning", waiting: "Väntar", ready: "Ansluten, ej laddning",
+    achieved: "Rapporterad SOC har nått eller passerat målet",
+    achievedTrusted: "Målet uppnått enligt tillförlitlig SOC",
+    noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC",
+    achievedUnverified: "Rapporterad SOC över målet – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
+    previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
+    assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
+    planOnly: "Planvärden är simulerade; faktisk laddning visas separat.",
+    planMissing: "Planering saknas", pricesMissing: "Användbara elpriser saknas",
+    socMissing: "SOC saknas eller är otillgänglig", capacityMissing: "Batterikapacitet saknas",
+    spaceMissing: "Otillräckligt planeringsutrymme", goalUnavailable: "Underlaget räcker inte för en plan",
+    editing: "Ändringar är ännu inte bekräftade", saveProfile: "Spara fordonsprofil",
+    capacity: "Användbar batterikapacitet", maxPower: "Antagen maximal AC-laddeffekt",
+    efficiency: "AC-laddverkningsgrad", manualSoc: "Manuellt bekräftad SOC",
+    chargerLimit: "Laddboxens simuleringsgräns", capWarning: "100 kW är en simuleringsgräns, inte en uppgift om fysisk kapacitet.",
+    load: "Lastvakt", phases: "Fasströmmar", reportedLimit: "Rapporterad max kontinuerlig ström",
+    export: "Export", importPower: "Import", qualityLabel: "Källkvalitet", timeline: "Simulerad laddplan och kvartpriser",
+    basisSpot: "Spotpris", basisBuy: "Marginalt inköpspris", price: "Pris (öre/kWh)",
+    unavailable: "Lucka · pris ej tillgängligt", quarter: "Kvart", energy: "Planerad energi",
+    details: "Kvartstabell", source: "Källa", measured: "Källans mättid", observed: "HA-observation",
+    checked: "Senaste källkontroll", priceRange: "Prisintervall", diagnostics: "Diagnostik",
+    manualAssignment: "Tilldelningen är manuell – inte fysisk identifiering av bilen.",
+    connectionMissing: "Fysisk anslutning är inte bekräftad", connectionNeedsConfirm: "Anslutningen behöver bekräftas igen",
+    assignmentChanged: "Biltilldelningen har ändrats", confirmationExpired: "Laddmålets bekräftelse har löpt ut",
+    departurePassed: "Färdtiden har passerat", chargeLimit: "Målet överskrider rapporterad fordonsgräns",
+    inputsInvalid: "Planeringsunderlaget är ogiltigt",
+    energyMode: "Energi", durationMode: "Varaktighet", amount: "Mängd", maxPowerLabel: "Maxeffekt",
+    invalidValue: "Värdet är tomt eller utanför entitetens tillåtna intervall.", actionFailed: "Home Assistant kunde inte bekräfta WattNav-åtgärden.",
+    partialPlan: "Delvis planerat", remaining: "Återstår oplanerat", lastPlanned: "Sista planerade laddperiod",
+    noAllocation: "Ingen laddperiod kunde planeras", noNeed: "Målet kräver ingen ytterligare energi",
+    priceBasis: "Spotpris exklusive moms", siteLimit: "Gemensam simulerad gräns",
+    completedPlan: "Komplett simulerad plan", timeZone: "Europe/Stockholm",
+  },
+  en: {
+    status: "Status", connected: "Connection", power: "Actual charging power",
+    current: "Reported charging current", session: "Session energy", battery: "Battery",
+    target: "Target", strategy: "Strategy", deadline: "Ready by", confirm: "Confirm charge goal",
+    edit: "Edit goal", remove: "Remove goal", cancel: "Close", confirmed: "Charge goal confirmed",
+    sim: "Simulated plan", noPlan: "No feasible plan", noGoal: "No confirmed charge goal",
+    planStatus: "Plan status", planned: "Planned AC energy", cost: "Estimated cost",
+    finish: "Estimated finish", quality: "Data quality", fresh: "Current",
+    estimate: "Manual estimate", unknown: "Unknown", stale: "Stale",
+    ambiguous: "Ambiguous", invalid: "Invalid measurement time", none: "Unassigned",
+    vehicle: "Choose vehicle", guest: "Guest / unknown", import: "Grid import",
+    evPower: "Actual total charging power", coverage: "Price coverage", cap: "Simulated power limit",
+    horizon: "Planning horizon", error: "Error / unavailable", unplugged: "Unplugged",
+    plugged: "Connected", auth: "Waiting for authorization", scheduled: "Waiting for scheduled charging",
+    paused: "Paused", charging: "Charging", waiting: "Waiting", ready: "Connected, not charging",
+    achieved: "Reported SOC has reached or exceeded the target",
+    achievedTrusted: "Target reached according to reliable SOC",
+    noFurtherNeed: "No additional calculated charging need", noNeedManual: "No further calculated charging need according to manually entered SOC",
+    achievedUnverified: "Reported SOC is at or above target — not verified", guestSatisfied: "Guest energy goal met in simulation",
+    previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
+    assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
+    planOnly: "Plan values are simulated; actual charging is shown separately.",
+    planMissing: "Planning unavailable", pricesMissing: "No usable electricity prices",
+    socMissing: "SOC missing or unavailable", capacityMissing: "Battery capacity unavailable",
+    spaceMissing: "Insufficient planning space", goalUnavailable: "Inputs are insufficient for a plan",
+    editing: "Changes are not confirmed yet", saveProfile: "Save vehicle profile",
+    capacity: "Usable battery capacity", maxPower: "Assumed maximum AC charging power",
+    efficiency: "AC charging efficiency", manualSoc: "Manually confirmed SOC",
+    chargerLimit: "Charger simulation limit", capWarning: "100 kW is a simulation limit, not a physical-capacity claim.",
+    load: "Load monitor", phases: "Phase currents", reportedLimit: "Reported maximum continuous current",
+    export: "Export", importPower: "Import", qualityLabel: "Source quality", timeline: "Simulated charging plan and quarter prices",
+    basisSpot: "Spot price", basisBuy: "Marginal buy price", price: "Price (öre/kWh)",
+    unavailable: "Gap · price unavailable", quarter: "Quarter", energy: "Planned energy",
+    details: "Quarter table", source: "Source", measured: "Source measurement time", observed: "HA observation",
+    checked: "Latest source check", priceRange: "Price range", diagnostics: "Diagnostics",
+    manualAssignment: "Assignment is manual—not physical vehicle identification.",
+    connectionMissing: "Physical connection is not confirmed", connectionNeedsConfirm: "Connection needs confirmation again",
+    assignmentChanged: "Vehicle assignment has changed", confirmationExpired: "Charge-goal confirmation has expired",
+    departurePassed: "Departure time has passed", chargeLimit: "Target exceeds reported vehicle limit",
+    inputsInvalid: "Planning inputs are invalid",
+    energyMode: "Energy", durationMode: "Duration", amount: "Amount", maxPowerLabel: "Max power",
+    invalidValue: "Value is empty or outside the entity's allowed range.", actionFailed: "Home Assistant could not confirm the WattNav action.",
+    partialPlan: "Partially planned", remaining: "Unplanned remaining", lastPlanned: "Last planned charging period",
+    noAllocation: "No charging period could be planned", noNeed: "The goal needs no additional energy",
+    priceBasis: "Spot price excluding VAT", siteLimit: "Shared simulated limit",
+    completedPlan: "Complete simulated plan", timeZone: "Europe/Stockholm",
+  },
+};
+
+const QUALITY = {
+  fresh: "fresh", measured: "fresh", manual_estimate: "estimate", estimated_timestamp: "estimate",
+  stale: "stale", ambiguous: "ambiguous", invalid_timestamp: "invalid", unknown_timestamp: "unknown", missing: "unknown",
+};
+
+const STATUS = {
+  disconnected: ["unplugged", "muted"], awaiting_authorization: ["auth", "warning"],
+  awaiting_authentication: ["auth", "warning"], awaiting_scheduled_start: ["scheduled", "warning"],
+  awaiting_smart_start: ["waiting", "warning"], awaiting_start: ["waiting", "warning"],
+  awaiting_load_balancing: ["waiting", "warning"], paused_due_to_equalizer: ["paused", "warning"],
+  charging: ["charging", "good"], ready_to_charge: ["ready", "info"], completed: ["ready", "info"],
+  error: ["error", "bad"], offline: ["error", "bad"], authenticating: ["waiting", "warning"],
+};
+
+const PLAN_STATUS = {
+  no_goals: ["no goals", "Inga planmål"], invalid_inputs: ["invalid inputs", "Ogiltiga indata"],
+  inputs_changed: ["inputs changed", "Indata ändrade"], waiting_for_prices: ["waiting for prices", "Väntar på priser"],
+  partial: ["partial plan", "Delvis plan"], simulated: ["simulated", "Simulerad"],
+};
+
+function escapeText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+}
+
+function numeric(state) {
+  if (!state || ["unknown", "unavailable", "none", ""].includes(String(state.state).toLowerCase())) return null;
+  const value = Number(state.state);
+  return Number.isFinite(value) ? value : null;
+}
+
+function localDate(value, hass, options = {}) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const dateOptions = options.timeZoneName && (options.dateStyle || options.timeStyle)
+    ? { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: options.timeZoneName }
+    : options;
+  try {
+    return new Intl.DateTimeFormat(hass.locale?.language || "en", {
+      timeZone: hass.config?.time_zone || "UTC", ...dateOptions,
+    }).format(date);
+  } catch (_error) {
+    return new Intl.DateTimeFormat(hass.locale?.language || "en", dateOptions).format(date);
+  }
+}
+
+function inputDateTime(value, hass) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return String(value).slice(0, 16);
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: hass.config?.time_zone || "UTC", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date).reduce((result, part) => ({ ...result, [part.type]: part.value }), {});
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+function displayDateTime(value, hass) {
+  return inputDateTime(value, hass).replace("T", " ");
+}
+
+function serviceDateTime(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(value));
+  if (!match) return null;
+  const [, year, month, day, hour, minute] = match;
+  if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31 || Number(hour) > 23 || Number(minute) > 59) return null;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
+
+class WattNavCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+    this._editing = false;
+    this._drafts = new Map();
+    this._draftAssignments = new Map();
+    this._lastSent = new Map();
+    this._pending = new Map();
+    this._pendingPayload = new Map();
+    this._dependencySnapshot = null;
+    this._serviceError = null;
+  }
+
+  setConfig(config) {
+    if (!config || typeof config !== "object") throw new Error("WattNav card configuration is required");
+    this._config = config;
+    this._dependencySnapshot = null;
+    this.render();
+  }
+
+  set hass(value) {
+    const previous = this._dependencySnapshot;
+    this._hass = value;
+    const next = this.dependenciesSnapshot();
+    if (previous) {
+      const assignment = this._config.assignment;
+      if (assignment && JSON.stringify(previous[assignment]) !== JSON.stringify(next[assignment])) {
+        // A draft belongs to the old vehicle. Never carry it across a swap.
+        this._drafts.clear();
+        this._draftAssignments.clear();
+        this._lastSent.clear();
+        this._editing = false;
+      }
+      for (const [entity, draft] of this._drafts) {
+        if (this.draftMatchesState(entity, draft)) {
+          this._drafts.delete(entity);
+          this._draftAssignments.delete(entity);
+          this._lastSent.delete(entity);
+        }
+      }
+      if (JSON.stringify(previous) === JSON.stringify(next)) return;
+    }
+    this._dependencySnapshot = next;
+    this.renderPreservingInteraction();
+  }
+
+  get hass() { return this._hass; }
+  getCardSize() { return 4; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+
+  t(key) {
+    return (TEXT[this._hass?.locale?.language?.toLowerCase().startsWith("sv") ? "sv" : "en"] || TEXT.en)[key] || key;
+  }
+
+  state(entity) { return entity ? this._hass?.states?.[entity] : null; }
+
+  dependenciesSnapshot() {
+    const entities = new Set();
+    const visit = (value) => {
+      if (typeof value === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(value)) entities.add(value);
+      else if (Array.isArray(value)) value.forEach(visit);
+      else if (value && typeof value === "object") Object.values(value).forEach(visit);
+    };
+    visit(this._config);
+    const result = {};
+    for (const entity of [...entities].sort()) {
+      result[entity] = [this._hass?.states?.[entity] || null, this._hass?.entities?.[entity] || null];
+    }
+    result.__context = [this._hass?.locale?.language || "en", this._hass?.config?.time_zone || "UTC"];
+    return result;
+  }
+
+  renderPreservingInteraction() {
+    const active = this.shadowRoot?.activeElement;
+    const activeKey = active && (active.dataset.number || active.dataset.datetime || active.dataset.select
+      ? `${active.dataset.number ? "number" : active.dataset.datetime ? "datetime" : "select"}:${active.dataset.number || active.dataset.datetime || active.dataset.select}`
+      : active.dataset.action ? `action:${active.dataset.action}` : null);
+    const activeValue = active && "value" in active ? active.value : null;
+    const selection = active && typeof active.selectionStart === "number"
+      ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+    const details = [...(this.shadowRoot?.querySelectorAll("details") || [])].map((node) => node.open);
+    const scroll = [...(this.shadowRoot?.querySelectorAll(".table-wrap") || [])].map((node) => [node.scrollTop, node.scrollLeft]);
+    this.render();
+    for (const [index, node] of [...(this.shadowRoot?.querySelectorAll("details") || [])].entries()) node.open = Boolean(details[index]);
+    for (const [index, node] of [...(this.shadowRoot?.querySelectorAll(".table-wrap") || [])].entries()) {
+      node.scrollTop = scroll[index]?.[0] || 0;
+      node.scrollLeft = scroll[index]?.[1] || 0;
+    }
+    if (this._serviceError) this.setFeedback(this._serviceError.message, this._serviceError.error);
+    if (activeKey) {
+      const [kind, entityOrAction] = activeKey.split(":");
+      const selector = kind === "action" ? `[data-action="${entityOrAction}"]` : `[data-${kind}="${entityOrAction}"]`;
+      const replacement = this.shadowRoot?.querySelector(selector);
+      if (replacement) {
+        if (activeValue !== null && "value" in replacement && this._drafts.has(entityOrAction)) replacement.value = activeValue;
+        replacement.focus();
+        if (selection && typeof replacement.setSelectionRange === "function") replacement.setSelectionRange(...selection);
+      }
+    }
+  }
+
+  draftValue(entity, fallback = "") {
+    return entity && this._drafts.has(entity) ? this._drafts.get(entity) : fallback;
+  }
+
+  selectValue(entity, fallback = "") {
+    return this.draftValue(entity, this.state(entity)?.state ?? fallback);
+  }
+
+  draftMatchesState(entity, draft) {
+    const state = this.state(entity);
+    if (!state) return false;
+    if (entity.startsWith("number.")) return draft !== "" && Number.isFinite(Number(draft)) && numeric(state) === Number(draft);
+    if (entity.startsWith("datetime.")) return displayDateTime(state.state, this._hass) === draft;
+    return String(state.state) === String(draft);
+  }
+
+  setDraft(entity, value) {
+    if (!entity) return;
+    this._drafts.set(entity, value);
+    this._lastSent.delete(entity);
+    const assignment = this.assignmentContext();
+    if (this._config.assignment && entity !== this._config.assignment && assignment) this._draftAssignments.set(entity, assignment);
+  }
+
+  assignmentContext() {
+    if (!this._config.assignment) return null;
+    const state = this.state(this._config.assignment);
+    if (!state) return null;
+    return { id: state.attributes?.wattnav_assignment_id, generation: state.attributes?.wattnav_assignment_generation };
+  }
+
+  assignmentContextMatches(expected, entity = null) {
+    if (!this._config.assignment) return true;
+    if (entity === this._config.assignment) return true;
+    if (!expected || expected.id === undefined || expected.generation === undefined) return false;
+    const current = this.assignmentContext();
+    return current?.id === expected.id && Number(current?.generation) === Number(expected.generation);
+  }
+
+  setFeedback(message, error = false) {
+    this._serviceError = message ? { message, error } : null;
+    const card = this.shadowRoot?.querySelector(".card");
+    if (!card) return;
+    let node = this.shadowRoot.querySelector("[data-feedback]");
+    if (!this._serviceError) {
+      node?.remove();
+      return;
+    }
+    if (!node) {
+      node = document.createElement("p");
+      node.dataset.feedback = "";
+      node.setAttribute("role", error ? "alert" : "status");
+      node.className = "note";
+      card.append(node);
+    }
+    node.textContent = message;
+  }
+
+  value(entity, precision = 1) {
+    const state = this.state(entity);
+    const value = numeric(state);
+    if (value === null) return this.t("unknown");
+    const number = new Intl.NumberFormat(this._hass?.locale?.language || "en", {
+      maximumFractionDigits: precision,
+    }).format(value);
+    return `${number}${state.attributes?.unit_of_measurement ? ` ${state.attributes.unit_of_measurement}` : ""}`;
+  }
+
+  formatNumber(value, digits = 1) {
+    return new Intl.NumberFormat(this._hass?.locale?.language || "en", {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    }).format(value);
+  }
+
+  quality(entity) {
+    const value = this.state(entity)?.attributes?.data_quality;
+    const key = QUALITY[value] || "unknown";
+    return { key, label: this.t(key === "fresh" ? "fresh" : key === "estimate" ? "estimate" : key) };
+  }
+
+  diagnosticQuality(value) {
+    const text = this._hass?.locale?.language?.toLowerCase().startsWith("sv");
+    const labels = text
+      ? { fresh: "Aktuell", observed: "Observerad", manual_estimate: "Manuellt uppskattad", estimated_timestamp: "Uppskattad mättid", stale: "Inaktuell", ambiguous: "Tvetydig", invalid_timestamp: "Ogiltig mättid", unknown_timestamp: "Okänd mättid", unavailable: "Otillgänglig", offline: "Frånkopplad", missing: "Saknas" }
+      : { fresh: "Current", observed: "Observed", manual_estimate: "Manual estimate", estimated_timestamp: "Estimated time", stale: "Stale", ambiguous: "Ambiguous", invalid_timestamp: "Invalid measurement time", unknown_timestamp: "Unknown measurement time", unavailable: "Unavailable", offline: "Offline", missing: "Missing" };
+    return labels[value] || value || this.t("unknown");
+  }
+
+  planStatus(value) {
+    const pair = PLAN_STATUS[value];
+    return pair ? pair[this._hass?.locale?.language?.toLowerCase().startsWith("sv") ? 1 : 0] : value || this.t("unknown");
+  }
+
+  strategyLabel(value) {
+    return value === "economic" ? (this._hass?.locale?.language?.toLowerCase().startsWith("sv") ? "Ekonomisk" : "Economic")
+      : value === "finish_by" ? (this._hass?.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast" : "Finish by")
+        : value === "asap" ? "ASAP" : this.t("unknown");
+  }
+
+  async service(entity, service, data = {}, assignmentContext = null) {
+    if (!entity || !this._hass?.states?.[entity]) return false;
+    // The strategy supplies only registry-resolved WattNav entities. Recheck
+    // platform metadata so edited card YAML cannot redirect a local action.
+    if (this._hass.entities?.[entity]?.platform !== "wattnav") return false;
+    const domain = entity.split(".")[0];
+    const permitted = {
+      select: new Set(["select_option"]), number: new Set(["set_value"]),
+      datetime: new Set(["set_value"]), button: new Set(["press"]),
+    };
+    if (!permitted[domain]?.has(service)) return false;
+    if (!this.assignmentContextMatches(assignmentContext, entity)) {
+      this.setFeedback(this.t("assignmentChanged"), true);
+      return false;
+    }
+    const key = `${entity}:${service}`;
+    if (this._pending.has(key)) {
+      const current = this._pending.get(key);
+      if (this._pendingPayload.get(key) === JSON.stringify(data)) return current;
+      return current.then((ok) => ok ? this.service(entity, service, data, assignmentContext) : false);
+    }
+    const pending = Promise.resolve().then(async () => {
+      try {
+        if (!this.assignmentContextMatches(assignmentContext, entity)) {
+          this.setFeedback(this.t("assignmentChanged"), true);
+          return false;
+        }
+        if (assignmentContext && entity !== this._config.assignment) {
+          await this._hass.callService("wattnav", "apply_ev_control", {
+            entity_id: entity,
+            action: service,
+            ...data,
+            assignment_id: assignmentContext.id,
+            assignment_generation: assignmentContext.generation,
+          });
+        } else {
+          await this._hass.callService(domain, service, { entity_id: entity, ...data });
+        }
+        if (!this.assignmentContextMatches(assignmentContext)) {
+          this.setFeedback(this.t("assignmentChanged"), true);
+          return false;
+        }
+        this.setFeedback(null);
+        return true;
+      } catch (_error) {
+        this.setFeedback(this.t("actionFailed"), true);
+        return false;
+      } finally {
+        this._pending.delete(key);
+        this._pendingPayload.delete(key);
+      }
+    });
+    this._pending.set(key, pending);
+    this._pendingPayload.set(key, JSON.stringify(data));
+    return pending;
+  }
+
+  async commitControl(input, expectedAssignment = undefined) {
+    if (!input) return false;
+    const entity = input.dataset.number || input.dataset.datetime || input.dataset.select;
+    if (!entity) return false;
+    const value = input.value;
+    if (value === "" || !input.checkValidity()) {
+      this.setFeedback(this.t("invalidValue"), true);
+      return false;
+    }
+    if (this.draftMatchesState(entity, value)) {
+      this._drafts.delete(entity);
+      this._draftAssignments.delete(entity);
+      this._lastSent.delete(entity);
+      return true;
+    }
+    if (this._lastSent.get(entity) === value) {
+      const pending = this._pending.get(`${entity}:${entity.split(".")[0] === "select" ? "select_option" : "set_value"}`);
+      return pending ? await pending : true;
+    }
+    const assignment = expectedAssignment === undefined
+      ? (this._draftAssignments.get(entity) || this.assignmentContext()) : expectedAssignment;
+    if (this._config.assignment && !this.assignmentContextMatches(assignment, entity)) {
+      this.setFeedback(this.t("assignmentChanged"), true);
+      return false;
+    }
+    if (entity.startsWith("number.")) {
+      const state = this.state(entity);
+      const number = Number(value);
+      const min = Number(state?.attributes?.min ?? (input.min || 0));
+      const max = Number(state?.attributes?.max ?? (input.max || 100));
+      const step = Number(state?.attributes?.step ?? (input.step || 1));
+      if (!Number.isFinite(number) || number < min || number > max
+          || (step > 0 && Math.abs((number - min) / step - Math.round((number - min) / step)) > 1e-7)) {
+        this.setFeedback(this.t("invalidValue"), true);
+        return false;
+      }
+      const ok = await this.service(entity, "set_value", { value: number }, assignment);
+      if (ok) this._lastSent.set(entity, value);
+      return ok;
+    }
+    if (entity.startsWith("datetime.")) {
+      const datetime = serviceDateTime(value);
+      if (!datetime) {
+        this.setFeedback(this.t("invalidValue"), true);
+        return false;
+      }
+      const ok = await this.service(entity, "set_value", { datetime }, assignment);
+      if (ok) this._lastSent.set(entity, value);
+      return ok;
+    }
+    const ok = await this.service(entity, "select_option", { option: value }, entity === this._config.assignment ? null : assignment);
+    if (ok) this._lastSent.set(entity, value);
+    return ok;
+  }
+
+  bindControls() {
+    this.shadowRoot.querySelectorAll("[data-number],[data-datetime],[data-select]").forEach((input) => {
+      input.addEventListener("input", () => this.setDraft(input.dataset.number || input.dataset.datetime || input.dataset.select, input.value));
+      input.addEventListener("change", () => { void this.commitControl(input); });
+    });
+  }
+
+  async flushDrafts(selector = "[data-number],[data-datetime],[data-select]", expectedAssignment = undefined) {
+    const assignment = expectedAssignment === undefined ? this.assignmentContext() : expectedAssignment;
+    if (this._config.assignment && !this.assignmentContextMatches(assignment)) {
+      this.setFeedback(this.t("assignmentChanged"), true);
+      return false;
+    }
+    const controls = [...this.shadowRoot.querySelectorAll(selector)];
+    for (const control of controls) {
+      const entity = control.dataset.number || control.dataset.datetime || control.dataset.select;
+      if (entity && this._drafts.has(entity) && !await this.commitControl(control, assignment)) return false;
+      if (this._config.assignment && !this.assignmentContextMatches(assignment)) {
+        this.setFeedback(this.t("assignmentChanged"), true);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  assignmentControl() {
+    const entity = this._config.assignment;
+    const state = this.state(entity);
+    if (!state || this._hass.entities?.[entity]?.platform !== "wattnav") return "";
+    const current = state.state;
+    const options = Array.isArray(state.attributes?.options) ? state.attributes.options : [];
+      const selected = this.selectValue(entity, current);
+      return `<select class="assignment" aria-label="${this.t("vehicle")}" data-select="${escapeText(entity)}"><option value="" disabled ${options.includes(selected) ? "" : "selected"}>${this.t("vehicle")}</option>${options.map((option) => `<option value="${escapeText(option)}" ${option === selected ? "selected" : ""}>${escapeText(option)}</option>`).join("")}</select>`;
+  }
+
+  addBaseStyles() {
+    return `<style>
+      :host{display:block;color:var(--primary-text-color);font:inherit;--wn-border:var(--divider-color,#8886);--wn-surface:var(--ha-card-background,var(--card-background-color,#fff));--wn-muted:var(--secondary-text-color,#666);--wn-accent:var(--primary-color,#03a9f4);--wn-ok:var(--success-color,#2e7d32);--wn-warn:var(--warning-color,#edb300);--wn-bad:var(--error-color,#c62828)}
+      *{box-sizing:border-box}.card{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:var(--ha-card-border-radius,12px);padding:14px;min-width:0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.stack{display:grid;gap:12px}.muted{color:var(--wn-muted)}.tiny{font-size:.82em}.title{font-size:1.04em;font-weight:600;min-width:0;overflow-wrap:anywhere}.subhead{font-size:.9em;font-weight:600;margin:0}.pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 9px;border:1px solid var(--wn-border);font-size:.83em;line-height:1.25}.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.good{color:var(--wn-ok)}.warning{color:var(--wn-warn)}.bad{color:var(--wn-bad)}.info{color:var(--wn-accent)}.muted{color:var(--wn-muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.metric{border:1px solid var(--wn-border);border-radius:9px;padding:9px;min-width:0}.metric strong{display:block;margin-top:3px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit;color:inherit}button{border:1px solid var(--wn-border);border-radius:8px;padding:7px 10px;background:var(--secondary-background-color,var(--wn-surface));cursor:pointer;min-height:36px}button.primary{background:var(--primary-color,var(--wn-accent));color:var(--text-primary-color,#fff);border-color:transparent}button:focus-visible,button:focus,select:focus-visible,select:focus,input:focus-visible,input:focus,summary:focus-visible,summary:focus{outline:2px solid var(--wn-accent);outline-offset:2px}select,input{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:7px;padding:7px;min-width:0;max-width:100%}.assignment{flex:0 1 54%;min-width:120px;text-overflow:ellipsis}label{display:grid;gap:4px;font-size:.88em}.deadline{grid-column:1/-1}.deadline input{width:100%;min-width:0}.battery{position:relative;height:14px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:visible}.battery-fill{height:100%;border-radius:8px;background:var(--wn-accent)}.battery-target{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--primary-text-color);z-index:1}.battery-target:after{content:"";position:absolute;left:-3px;top:-2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--primary-text-color)}.quality{font-size:.78em}.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}.note{border-left:3px solid var(--wn-accent);padding:6px 9px;color:var(--wn-muted);font-size:.88em}.chart{width:100%;height:auto;display:block}.axis{stroke:var(--primary-text-color);stroke-width:1.6}.gridline{stroke:var(--wn-border);stroke-width:1;stroke-dasharray:3 5}.tick{stroke:var(--wn-muted);stroke-width:1}.chart-label{paint-order:stroke;stroke:var(--wn-surface);stroke-width:2px;stroke-linejoin:round}.price-bar{fill:var(--primary-color,var(--wn-accent));opacity:.78}.slot-gap{stroke:var(--wn-muted);stroke-width:1;stroke-dasharray:3 3}.vehicle-slot{fill:var(--wn-accent);opacity:.9}.vehicle-slot-1{fill:var(--wn-ok)}.vehicle-slot-2{fill:var(--wn-warn)}.vehicle-slot-3{fill:var(--wn-bad)}.phase{display:grid;grid-template-columns:30px minmax(40px,1fr) auto;gap:8px;align-items:center}.track{height:8px;background:var(--secondary-background-color,#8882);border-radius:8px;overflow:hidden}.track>i{display:block;height:100%;background:var(--wn-accent)}.goal-timeline{display:grid;gap:5px;min-width:0}.goal-track{position:relative;height:10px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:hidden}.goal-track i{position:absolute;top:0;bottom:0;background:var(--wn-accent);border-right:1px solid var(--wn-surface)}details{border-top:1px solid var(--wn-border);padding-top:8px}summary{cursor:pointer;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.82em}td,th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--wn-border)}.table-wrap{overflow:auto;max-height:300px}.goal-timeline,.table-wrap,label,.metric,.row{min-width:0;max-width:100%}.assignment{max-width:55%}
+      details,.table-wrap,label{min-width:0;max-width:100%}.table-wrap{width:100%;overflow-x:auto}table{table-layout:fixed}td,th{overflow-wrap:anywhere}input,select{width:100%;min-width:0}
+      .battery-fill{display:block}@media(max-width:480px){.card{padding:11px}.row{gap:7px;flex-wrap:wrap}.row>.pill,.row>.tiny{min-width:0}.actions button{flex:1 1 auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    </style>`;
+  }
+
+  render() {}
+}
+
+class WattNavOverviewCard extends WattNavCard {
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const p = this._config.planning || {};
+    const rows = [
+      ["import", p.network_import, 2], ["evPower", p.actual_ev_power, 2],
+      ["coverage", p.coverage, 0], ["cap", p.budget, 1], ["horizon", p.horizon, 0],
+      ["planStatus", p.status, 0],
+    ].filter(([, entity]) => entity);
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card metrics" aria-label="WattNav energy overview">${rows.map(([label, entity, precision]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(label === "planStatus" ? this.planStatus(this.state(entity)?.state) : `${this.value(entity, precision)}${label === "horizon" ? " h" : ""}`)}</strong></div>`).join("")}</section>`;
+  }
+}
+
+class WattNavChargerCard extends WattNavCard {
+  physicalStatus() {
+    const status = this.state(this._config.charger_status)?.state;
+    const connected = this.state(this._config.connected)?.state;
+    const charging = connected === "on" && status === "charging";
+    if (connected === "off" || status === "disconnected") return { key: "unplugged", label: this.t("unplugged"), tone: "muted" };
+    if (status === "unavailable" || status === "unknown" || !status) return { key: "error", label: this.t("error"), tone: "bad" };
+    const [label, tone] = STATUS[status] || (charging ? ["charging", "good"] : ["ready", "info"]);
+    return { key: label, label: this.t(label), tone };
+  }
+
+  goal() {
+    const plan = this.state(this._config.plan)?.attributes || {};
+    const details = Array.isArray(plan.goals) ? plan.goals : [];
+    const summaries = Array.isArray(plan.goal_summary) ? plan.goal_summary : [];
+    const detail = details.find((item) => item?.charger_id === this._config.charger_id);
+    const summary = summaries.find((item) => item?.charger_id === this._config.charger_id);
+    if (!detail && !summary) return null;
+    const assignment = this.state(this._config.assignment);
+    const assignmentId = assignment?.attributes?.wattnav_assignment_id;
+    const assignmentGeneration = assignment?.attributes?.wattnav_assignment_generation;
+    const matches = (item) => !item || (item.assignment_id === undefined && item.assignment_generation === undefined)
+      || (assignmentId !== undefined && item.assignment_id === assignmentId
+        && Number(item.assignment_generation ?? 0) === Number(assignmentGeneration ?? 0));
+    const assignmentMismatch = !matches(detail) || !matches(summary);
+    return { ...(detail || summary), summary, assignmentMismatch };
+  }
+
+  confirmed(goal) {
+    return Boolean(goal && !goal.assignmentMismatch
+      && (goal.target_pct !== undefined || goal.confirmation_basis || goal.required_kwh !== undefined || goal.status));
+  }
+
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const c = this._config;
+    const status = this.physicalStatus();
+    const connectedState = this.state(c.connected)?.state;
+    const socState = this.state(c.assigned_soc);
+    const soc = numeric(socState);
+    const quality = this.quality(c.assigned_soc);
+    const targetState = this.state(c.target);
+    const targetDraft = this.draftValue(c.target, numeric(targetState) ?? "");
+    const targetDraftNumber = numeric({ state: targetDraft });
+    const goal = this.goal();
+    const confirmed = this.confirmed(goal);
+    const assignment = this.state(c.assignment_status)?.state || "unassigned";
+    const assigned = assignment === "known" || assignment === "guest";
+    const known = assignment === "known";
+    const guest = assignment === "guest";
+    const currentGoal = goal && !goal.assignmentMismatch ? goal : null;
+    const target = numeric({ state: currentGoal?.target_pct }) ?? targetDraftNumber;
+    const reliable = quality.key === "fresh";
+    const achieved = soc !== null && target !== null && soc >= target;
+    const actualPower = this.value(c.charger_power, 2);
+    const planState = this.state(c.plan)?.state;
+    const planAttrs = this.state(c.plan)?.attributes || {};
+    const summary = currentGoal?.summary || null;
+    const goalStatus = currentGoal?.status;
+    const outcome = summary?.plan_outcome || currentGoal?.plan_outcome || "unavailable";
+    const goalDraftChanged = confirmed && (
+      (targetDraftNumber !== null && target !== null && targetDraftNumber !== target)
+      || (currentGoal?.strategy && this.state(c.strategy)?.state !== currentGoal.strategy)
+      || (currentGoal?.strategy === "finish_by" && currentGoal?.departure
+        && this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass))
+          !== inputDateTime(currentGoal.departure, this._hass).replace("T", " "))
+    );
+    const statusText = status.key === "error" ? `${status.label} · ${escapeText(this.state(c.charger_status)?.state || "")}` : status.label;
+    const hasPlan = confirmed && summary?.planned_kwh !== undefined && summary?.planned_kwh !== null;
+    const partialPlan = hasPlan && outcome === "partial";
+    const completePlan = hasPlan && outcome === "complete";
+    let planningMessage = "";
+    if (confirmed && !hasPlan) {
+      const detailedReason = new Set(["soc_unconfirmed", "connection_unconfirmed", "reconfirm_connection", "assignment_changed", "confirmation_expired", "departure_passed", "charge_limit", "invalid_charger_power_limit"]).has(goalStatus);
+      const reasonKey = {
+        waiting_for_prices: "pricesMissing", soc_unconfirmed: "socMissing", connection_unconfirmed: "connectionMissing",
+        reconfirm_connection: "connectionNeedsConfirm", assignment_changed: "assignmentChanged",
+        confirmation_expired: "confirmationExpired", departure_passed: "departurePassed",
+        charge_limit: "chargeLimit", partial: planAttrs.missing_price_slots ? "pricesMissing" : "spaceMissing",
+        invalid_inputs: "inputsInvalid",
+      }[detailedReason ? goalStatus : ""]
+        || (planAttrs.usable_price_slots === 0 && planAttrs.missing_price_slots > 0 ? "pricesMissing" : "goalUnavailable");
+      const reason = this.t(reasonKey);
+      if (outcome !== "already_satisfied") planningMessage = `<p class="note">${this.t(outcome === "no_allocation" ? "noAllocation" : "noPlan")}: ${escapeText(reason)}</p>`;
+    }
+    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted">${this.t("quality")}: ${escapeText(quality.label)}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted">${escapeText(quality.label)}</span></div><div class="battery" role="img" aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted"><span>${this.t("battery")}</span>${target !== null ? `<span>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
+    const strategyDraft = this.selectValue(c.strategy, "economic");
+    const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
+    const deadlineField = strategyDraft === "finish_by" ? `<label class="deadline">${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast · lokal tid" : "Ready by · local time"}<input type="text" inputmode="numeric" autocomplete="off" placeholder="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}" aria-label="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast, lokal tid ÅÅÅÅ-MM-DD TT:MM" : "Ready by, local time YYYY-MM-DD HH:MM"}" value="${escapeText(this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass)))}" data-datetime="${escapeText(c.deadline || "")}" /><span class="tiny muted">${escapeText(this._hass.config?.time_zone || "UTC")} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}</span></label>` : "";
+    const guestMode = this.selectValue(c.guest_mode, "energy");
+    const editFields = `<div class="form">${known ? `<label>${this.t("target")} (%)<input type="number" min="0" max="100" step="1" value="${targetDraft ?? ""}" data-number="${escapeText(c.target || "")}" /></label>${strategyField}${deadlineField}` : guest ? `<label>${this.t("guest")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label><label>${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Maxeffekt (kW)" : "Max power (kW)"}<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : ""}</div><div class="actions"><button class="primary" data-action="confirm">${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
+    const goalTimeline = (() => {
+      const rows = Array.isArray(planAttrs.timeline) ? planAttrs.timeline : [];
+      if (!goal?.alias || !hasPlan) return "";
+      const intervals = rows.filter((row) => Number(row.energy_kwh_by_ev?.[goal.alias]) > 0);
+      if (!intervals.length) return "";
+      const segments = [];
+      for (const row of intervals) {
+        const start = Date.parse(row.start_utc);
+        const previous = segments.at(-1);
+        if (previous && start === previous.end) previous.end += 15 * 60 * 1000;
+        else segments.push({ start, end: start + 15 * 60 * 1000 });
+      }
+      const labels = segments.map((segment) => `${localDate(segment.start, this._hass, { timeStyle: "short", timeZoneName: "short" })}–${localDate(segment.end, this._hass, { timeStyle: "short", timeZoneName: "short" })}`);
+      return `<div class="goal-timeline" aria-label="${this.t("sim")}: ${escapeText(labels.join(", "))}"><span class="tiny muted">${this.t("sim")}</span><div class="goal-track">${intervals.map((row) => {
+        const index = rows.indexOf(row);
+        return `<i style="left:${index / Math.max(rows.length, 1) * 100}%;width:${100 / Math.max(rows.length, 1)}%"></i>`;
+      }).join("")}</div><span class="tiny">${labels.map(escapeText).join(" · ")}</span></div>`;
+    })();
+    const planStatusLabel = partialPlan ? this.t("partialPlan") : completePlan ? this.t("completedPlan") : outcome === "already_satisfied" ? this.t("noNeed") : this.t("noPlan");
+    const costLabel = summary?.estimated_cost_sek == null ? this.t("unknown") : `${this.formatNumber(Number(summary.estimated_cost_sek), 2)} kr`;
+    const plannedLabel = summary?.planned_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.planned_kwh), 2)} kWh`;
+    const remainingLabel = summary?.unmet_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.unmet_kwh), 3)} kWh`;
+    const lastPlanned = summary?.last_slot_end_utc ? localDate(summary.last_slot_end_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) : null;
+    const satisfaction = outcome === "already_satisfied"
+      ? (guest ? this.t("guestSatisfied")
+        : currentGoal?.confirmation_basis === "manual_estimate" || currentGoal?.status === "manual_estimate"
+          ? this.t("noNeedManual")
+          : currentGoal?.confirmation_basis === "measured" && currentGoal?.status === "measured" && reliable && achieved
+            ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
+            : this.t("previousSatisfiedUnverified"))
+      : reliable && achieved ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
+        : achieved ? this.t("achievedUnverified") : "";
+    const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
+    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span><div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
+    this.bindControls();
+    this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
+      const action = button.dataset.action;
+      if (action === "edit") { this._editing = true; this.render(); return; }
+      if (action === "close") { this._editing = false; this._drafts.clear(); this._draftAssignments.clear(); this._lastSent.clear(); this.render(); return; }
+      if (action === "confirm") {
+        const assignment = this.assignmentContext();
+        if (!assignment || !this.assignmentContextMatches(assignment)) return;
+        if (!await this.flushDrafts("[data-number],[data-datetime],[data-select]", assignment)) return;
+        if (!this.assignmentContextMatches(assignment)) { this.setFeedback(this.t("assignmentChanged"), true); return; }
+        if (await this.service(c.confirm, "press", {}, assignment) && this.assignmentContextMatches(assignment)) { this._editing = false; this.render(); }
+        return;
+      }
+      if (action === "remove") {
+        const assignment = this.assignmentContext();
+        if (await this.service(c.remove_goal, "press", {}, assignment) && this.assignmentContextMatches(assignment)) { this._editing = false; this.render(); }
+      }
+    }));
+  }
+}
+
+class WattNavPlannerCard extends WattNavCard {
+  connectedCallback() {
+    if (typeof ResizeObserver === "undefined") return;
+    this._chartResizeObserver = new ResizeObserver((entries) => {
+      const width = Math.round(this.clientWidth || entries[0]?.contentRect?.width || 0);
+      if (width < 120 || Math.abs(width - (this._layoutWidth || 0)) < 2) return;
+      this._layoutWidth = width;
+      if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+      this._resizeFrame = requestAnimationFrame(() => {
+        this._resizeFrame = null;
+        if (this.isConnected && this._hass) this.renderPreservingInteraction();
+      });
+    });
+    this._chartResizeObserver.observe(this);
+  }
+
+  disconnectedCallback() {
+    this._chartResizeObserver?.disconnect();
+    this._chartResizeObserver = null;
+    if (this._resizeFrame) cancelAnimationFrame(this._resizeFrame);
+    this._resizeFrame = null;
+  }
+
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const entity = this._config.plan;
+    const state = this.state(entity);
+    const attrs = state?.attributes || {};
+    const rows = Array.isArray(attrs.timeline) ? attrs.timeline : [];
+    const width = Math.max(340, Math.round((this._layoutWidth || this.clientWidth || 370) - 30));
+    const plotLeft = 72;
+    const plotRight = width - 8;
+    const plotWidth = plotRight - plotLeft;
+    const prices = rows.map((row) => row.price_sek_kwh).filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value)));
+    const min = prices.length ? Math.min(...prices, 0) : -1;
+    const max = prices.length ? Math.max(...prices, 0) : 1;
+    const range = max - min || 1;
+    const plotTop = 16;
+    const plotBottom = 148;
+    const zeroY = plotTop + (max / range) * (plotBottom - plotTop);
+    const slotWidth = plotWidth / Math.max(rows.length, 1);
+    const bars = rows.map((row, index) => {
+      const price = row.price_sek_kwh;
+      const x = plotLeft + index * slotWidth + 1;
+      if (price === null || price === undefined || !Number.isFinite(Number(price))) return `<line class="slot-gap" x1="${x + slotWidth / 2}" y1="${plotTop}" x2="${x + slotWidth / 2}" y2="${plotBottom}" aria-label="${this.t("unavailable")}" />`;
+      const y = plotTop + ((max - price) / range) * (plotBottom - plotTop);
+      const top = Math.min(y, zeroY);
+      const barHeight = Math.max(1, Math.abs(zeroY - y));
+      const end = new Date(Date.parse(row.start_utc) + 15 * 60 * 1000).toISOString();
+      return `<rect class="price-bar" x="${x}" y="${top}" width="${Math.max(1, slotWidth - 1)}" height="${barHeight}"><title>${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }))}–${escapeText(localDate(end, this._hass, { timeStyle: "short", timeZoneName: "short" }))}: ${escapeText(this.formatNumber(Number(price) * 100, 2))} öre/kWh</title></rect>`;
+    }).join("");
+    const goals = Array.isArray(attrs.goal_summary) ? attrs.goal_summary : [];
+    const hasAssignmentMap = Array.isArray(this._config.assignments);
+    const validGoals = goals.filter((goal) => {
+      if (!hasAssignmentMap) return true;
+      const mapping = this._config.assignments.find((item) => item.charger_id === goal.charger_id);
+      const current = mapping && this.state(mapping.entity);
+      return Boolean(current
+        && goal.assignment_id === current.attributes?.wattnav_assignment_id
+        && Number(goal.assignment_generation ?? 0) === Number(current.attributes?.wattnav_assignment_generation ?? 0));
+    });
+    const validAliases = new Set(validGoals.map((goal) => goal.alias).filter(Boolean));
+    const chartRows = rows.map((row) => ({ ...row, energy_kwh_by_ev: hasAssignmentMap
+      ? Object.fromEntries(Object.entries(row.energy_kwh_by_ev || {}).filter(([name]) => validAliases.has(name)))
+      : (row.energy_kwh_by_ev || {}) }));
+    const vehicleNames = [...new Set(chartRows.flatMap((row) => Object.keys(row.energy_kwh_by_ev || {})))].sort();
+    const height = Math.max(238, 216 + vehicleNames.length * 23);
+    const vehicleRows = vehicleNames.map((name, rowIndex) => {
+      const y = 202 + rowIndex * 23;
+      const rects = chartRows.map((row, index) => Number(row.energy_kwh_by_ev?.[name] || 0) > 0
+        ? `<rect class="vehicle-slot vehicle-slot-${rowIndex % 4}" x="${plotLeft + index * slotWidth + 1}" y="${y - 11}" width="${Math.max(1, slotWidth - 1)}" height="11"><title>${escapeText(name)} · ${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }))} · ${escapeText(row.energy_kwh_by_ev[name])} kWh</title></rect>` : "").join("");
+      return `${rects}<text x="3" y="${y - 1}" font-size="12" fill="currentColor"><title>${escapeText(name)}</title>${escapeText(name)}</text>`;
+    }).join("");
+    const yTicks = [...new Set([max, 0, min])].map((value) => {
+      const y = plotTop + ((max - value) / range) * (plotBottom - plotTop);
+      return `<line class="gridline" x1="${plotLeft}" y1="${y}" x2="${plotRight}" y2="${y}"/><text class="chart-label" x="2" y="${y + 4}" font-size="13" fill="currentColor">${escapeText(this.formatNumber(value * 100, 0))}</text>`;
+    }).join("");
+    const tickCount = Math.min(rows.length, Math.max(2, Math.floor(plotWidth / 180) + 1));
+    const tickIndices = rows.length <= 1 ? [0]
+      : Array.from({ length: tickCount }, (_, index) => Math.round(index * (rows.length - 1) / (tickCount - 1)))
+        .filter((value, index, list) => list.indexOf(value) === index);
+    const xTicks = tickIndices.map((index, tickIndex) => {
+      const row = rows[index];
+      if (!row) return "";
+      const x = plotLeft + (index + 0.5) * slotWidth;
+      const shortTime = new Intl.DateTimeFormat(this._hass.locale?.language || "en", { timeZone: this._hass.config?.time_zone || "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(row.start_utc));
+      const currentDay = new Intl.DateTimeFormat("en-CA", { timeZone: this._hass.config?.time_zone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(row.start_utc));
+      const firstDay = new Intl.DateTimeFormat("en-CA", { timeZone: this._hass.config?.time_zone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(rows[0].start_utc));
+      const dateParts = new Intl.DateTimeFormat(this._hass.locale?.language || "en", { timeZone: this._hass.config?.time_zone || "UTC", day: "numeric", month: "numeric" }).formatToParts(new Date(row.start_utc));
+      const day = dateParts.find((part) => part.type === "day")?.value || "";
+      const month = dateParts.find((part) => part.type === "month")?.value || "";
+      const dayLabel = currentDay !== firstDay
+        ? (this._hass.locale?.language?.toLowerCase().startsWith("sv") ? `${day}/${month}` : `${month}/${day}`)
+        : "";
+      const anchor = tickIndex === 0 ? "start" : tickIndex === tickIndices.length - 1 ? "end" : "middle";
+      const labelX = tickIndex === 0 ? plotLeft : tickIndex === tickIndices.length - 1 ? plotRight : x;
+      return `<line class="tick" x1="${x}" y1="${plotBottom}" x2="${x}" y2="${plotBottom + 5}"/><text class="chart-label" x="${labelX}" y="${plotBottom + (dayLabel ? 14 : 18)}" text-anchor="${anchor}" font-size="${dayLabel ? 10 : 12}" fill="currentColor"><title>${escapeText(localDate(row.start_utc, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }))}</title>${dayLabel ? `<tspan x="${labelX}" dy="0">${escapeText(dayLabel)}</tspan><tspan x="${labelX}" dy="12">${escapeText(shortTime)}</tspan>` : escapeText(shortTime)}</text>`;
+    }).join("");
+    const summary = validGoals.map((goal) => {
+      const currency = this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "kr" : "SEK";
+      const outcome = goal.plan_outcome || "unavailable";
+      const finish = outcome === "complete" && goal.last_slot_end_utc
+        ? `<span class="tiny muted">${this.t("finish")}: ${escapeText(localDate(goal.last_slot_end_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) || "")}</span>` : "";
+      return `<div class="metric"><span class="muted tiny">${escapeText(goal.alias || this.t("sim"))}</span><strong>${escapeText(outcome === "partial" ? this.t("partialPlan") : outcome === "complete" ? this.t("completedPlan") : outcome === "already_satisfied" ? this.t("noNeed") : this.t("noPlan"))}</strong><span>${escapeText(goal.planned_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(goal.planned_kwh), 2)} kWh`)} · ${escapeText(goal.estimated_cost_sek == null ? this.t("unknown") : `${this.formatNumber(Number(goal.estimated_cost_sek), 2)} ${currency}`)}</span>${finish}</div>`;
+    }).join("");
+    const basis = attrs.price_basis === "marginal_buy" ? this.t("basisBuy") : attrs.price_basis === "spot_only" ? this.t("basisSpot") : this.t("unknown");
+    const knownPriceValues = rows.map((row) => row.price_sek_kwh).filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value)));
+    const rangeLabel = knownPriceValues.length ? `${this.formatNumber(Math.min(...knownPriceValues) * 100)}–${this.formatNumber(Math.max(...knownPriceValues) * 100)} öre/kWh` : this.t("unknown");
+    const table = rows.map((row) => {
+      const start = Date.parse(row.start_utc);
+      const end = Number.isFinite(start) ? new Date(start + 15 * 60 * 1000).toISOString() : null;
+      const interval = `${localDate(row.start_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")} – ${localDate(end, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")}`;
+      return `<tr><td>${escapeText(interval)}</td><td>${row.price_sek_kwh === null || row.price_sek_kwh === undefined ? this.t("unavailable") : `${this.formatNumber(Number(row.price_sek_kwh) * 100, 2)} öre/kWh`}</td><td>${escapeText(vehicleNames.map((name) => row.energy_kwh_by_ev?.[name] ? `${name}: ${row.energy_kwh_by_ev[name]} kWh` : "").filter(Boolean).join(" · ") || "—")}</td></tr>`;
+    }).join("");
+    const budgetState = this.state(this._config.budget);
+    const horizonState = this.state(this._config.horizon);
+    const horizonOptions = Array.isArray(horizonState?.attributes?.options) ? horizonState.attributes.options : ["24", "48"];
+    const localClock = this._hass.config?.time_zone || "UTC";
+    const transitionNote = hasAssignmentMap && validGoals.length < goals.length
+      ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("timeline")}</strong><span class="pill info">${this.t("sim")}</span></header><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(this.planStatus(state?.state))}</strong></div><div class="metric"><span class="muted tiny">${this.t("price")}</span><strong>${escapeText(basis)}</strong></div><div class="metric"><span class="muted tiny">${this.t("priceRange")}</span><strong>${escapeText(rangeLabel)}</strong></div>${this._config.budget ? `<label class="metric"><span class="muted tiny">${this.t("cap")}</span><input type="number" value="${escapeText(this.draftValue(this._config.budget, numeric(budgetState) ?? ""))}" min="${budgetState?.attributes?.min ?? 0.1}" max="${budgetState?.attributes?.max ?? 100}" step="${budgetState?.attributes?.step ?? 0.1}" data-number="${escapeText(this._config.budget)}" /></label>` : ""}${this._config.horizon ? `<label class="metric"><span class="muted tiny">${this.t("horizon")}</span><select data-select="${escapeText(this._config.horizon)}">${horizonOptions.map((option) => `<option value="${escapeText(option)}" ${String(option) === String(this.selectValue(this._config.horizon, horizonState?.state)) ? "selected" : ""}>${escapeText(option)} h</option>`).join("")}</select></label>` : ""}</div><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${this.t("timeline")}; ${this.t("price")}: ${escapeText(basis)}"><line class="axis" x1="${plotLeft}" y1="${zeroY}" x2="${plotRight}" y2="${zeroY}" />${yTicks}${bars}${xTicks}${vehicleRows}</svg>${transitionNote}<p class="note">${this.t("planOnly")} ${escapeText(basis)} · ${this.t("price")}. ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Okända kvart visas som luckor. Lokal tid: " : "Unknown quarters are shown as gaps. Local time: "}${escapeText(localClock)}.</p>${summary ? `<div class="metrics">${summary}</div>` : ""}<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><thead><tr><th>${this.t("quarter")}</th><th>${this.t("price")}</th><th>${this.t("energy")}</th></tr></thead><tbody>${table}</tbody></table></div></details></section>`;
+    this.bindControls();
+  }
+}
+
+class WattNavProfileCard extends WattNavCard {
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const c = this._config;
+    const assignment = this.state(c.assignment_status)?.state || "unassigned";
+    const fields = [
+      ["capacity", "capacity", "kWh"], ["max_power", "maxPower", "kW"],
+      ["efficiency", "efficiency", "%"], ["manual_soc", "manualSoc", "%"],
+    ].filter(([key]) => c[key]);
+    const numberInput = (entity) => {
+      const state = this.state(entity);
+      return `<input type="number" min="${state?.attributes?.min ?? ""}" max="${state?.attributes?.max ?? ""}" step="${state?.attributes?.step ?? "any"}" value="${escapeText(this.draftValue(entity, numeric(state) ?? ""))}" data-number="${escapeText(entity)}" />`;
+    };
+    const profile = assignment === "known" ? `<div class="form">${fields.map(([key, label, unit]) => `<label>${this.t(label)}<span class="unit-input">${numberInput(c[key])}<span class="muted tiny">${unit}</span></span></label>`).join("")}</div><div class="actions"><button data-action="save">${this.t("saveProfile")}</button></div>` : `<p class="muted">${assignment === "guest" ? this.t("guest") : this.t("none")}</p>`;
+    const chargerLimit = numeric(this.state(c.charger_limit));
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || "WattNav")}</strong>${this.assignmentControl?.() || ""}</header>${profile}${c.charger_limit ? `<label class="charger-limit">${this.t("chargerLimit")}${numberInput(c.charger_limit)}${chargerLimit === 100 ? `<span class="muted tiny">${this.t("capWarning")}</span>` : ""}</label>` : ""}</section>`;
+    this.bindControls();
+    this.shadowRoot.querySelectorAll("[data-action=save]").forEach((button) => button.addEventListener("click", async () => {
+      const assignment = this.assignmentContext();
+      if (!assignment || !this.assignmentContextMatches(assignment)) return;
+      if (await this.flushDrafts("[data-number]", assignment)
+          && this.assignmentContextMatches(assignment)) {
+        await this.service(c.save_profile, "press", {}, assignment);
+      }
+    }));
+  }
+}
+
+class WattNavLastvaktCard extends WattNavCard {
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const c = this._config;
+    const phaseRows = [["L1", c.current_l1], ["L2", c.current_l2], ["L3", c.current_l3]].filter(([, id]) => id);
+    const powerRows = [["importPower", c.import_kw], ["export", c.export_kw]].filter(([, id]) => id);
+    const phases = phaseRows.map(([name, id]) => {
+      const value = numeric(this.state(id));
+      return `<div class="phase"><span>${name}</span><div class="track" aria-label="${name}"><i style="width:${value === null ? 0 : Math.min(100, Math.abs(value))}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
+    }).join("");
+    const quality = c.source_quality ? this.state(c.source_quality)?.state : null;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(quality)}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}` : ""}<div class="metrics">${powerRows.map(([label, id]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`).join("")}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
+  }
+}
+
+class WattNavDiagnosticsCard extends WattNavCard {
+  render() {
+    if (!this.shadowRoot || !this._hass) return;
+    const items = this._config.items || [];
+    const rows = items.map((item) => {
+      const state = this.state(item.entity);
+      const attrs = state?.attributes || {};
+      const quality = attrs.data_quality || state?.state || this.t("unknown");
+      const dates = [
+        ["measured_at", attrs.measured_at], ["observed", attrs.ha_observed_at || attrs.observed_at],
+        ["checked", attrs.checked_at || (state?.attributes?.device_class === "timestamp" ? state.state : null)],
+      ].filter(([, value]) => value && value !== state?.state).map(([label, value]) => `<span class="tiny muted">${this.t(label === "measured_at" ? "measured" : label)}: ${escapeText(localDate(value, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}</span>`).join("");
+      const priceBasis = attrs.price_basis === "marginal_buy" ? this.t("basisBuy") : attrs.price_basis === "spot_only" ? this.t("basisSpot") : this.t("unknown");
+      const price = item.plan && attrs.price_summary ? `<span class="tiny muted">${this.t("priceRange")}: ${attrs.price_summary.spot_min_sek_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(attrs.price_summary.spot_min_sek_kwh) * 100)}–${this.formatNumber(Number(attrs.price_summary.spot_max_sek_kwh) * 100)} öre/kWh`} · ${escapeText(priceBasis)}</span>` : "";
+      const details = state ? `<details><summary>${this.t("details")}</summary><div class="table-wrap"><table><tbody><tr><th>${this.t("source")}</th><td>${escapeText(item.entity)}</td></tr><tr><th>${this.t("status")}</th><td>${escapeText(state.state)}</td></tr>${Object.entries(attrs).map(([key, value]) => `<tr><th>${escapeText(key)}</th><td>${escapeText(typeof value === "object" ? JSON.stringify(value) : value)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+      return `<div class="metric"><span class="muted tiny">${escapeText(item.name || this.t("source"))}</span><strong>${escapeText(this.diagnosticQuality(quality))}</strong>${dates}${price}${details}</div>`;
+    }).join("");
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><strong class="title">${this.t("diagnostics")}</strong><div class="metrics">${rows || `<span class="muted">${this.t("unknown")}</span>`}</div></section>`;
+  }
+}
+
+const CARD_TYPES = [
+  ["wattnav-overview-card", WattNavOverviewCard], ["wattnav-charger-card", WattNavChargerCard],
+  ["wattnav-planner-card", WattNavPlannerCard], ["wattnav-profile-card", WattNavProfileCard],
+  ["wattnav-lastvakt-card", WattNavLastvaktCard], ["wattnav-diagnostics-card", WattNavDiagnosticsCard],
+];
+for (const [tag, card] of CARD_TYPES) {
+  if (!customElements.get(tag)) customElements.define(tag, card);
+}
+window.customCards = window.customCards || [];
+for (const [type, name] of [
+  ["wattnav-overview-card", "WattNav energy overview"], ["wattnav-charger-card", "WattNav charger"],
+  ["wattnav-planner-card", "WattNav simulated plan"], ["wattnav-profile-card", "WattNav vehicle profile"],
+  ["wattnav-lastvakt-card", "WattNav load monitor"], ["wattnav-diagnostics-card", "WattNav diagnostics"],
+]) {
+  if (!window.customCards.some((item) => item.type === `custom:${type}`)) window.customCards.push({ type: `custom:${type}`, name, preview: true, description: "Packaged WattNav dashboard card" });
+}

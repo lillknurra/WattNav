@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.5 - 2026-12-28 (experimental prerelease candidate)
+
+- Replace the dashboard's independent standard-card fragments with packaged,
+  responsive WattNav overview, charger, planning, vehicle-profile, load-monitor
+  and diagnostics cards. Keep the existing Community Dashboard Strategy,
+  authenticated registry mapping, CLI generator and local-only entities.
+- Show actual charger status separately from the simulated plan, including
+  manual assignment disclosure, reported SOC quality, target marker, available
+  session energy, and confirmed-goal edit/removal controls. No physical commands.
+- Add a local-time quarter-price/vehicle-plan graph with negative prices and
+  missing-price gaps; keep exact quarter start/end values in a secondary table.
+- Add the documented `wattnav:compass` custom icon set with `mdi:compass`
+  fallback and add only the specified center dot to the packaged brand icon.
+- Correct network-import presentation to read the same direct Equalizer context
+  already used by the planner; preserve unknown/stale data as unavailable.
+- Keep card DOM stable for unrelated HA state updates, preserve in-progress
+  edits and details, bind car-specific drafts to assignment identity/generation,
+  and show per-goal complete/partial/unavailable outcomes without calling a
+  partial plan's last slot a full-goal finish.
+- Correct the compass path winding so its bolt is negative space; preserve the
+  reviewed brand PNG. Improve graph axes/local-time labels and add deterministic
+  browser screenshot comparison for the three-charger synthetic fixture.
+- Bind dashboard draft, confirmation, removal and profile writes to the
+  assignment ID/generation at action start, checked again when the WattNav-only
+  backend service handles the request. Reject delayed writes after reassignment
+  and preserve Home Assistant per-entity control permission checks.
+- Prevent delayed successful goal confirmation/removal cleanup from clearing a
+  newer vehicle draft or newer session input.
+- Distinguish reliable measured SOC from manual estimates and stale readings;
+  compare confirmed deadlines as instants only for deadline-based strategies.
+- Re-measure the planning graph after layout changes and keep its vehicle lanes,
+  labels and price axis compact across viewport sizes; close compass marker/body
+  seams without changing the approved brand PNG.
+- Version the packaged frontend resource as 0.3.5 and document upgrade,
+  dashboard creation, goal editing/removal, and rollback behavior.
+- Browser, isolated Home Assistant and field verification are reported
+  separately; this candidate makes no installation or release claim.
+
 ## 0.3.4 - 2026-12-27 (experimental prerelease)
 
 - Package a Home Assistant Custom Dashboard Strategy and shared dependency-free

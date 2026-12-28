@@ -43,8 +43,8 @@ class ChargerControl(Entity):
         return (advisory_entry(self.hass) is not None
                 and self.assignment_status in {"known", ASSIGNMENT_GUEST})
 
-    def set_value(self, key, value):
-        set_draft(self.hass, self.charger.entry_id, key, value)
+    def set_value(self, key, value, expected_assignment=None):
+        set_draft(self.hass, self.charger.entry_id, key, value, expected_assignment)
 
     async def async_will_remove_from_hass(self):
         unregister_control_entity(self.hass, self.charger.entry_id, self)

@@ -1,4 +1,5 @@
 """Dashboard strategy mappings and its actual WebSocket handler (HA mocked)."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -185,6 +186,11 @@ def registry_for_entries(module, entries):
 
 
 class DashboardStrategyTests(unittest.TestCase):
+    def test_approved_brand_icon_png_is_unchanged(self):
+        icon = ROOT / "custom_components/wattnav/brand/icon.png"
+        digest = hashlib.sha256(icon.read_bytes()).hexdigest()
+        self.assertEqual(digest, "8853e29a30e5ddf542e7411403d08bde65fdf8e357eb379c223a97aa5a9f3995")
+
     def setUp(self):
         self.module = load_dashboard_module()
 
@@ -279,14 +285,25 @@ class DashboardStrategyTests(unittest.TestCase):
         integration = ROOT / "custom_components/wattnav"
         source = (integration / "www/dashboard-strategy.js").read_text()
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
-        self.assertEqual(manifest["version"], "0.3.4")
+        self.assertEqual(manifest["version"], "0.3.5")
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))
         self.assertTrue((integration / "dashboard_generator.py").is_file())
+        services = (integration / "services.yaml").read_text()
+        self.assertIn("apply_ev_control:", services)
+        self.assertIn("integration: wattnav", services)
+        self.assertIn("assignment_generation:", services)
         self.assertIn("window.customStrategies.push", source)
         self.assertIn("getCreateSuggestions", source)
         self.assertIn('registryDependencies = ["entities"]', source)
-        self.assertIn('icon: "mdi:ev-station"', source)
+        self.assertIn('wattnav:compass', source)
+        self.assertIn('window.customIconsets.wattnav', source)
+        self.assertIn('import "./dashboard-cards.js?v=0.3.5"', source)
         self.assertIn('type: "wattnav/dashboard/config"', source)
+        cards = (integration / "www/dashboard-cards.js").read_text()
+        for tag in ("wattnav-overview-card", "wattnav-charger-card", "wattnav-planner-card",
+                    "wattnav-profile-card", "wattnav-lastvakt-card", "wattnav-diagnostics-card"):
+            self.assertIn(tag, cards)
+        self.assertIn('this._hass.entities?.[entity]?.platform !== "wattnav"', cards)
 
     def test_frontend_registration_is_shared_and_removed_after_last_entry(self):
         spec = importlib.util.spec_from_file_location("wattnav_frontend_test", FRONTEND_MODULE)

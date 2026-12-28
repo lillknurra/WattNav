@@ -28,6 +28,7 @@ _CHARGER_SUFFIXES = {
     "assignment_status": ("sensor", "unique_assignment"),
     "charger_status": ("sensor", "unique_status"),
     "charger_power": ("sensor", "unique_power_kw"),
+    "session_energy": ("sensor", "unique_session_kwh"),
     "connected": ("binary_sensor", "unique_plugged"),
     "assigned_soc": ("sensor", "unique_assigned_vehicle_soc"),
     "target": ("number", "entry_target_pct"),
@@ -140,7 +141,9 @@ def build_dashboard_data(entries, registry, user, language="sv"):
             continue
         for key, label in (("current_l1", "L1"), ("current_l2", "L2"),
                            ("current_l3", "L3"), ("import_kw", "Import"),
-                           ("export_kw", "Export")):
+                           ("export_kw", "Export"), ("source_quality", "Source quality"),
+                           ("max_current_a", "Reported maximum continuous current"),
+                           ("checked_at", "Latest source check")):
             entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}",
                                 user, entry.entry_id)
             if entity_id:

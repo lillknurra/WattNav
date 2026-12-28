@@ -11,9 +11,10 @@ from .coordinator import EnergyCoordinator, StellantisCoordinator, EaseeCoordina
 from .energy.assignment_store import get_assignment_store
 from .dashboard import async_register_dashboard_command
 from .frontend import register_dashboard_resource, unregister_dashboard_resource
+from .energy.frontend_services import async_register_frontend_services
 
 _STATIC_URL = "/wattnav"
-_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.4"
+_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.5"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -49,6 +50,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _STATIC_URL, str(Path(__file__).parent / "www"), False
     )])
     async_register_dashboard_command(hass)
+    async_register_frontend_services(hass)
     return True
 
 

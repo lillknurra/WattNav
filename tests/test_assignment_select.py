@@ -178,6 +178,14 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entities["b"].state_writes, before["b"] + 1)
         self.assertEqual(entities["c"].state_writes, before["c"])
 
+    async def test_assignment_metadata_exposes_stable_identity_and_generation(self):
+        self.entries.append(car("one", "Same display name"))
+        await self.store.async_assign("a", "one")
+        entity = (await self.entities())["a"]
+        self.assertEqual(entity.extra_state_attributes, {
+            "wattnav_assignment_id": "one", "wattnav_assignment_generation": 1,
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

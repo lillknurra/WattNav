@@ -1,0 +1,92 @@
+"""Assignment-bound local actions used by WattNav's packaged dashboard."""
+from __future__ import annotations
+
+from datetime import datetime
+
+from ..const import DOMAIN
+from .assignment_store import get_assignment_store
+
+
+SERVICE_APPLY_EV_CONTROL = "apply_ev_control"
+
+
+async def async_apply_ev_control(call) -> None:
+    """Apply one WattNav-owned control only if its assignment token is current.
+
+    The entity is resolved from WattNav's own registered control entities; the
+    caller cannot direct this service at an entity from another integration.
+    The assignment check happens when Home Assistant dispatches the service,
+    which also protects against a request queued before an assignment change.
+    """
+    data = call.data
+    entity_id = data.get("entity_id")
+    action = data.get("action")
+    assignment_id = data.get("assignment_id")
+    generation = data.get("assignment_generation")
+    if (not isinstance(entity_id, str) or not isinstance(action, str)
+            or not isinstance(assignment_id, str) or type(generation) is not int
+            or generation < 0):
+        raise ValueError("Invalid assignment-bound WattNav control request")
+
+    control = next((entity for values in call.hass.data.get(f"{DOMAIN}.control_entities", {}).values()
+                    for entity in values if getattr(entity, "entity_id", None) == entity_id), None)
+    if control is None or getattr(control, "charger", None) is None:
+        raise ValueError("Unknown WattNav planning control")
+
+    # A custom integration service does not inherit entity-service permission
+    # checks. Preserve HA's per-entity control policy before dispatching.
+    from homeassistant.auth.permissions.const import POLICY_CONTROL
+    from homeassistant.exceptions import Unauthorized, UnknownUser
+
+    user_id = getattr(getattr(call, "context", None), "user_id", None)
+    if not user_id:
+        raise Unauthorized(context=call.context, entity_id=entity_id,
+                           permission=POLICY_CONTROL)
+    user = await call.hass.auth.async_get_user(user_id)
+    if user is None:
+        raise UnknownUser(context=call.context, entity_id=entity_id,
+                          permission=POLICY_CONTROL)
+    if not user.permissions.check_entity(entity_id, POLICY_CONTROL):
+        raise Unauthorized(context=call.context, entity_id=entity_id,
+                           permission=POLICY_CONTROL)
+
+    charger_id = control.charger.entry_id
+    current = get_assignment_store(call.hass).assignment(charger_id)
+    expected = {"id": assignment_id, "generation": generation}
+    if current.vehicle_id != assignment_id or current.generation != generation:
+        raise ValueError("Assignment changed before WattNav control dispatch")
+
+    domain = entity_id.split(".", 1)[0]
+    if action == "set_value" and domain == "number":
+        method = getattr(control, "async_set_native_value", None)
+        if method is None:
+            raise ValueError("Unsupported WattNav numeric control")
+        await method(data.get("value"), expected)
+    elif action == "select_option" and domain == "select":
+        method = getattr(control, "async_select_option", None)
+        if method is None:
+            raise ValueError("Unsupported WattNav selector")
+        await method(data.get("option"), expected)
+    elif action == "set_value" and domain == "datetime":
+        method = getattr(control, "async_set_value", None)
+        raw = data.get("datetime")
+        if method is None or not isinstance(raw, str):
+            raise ValueError("Unsupported WattNav deadline control")
+        try:
+            value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError as err:
+            raise ValueError("Invalid WattNav deadline") from err
+        await method(value, expected)
+    elif action == "press" and domain == "button":
+        method = getattr(control, "async_press", None)
+        if method is None:
+            raise ValueError("Unsupported WattNav planning action")
+        await method(expected)
+    else:
+        raise ValueError("Unsupported WattNav control action")
+
+
+def async_register_frontend_services(hass) -> None:
+    """Register the dashboard's narrow, assignment-aware service endpoint."""
+    if not hass.services.has_service(DOMAIN, SERVICE_APPLY_EV_CONTROL):
+        hass.services.async_register(DOMAIN, SERVICE_APPLY_EV_CONTROL, async_apply_ev_control)

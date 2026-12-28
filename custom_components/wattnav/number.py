@@ -67,12 +67,13 @@ class PlanningNumber(ChargerControl, NumberEntity):
             return self.assignment_status == "guest"
         return True
 
-    async def async_set_native_value(self, value):
+    async def async_set_native_value(self, value, expected_assignment=None):
         number = float(value)
         if not self._attr_native_min_value <= number <= self.native_max_value:
             raise ValueError("Out-of-range planning value")
-        if self.available:
-            self.set_value(self.key, number)
+        if not self.available:
+            raise ValueError("Planning control is unavailable")
+        self.set_value(self.key, number, expected_assignment)
 
 
 class SiteBudgetNumber(NumberEntity):
@@ -131,11 +132,17 @@ class ChargerPowerCap(ChargerControl, NumberEntity):
         value = self.entry.options.get("simulation_max_kw", 100)
         return float(value) if value is not None else None
 
-    async def async_set_native_value(self, value):
+    async def async_set_native_value(self, value, expected_assignment=None):
         number = float(value)
         if not .1 <= number <= 100:
             raise ValueError("Out-of-range simulation charger cap")
+        if expected_assignment is not None:
+            from .energy.controls import _require_assignment
+            _require_assignment(self.hass, self.entry.entry_id, expected_assignment)
         def update(options):
+            if expected_assignment is not None:
+                from .energy.controls import _require_assignment
+                _require_assignment(self.hass, self.entry.entry_id, expected_assignment)
             return {**options, "simulation_max_kw": number}
         await _async_update_options(self.hass, self.entry, update)
         self.async_write_ha_state()

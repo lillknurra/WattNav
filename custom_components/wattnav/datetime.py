@@ -42,9 +42,11 @@ class DeadlineControl(ChargerControl, DateTimeEntity):
     def available(self):
         return super().available and self.draft.get("strategy") == "finish_by"
 
-    async def async_set_value(self, value):
+    async def async_set_value(self, value, expected_assignment=None):
         if not isinstance(value, datetime):
             raise ValueError("Invalid deadline")
+        if expected_assignment is not None and not self.available:
+            raise ValueError("Deadline control is unavailable")
         # Preserve local wall time so the existing DST validator can reject
         # ambiguous and nonexistent departure times rather than guessing fold.
-        self.set_value("departure", value.replace(tzinfo=None).isoformat(sep=" "))
+        self.set_value("departure", value.replace(tzinfo=None).isoformat(sep=" "), expected_assignment)

@@ -25,14 +25,17 @@ Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
-release tag explicitly, not a commit SHA. To install v0.3.4, first confirm that
-tag 0.3.4 is published and available in Marketplace. If already installed from
+release tag explicitly, not a commit SHA. To install v0.3.5 when this candidate
+is approved and published, first confirm that tag 0.3.5 is available in
+Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
-prereleases enabled only when testing experimental builds. v0.3.4 adds the
-packaged WattNav Community dashboard strategy; create it from Home Assistant's
-dashboard settings after the integration is loaded. See the [dashboard guide](docs/dashboard-ev-planning-sv.md)
-for refresh behavior, ownership, permissions and the protected v0.3.3 dashboard.
+prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
+WattNav dashboard cards and the theme-aware `wattnav:compass` icon. Create a new
+dashboard from Home Assistant's dashboard settings after the integration is
+loaded; existing dashboards and icons are left untouched. See the [dashboard
+guide](docs/dashboard-ev-planning-sv.md) for refresh behavior, manual assignment,
+simulated goals, icon fallback, ownership, permissions and rollback.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
 WattNav is not listed in the official Marketplace catalog yet.
