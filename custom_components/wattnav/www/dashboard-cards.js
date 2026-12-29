@@ -21,6 +21,10 @@ const TEXT = {
     noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC",
     achievedUnverified: "Rapporterad SOC över målet – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
     previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
+    socLatest: "Planen använder senast rapporterad SOC (inte färskt uppmätt)",
+    socMeasured: "Planen använder färskt uppmätt SOC",
+    socManual: "Planen använder manuellt uppskattad SOC",
+    socReportedAt: "Rapporterad/observerad",
     assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
     assignmentPending: "Byter fordon … fordonsdata visas när tilldelningen har bekräftats.",
     goalErrorMissingAssignment: "Kontrollera fordonstilldelningen och bekräfta igen.", goalErrorAssignmentChanged: "Biltilldelningen ändrades. Bekräfta igen.", goalErrorNotConnected: "Anslut bilen innan du bekräftar laddmålet.", goalErrorConnectionUnknown: "Bilens anslutning kunde inte verifieras.", goalErrorSourceUnavailable: "Nödvändiga fordons- eller ladddata saknas.", goalErrorCapacity: "Ange användbar batterikapacitet i fordonsprofilen.", goalErrorSoc: "Ange eller verifiera bilens laddnivå.", goalErrorDeadline: "Kontrollera tiden då bilen ska vara färdigladdad.", goalErrorInvalid: "Kontrollera laddmålets värden.", goalErrorPermission: "Behörighet för åtgärden saknas.", goalErrorService: "Den lokala WattNav-åtgärden kunde inte genomföras.",
@@ -52,6 +56,7 @@ const TEXT = {
     invalidValue: "Värdet är tomt eller utanför entitetens tillåtna intervall.", actionFailed: "Home Assistant kunde inte bekräfta WattNav-åtgärden.",
     partialPlan: "Delvis planerat", remaining: "Återstår oplanerat", lastPlanned: "Sista planerade laddperiod",
     noAllocation: "Ingen laddperiod kunde planeras", noNeed: "Målet kräver ingen ytterligare energi",
+    noNeedReported: "Ingen ytterligare laddning ingår utifrån senast rapporterad SOC",
     priceBasis: "Spotpris exklusive moms", siteLimit: "Gemensam simulerad gräns",
     completedPlan: "Komplett simulerad plan", timeZone: "Europe/Stockholm",
   },
@@ -76,6 +81,10 @@ const TEXT = {
     noFurtherNeed: "No additional calculated charging need", noNeedManual: "No further calculated charging need according to manually entered SOC",
     achievedUnverified: "Reported SOC is at or above target — not verified", guestSatisfied: "Guest energy goal met in simulation",
     previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
+    socLatest: "Plan uses latest reported SOC (not freshly measured)",
+    socMeasured: "Plan uses freshly measured SOC",
+    socManual: "Plan uses manually estimated SOC",
+    socReportedAt: "Reported/observed",
     assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
     assignmentPending: "Changing vehicle … vehicle data will appear when the assignment is confirmed.",
     goalErrorMissingAssignment: "Check the vehicle assignment and confirm again.", goalErrorAssignmentChanged: "The vehicle assignment changed. Confirm again.", goalErrorNotConnected: "Connect the vehicle before confirming the charging target.", goalErrorConnectionUnknown: "The vehicle connection could not be verified.", goalErrorSourceUnavailable: "Required vehicle or charger data is unavailable.", goalErrorCapacity: "Enter usable battery capacity in the vehicle profile.", goalErrorSoc: "Enter or verify the vehicle charge level.", goalErrorDeadline: "Check the time by which the vehicle should be charged.", goalErrorInvalid: "Check the charging goal values.", goalErrorPermission: "Permission for this action is missing.", goalErrorService: "The local WattNav action could not be completed.",
@@ -107,6 +116,7 @@ const TEXT = {
     invalidValue: "Value is empty or outside the entity's allowed range.", actionFailed: "Home Assistant could not confirm the WattNav action.",
     partialPlan: "Partially planned", remaining: "Unplanned remaining", lastPlanned: "Last planned charging period",
     noAllocation: "No charging period could be planned", noNeed: "The goal needs no additional energy",
+    noNeedReported: "No additional charging is included based on the latest reported SOC",
     priceBasis: "Spot price excluding VAT", siteLimit: "Shared simulated limit",
     completedPlan: "Complete simulated plan", timeZone: "Europe/Stockholm",
   },
@@ -797,6 +807,7 @@ class WattNavChargerCard extends WattNavCard {
     const planState = this.state(c.plan)?.state;
     const planAttrs = this.state(c.plan)?.attributes || {};
     const summary = currentGoal?.summary || null;
+    const currentSocBasis = summary?.soc_basis ?? currentGoal?.soc_basis;
     const goalStatus = currentGoal?.status;
     const outcome = summary?.plan_outcome || currentGoal?.plan_outcome || "unavailable";
     const goalDraftChanged = confirmed && (
@@ -860,15 +871,23 @@ class WattNavChargerCard extends WattNavCard {
     const lastPlanned = summary?.last_slot_end_utc ? localDate(summary.last_slot_end_utc, this._hass, { dateStyle: "short", timeStyle: "short", timeZoneName: "short" }) : null;
     const satisfaction = outcome === "already_satisfied"
       ? (guest ? this.t("guestSatisfied")
-        : currentGoal?.confirmation_basis === "manual_estimate" || currentGoal?.status === "manual_estimate"
+        : currentSocBasis === "reported_soc" || currentGoal?.status === "reported_soc"
+          ? `${this.t("noNeedReported")} · ${this.t("achievedUnverified")}`
+        : currentSocBasis === "manual_estimate"
+          || currentSocBasis == null && (currentGoal?.confirmation_basis === "manual_estimate" || currentGoal?.status === "manual_estimate")
           ? this.t("noNeedManual")
-          : currentGoal?.confirmation_basis === "measured" && currentGoal?.status === "measured" && reliable && achieved
+          : (currentSocBasis === "measured" || currentSocBasis == null && currentGoal?.confirmation_basis === "measured")
+            && currentGoal?.status === "measured" && reliable && achieved
             ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
             : this.t("previousSatisfiedUnverified"))
-      : reliable && achieved ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
-        : achieved ? this.t("achievedUnverified") : "";
+      : achieved ? this.t("achievedUnverified") : "";
+    const socEvidence = currentSocBasis === "reported_soc"
+      ? `<div class="note">${this.t("socLatest")} · ${escapeText(this.diagnosticQuality(summary?.soc_quality))}${summary?.soc_measured_at ? ` · ${this.t("measured")}: ${escapeText(localDate(summary.soc_measured_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}${summary?.soc_reported_at ? ` · ${this.t("socReportedAt")}: ${escapeText(localDate(summary.soc_reported_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}</div>`
+      : currentSocBasis === "measured" ? `<div class="note">${this.t("socMeasured")}</div>`
+        : currentSocBasis === "manual_estimate" ? `<div class="note">${this.t("socManual")}</div>` : "";
     const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
-    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan || outcome === "already_satisfied" ? "good" : partialPlan ? "warning" : "info"}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
+    const alreadySatisfiedTone = outcome === "already_satisfied" && summary?.soc_basis !== "reported_soc" ? "good" : "info";
+    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan ? "good" : partialPlan ? "warning" : alreadySatisfiedTone}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${socEvidence}${hasPlan ? `<div class="metrics"><div class="metric"><span class="muted tiny">${this.t("strategy")}</span><strong>${escapeText(this.strategyLabel(currentGoal?.strategy))}</strong></div><div class="metric"><span class="muted tiny">${this.t("planStatus")}</span><strong>${escapeText(planStatusLabel)}</strong></div><div class="metric"><span class="muted tiny">${this.t("planned")}</span><strong>${escapeText(plannedLabel)}</strong></div>${partialPlan ? `<div class="metric"><span class="muted tiny">${this.t("remaining")}</span><strong>${escapeText(remainingLabel)}</strong></div>` : ""}<div class="metric"><span class="muted tiny">${this.t("cost")}</span><strong>${escapeText(costLabel)}</strong></div>${completePlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("finish")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : partialPlan && lastPlanned ? `<div class="metric"><span class="muted tiny">${this.t("lastPlanned")}</span><strong>${escapeText(lastPlanned)}</strong></div>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<div class="note">${this.t("planOnly")}</div><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span>${this.assignmentControl()}</header><span class="tiny muted">${this.t("manualAssignment")}</span>${this._assignmentPending || !scopedReady && (assignment === "known" || assignment === "guest") ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${connectedState === "on" ? this.t("plugged") : connectedState === "off" ? this.t("unplugged") : this.t("unknown")}</span></div><div class="metrics"><div class="metric"><span class="muted tiny">${this.t("power")}</span><strong>${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="muted tiny">${this.t("session")}</span><strong>${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack"><h3 class="subhead">${this.t("battery")}</h3>${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {

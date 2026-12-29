@@ -165,9 +165,12 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("charging", merge_readings(old, {}))
 
     def test_missing_soc_retained_but_not_confirmed_fresh(self):
-        result = merge_readings({"soc": Reading(41, NOW, "field_timestamp")}, {})
+        report_time = NOW - timedelta(minutes=10)
+        result = merge_readings({"soc": Reading(41, NOW, "field_timestamp",
+                                                reported_at=report_time)}, {})
         self.assertEqual(result["soc"].value, 41)
         self.assertNotEqual(result["soc"].quality(NOW), "fresh")
+        self.assertEqual(result["soc"].reported_at, report_time)
 
     def test_extended_charging_fields(self):
         fields = [
@@ -227,6 +230,14 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(Reading(61,NOW-timedelta(minutes=46),"field_timestamp").quality(NOW),"stale")
         self.assertEqual(Reading(61,None,"unknown").quality(NOW),"unknown_timestamp")
         self.assertEqual(Reading(61,NOW+timedelta(minutes=10),"field_timestamp").quality(NOW),"invalid_timestamp")
+        slight_future = NOW + timedelta(minutes=1)
+        status = parse_payload({"Data": [{
+            "key": "0811aa96-26d8-3d5f-8bd7-77be06612d85",
+            "value": "CHARGE_STATE_CHARGING_HV_BATTERY",
+            "timestampUtc": slight_future.isoformat(),
+        }]}, VIN)["charging"]
+        self.assertTrue(status.value)
+        self.assertEqual(status.quality(NOW), "fresh")
 
     def test_conflict(self):
         r=resolve([Reading(61,NOW,"field_timestamp"),Reading(31,NOW,"field_timestamp")])
@@ -321,10 +332,13 @@ class ReaderTests(unittest.IsolatedAsyncioTestCase):
         c=MockClient(); r=Reader(c,VIN)
         s=await r.refresh()
         self.assertEqual(s.readings["soc"].value,61)
+        self.assertEqual(s.readings["soc"].reported_at,NOW)
         self.assertTrue(s.field_inventory)
         self.assertIn("charging_state_report.current_charge_state", {x.mapped_name for x in s.field_inventory})
         c.async_download_dataset_raw.assert_awaited_once_with(VIN,"id-123","latest.zip")
-        self.assertEqual((await r.refresh()).readings["soc"].value,61)
+        repeated=await r.refresh()
+        self.assertEqual(repeated.readings["soc"].value,61)
+        self.assertEqual(repeated.readings["soc"].reported_at,NOW)
         self.assertEqual(c.async_download_dataset_raw.await_count,1)
 
     async def test_no_content(self):

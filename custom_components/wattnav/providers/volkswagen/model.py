@@ -21,6 +21,10 @@ class Reading:
     source: str
     ambiguous: bool = False
     observed_at: datetime | None = None
+    # Dataset publication/report time is not the vehicle measurement time.
+    # Retain it separately so an unchanged or last-known SOC cannot be made
+    # newer merely because Home Assistant checked the provider again.
+    reported_at: datetime | None = None
 
     def quality(self, now: datetime | None = None) -> str:
         now = now or datetime.now(UTC)
@@ -360,17 +364,24 @@ def parse_payload(payload: dict, vin: str) -> dict[str, Reading]:
 def merge_readings(old: dict[str, Reading], new: dict[str, Reading]) -> dict[str, Reading]:
     """Do not regress a known vehicle timestamp or silently resolve a conflict."""
     result = {
-        key: Reading(value.value, value.measured_at, "last_known", value.ambiguous)
+        key: Reading(value.value, value.measured_at, "last_known", value.ambiguous,
+                     value.observed_at, value.reported_at)
         for key, value in old.items() if key == "soc" and key not in new
     }
     for key, candidate in new.items():
         prev = old.get(key)
         if prev and prev.measured_at and candidate.measured_at and candidate.measured_at < prev.measured_at:
-            if key == "soc":
-                result[key] = prev
-            continue
-        if key == "soc" and prev and prev.source == "field_timestamp" and candidate.source != "field_timestamp":
-            result[key] = Reading(prev.value, prev.measured_at, "last_known", prev.ambiguous)
+            verified_older_soc = (key == "soc"
+                                  and prev.source == candidate.source == "field_timestamp")
+            if key != "soc" or verified_older_soc:
+                if key == "soc":
+                    result[key] = prev
+                continue
+        if (key == "soc" and prev and prev.source == "field_timestamp"
+                and candidate.source != "field_timestamp"
+                and (candidate.value is None or candidate.ambiguous)):
+            result[key] = Reading(prev.value, prev.measured_at, "last_known", prev.ambiguous,
+                                  prev.observed_at, prev.reported_at)
             continue
         if prev and prev.measured_at == candidate.measured_at and prev.source == candidate.source == "field_timestamp" and prev.value != candidate.value and candidate.measured_at is not None:
             candidate = Reading(None, candidate.measured_at, candidate.source, True)

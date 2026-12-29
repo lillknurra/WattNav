@@ -93,9 +93,11 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
 3. Öppna Laddplanering → Konfigurera → Ange eller bekräfta laddmål. Välj
    en ansluten laddbox. Verifiera själv att rätt bil är tilldelad.
 4. Känd bil: ange användbar batterikapacitet, antagen AC-laddverkningsgrad,
-   max AC-effekt, önskad batterinivå samt eventuell avresetid. Om en faktiskt
-   uppmätt färsk batterinivå saknas, ange en aktuell manuellt bekräftad nivå.
-   Den blir en uppskattning. En äldre VW-gräns behandlas konservativt; mål
+   max AC-effekt, önskad batterinivå samt eventuell avresetid. Planen använder
+   senaste giltiga rapporterade SOC även när källan saknar mättid, och räknas
+   om när en ny giltig nivå kommer. Om giltig rapporterad SOC saknas kan en
+   aktuell manuellt bekräftad nivå användas som reserv; den blir en
+   uppskattning. En äldre VW-gräns behandlas konservativt; mål
    över rapporterad gräns avvisas, bilen ändras aldrig. Bekräfta först när
    bilen är ansluten och uppgifterna stämmer.
 5. Okänd bil: ange återstående AC-energi i kWh eller motsvarande antal
@@ -105,11 +107,16 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    avresetid för flexibelt mål över vald horisont. Endast hela kvartstider
    som slutar senast vid avresa planeras. Upprepa för övriga bilar.
 7. Bekräfta på nytt efter observerad frånkoppling, ändrad tilldelning,
-   omstart, osäker anslutning eller utgången bekräftelse. Manuella uppskattningar
-   och gästbilar kräver förnyelse efter 45 minuter. Vid fortsatt observerad
-   anslutning och faktiskt färsk uppmätt SOC kan målet användas upp till 48
-   timmar (eller avresetiden). Om bekräftelsen löper ut krävs ny manuell
-   bekräftelse även om senare mätvärden kommer. Fordonsprofilen sparar kapacitet,
+   omstart, osäker anslutning eller utgången bekräftelse. Manuellt bekräftade
+   SOC-uppskattningar och gästbilar kräver förnyelse efter 45 minuter. För ett
+   mål som följer rapporterad SOC gäller i stället målets bekräftelse under
+   fortsatt observerad anslutning i upp till 48 timmar (eller avresetiden),
+   även när senaste giltiga rapport saknar mättid. Manuell SOC är reserv och
+   används inte efter sin 45-minutersgräns; om SOC tillfälligt saknas pausas
+   planen och den kan återupptas med samma mål när giltig SOC kommer tillbaka,
+   så länge målet fortfarande är giltigt. Om bekräftelsen för rapporterad SOC
+   löper ut krävs ny manuell bekräftelse även om senare mätvärden kommer.
+   Fordonsprofilen sparar kapacitet,
    effekt, verkningsgrad, mål, prioritet och lokal avresetid som förslag nästa
    gång; inga nya sessioner skapas automatiskt. Manuella SOC-värden återanvänds inte.
    Manuellt uppskattat behov avräknas **inte** automatiskt mot levererad energi.
