@@ -194,6 +194,19 @@ class DashboardRendererTests(unittest.TestCase):
         for section in main["sections"][1:4]:
             self.assertEqual(section["cards"][0]["type"], "custom:wattnav-charger-card")
 
+    def test_planner_and_diagnostics_cards_explicitly_fill_their_sections(self):
+        dashboard = render_dashboard.dashboard_generator.render(config(3))
+        planner_view = next(view for view in dashboard["views"]
+                            if view["path"] == "wattnav-ev-quarters")
+        diagnostics_view = next(view for view in dashboard["views"]
+                                if view["path"] == "wattnav-ev-diagnostics")
+        planner = planner_view["sections"][0]["cards"][0]
+        diagnostics = diagnostics_view["sections"][0]["cards"][0]
+        self.assertEqual(planner["type"], "custom:wattnav-planner-card")
+        self.assertEqual(diagnostics["type"], "custom:wattnav-diagnostics-card")
+        self.assertEqual(planner["grid_options"], {"columns": "full", "rows": "auto"})
+        self.assertEqual(diagnostics["grid_options"], {"columns": "full", "rows": "auto"})
+
     def test_compact_charger_controls_use_short_labels_and_text_soc_fallback(self):
         dashboard = render_dashboard.dashboard_generator.render(config(1))
         main = dashboard["views"][0]

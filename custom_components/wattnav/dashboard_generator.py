@@ -132,6 +132,10 @@ def render(config):
     if planning and "plan" in planning:
         timeline = {"type": "custom:wattnav-planner-card", "plan": planning["plan"],
                     "budget": planning.get("budget"), "horizon": planning.get("horizon"),
+                    # A section spanning three view columns can have 36 grid
+                    # columns. The card default of 12 covers only one third;
+                    # "full" spans the section at any viewport width.
+                    "grid_options": {"columns": "full", "rows": "auto"},
                     "assignments": [{"charger_id": charger["charger_id"],
                                      "entity": charger.get("assignment")}
                                     for charger in chargers if charger.get("assignment")]}
@@ -228,6 +232,7 @@ def render(config):
                             "group": "load"})
     diagnostics_sections = ([{"type": "grid", "column_span": 3, "cards": [{
         "type": "custom:wattnav-diagnostics-card", "items": diagnostic_items,
+        "grid_options": {"columns": "full", "rows": "auto"},
     }]}] if diagnostic_items else [])
 
     views = [

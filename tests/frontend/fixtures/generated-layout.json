@@ -135,6 +135,10 @@
               "plan": "sensor.wattnav_plan",
               "budget": "sensor.wattnav_budget",
               "horizon": "sensor.wattnav_horizon",
+              "grid_options": {
+                "columns": "full",
+                "rows": "auto"
+              },
               "assignments": [
                 {
                   "charger_id": "fixture-1",
@@ -255,6 +259,10 @@
           "cards": [
             {
               "type": "custom:wattnav-diagnostics-card",
+              "grid_options": {
+                "columns": "full",
+                "rows": "auto"
+              },
               "items": [
                 {
                   "entity": "sensor.fixture_plan_quality",
