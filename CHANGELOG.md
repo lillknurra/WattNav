@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.9 - 2026-12-29 (experimental prerelease)
+
+- Use the latest valid reported state of charge for Volkswagen and Peugeot
+  in simulated charge plans, including readings without a measurement time.
+- Recalculate the same valid goal when a new reading arrives. Preserve
+  manual SOC as a time-limited fallback and show the current plan's SOC basis.
+- Resume a telemetry-backed goal after a temporary SOC gap if its
+  confirmation, assignment and charger connection are still valid.
+
 ## 0.3.8 - 2026-12-29 (experimental prerelease)
 
 - Generate planner and diagnostics cards with a width that fills the entire
