@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.11 - 2026-12-29 (experimental prerelease)
+
+- Keep an already confirmed simulated plan active while a configured Easee
+  pilot and compatible charger status remain unchanged. Actual power retains
+  its freshness rules.
+- Pause planning when its connection evidence is missing or conflicting, with
+  or without a configured Online source. Republishing old values does not
+  resume the plan. An observed unplug still requires a new confirmation.
+- Preserve the existing connection and freshness rules for chargers without
+  a configured pilot.
+
 ## 0.3.10 - 2026-12-29 (experimental prerelease)
 
 - Pause the simulated charge plan when Easee connection observations become

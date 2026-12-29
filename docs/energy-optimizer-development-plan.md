@@ -149,6 +149,8 @@ are unique across chargers, missing/conflicting assignments are explicit.
 No automatic identity, no charger controls, no Equalizer inputs or planning
 in this release; the next advisory milestone requires confirmed session
 association and source semantics before any schedule can rely on them.
+For the 0.3.11 exception for already confirmed plans with a configured pilot,
+see the [current planning guide](ev-advisory-sv.md#easee-anslutning-och-paus).
 
 0.2.1 adds an independent Equalizer entry: active import and export power
 separate, per-phase current and phase-neutral voltage from explicit Easee

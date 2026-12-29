@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.4, experimentell)
+# Simulerad laddplan (0.3.11, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -107,7 +107,8 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    avresetid för flexibelt mål över vald horisont. Endast hela kvartstider
    som slutar senast vid avresa planeras. Upprepa för övriga bilar.
 7. Bekräfta på nytt efter observerad frånkoppling, ändrad tilldelning,
-   omstart, osäker anslutning eller utgången bekräftelse. Manuellt bekräftade
+   omstart eller utgången bekräftelse. Vid osäker Easee-anslutning gäller
+   reglerna nedan. Manuellt bekräftade
    SOC-uppskattningar och gästbilar kräver förnyelse efter 45 minuter. För ett
    mål som följer rapporterad SOC gäller i stället målets bekräftelse under
    fortsatt observerad anslutning i upp till 48 timmar (eller avresetiden),
@@ -121,6 +122,29 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    gång; inga nya sessioner skapas automatiskt. Manuella SOC-värden återanvänds inte.
    Manuellt uppskattat behov avräknas **inte** automatiskt mot levererad energi.
    Ange kvarvarande gästenergi eller tid på nytt vid varje bekräftelse; ändra kvarvarande behov efter faktisk laddning.
+
+## Easee-anslutning och paus
+
+Med konfigurerat **Pilotläge** kan ett redan bekräftat mål fortsätta planeras
+med oförändrad pilot och förenlig laddboxstatus under en obruten anslutning,
+även efter tio minuter. Planerad effekt utgår från simuleringens gränser.
+Faktisk effekt bedöms separat och visas som okänd när observationen åldras.
+Källan **Online** är valfri. När den valts används den för tillgänglighet.
+Enbart Online kan aldrig bekräfta att bilen är inkopplad.
+
+Om pilot eller status saknas, signalerna motsäger varandra eller konfigurerad
+Online saknar aktuell tillgänglighet, pausas målet utan tilldelade laddkvartar.
+WattNav behåller målet och dess bekräftelsetid. Återupptagning bedöms mot det
+senaste observerade avbrottet. Med ett tidigare verifierat par krävs förändring
+av både status och pilot efter avbrottet. Gamla värden med nya HA-rapporttider
+häver inte pausen. Om underlaget fortfarande är osäkert kan du bekräfta målet
+på nytt när dashboarden åter visar aktuell anslutning.
+
+En observerad urkoppling kräver ny bekräftelse, även om boxen hinner rapportera
+återanslutning mellan två planberäkningar. För boxar utan valt Pilotläge gäller
+fortsatt färskhetskraven från 0.3.10. Ett rent åldersbortfall kan pausas och
+återupptas. Ett observerat offline- eller källbortfall kräver ny bekräftelse
+när boxen återkommer.
 
 ## Läs planen
 

@@ -26,7 +26,7 @@ the link above. A GitHub connection in Marketplace is required for custom source
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
 release tag explicitly, not a commit SHA. For this experimental update, select
-tag 0.3.10 once it is available in Marketplace. If already installed from
+tag 0.3.11 once it is available in Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
 prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
@@ -88,9 +88,14 @@ Direct end-user API access is [available on request](https://developer.groupe-ps
 Assignment persists locally across restart; it is **manual intent, not proof
 of physical identity**. Verify/change it every time a vehicle connects.
 It does not change vehicle telemetry or calculate a charge schedule.
-WattNav reads HA's cache every 30 seconds; reports older than 10 minutes,
-unknown units, conflicting plug status or offline states cannot establish
-a live signal. HA's report timestamp is not the physical measurement time.
+WattNav reads HA's cache every 30 seconds. Live observations age out after
+10 minutes, and HA's report timestamp is separate from the physical measurement
+time. For an already confirmed simulated goal, unchanged Pilot Mode and
+compatible charger Status can keep planning active while the connection
+evidence remains uninterrupted. Actual power still ages out. Missing or
+conflicting evidence pauses the plan until the connection can be verified
+again. Online reports availability. See the [planning guide](docs/ev-advisory-sv.md)
+for recovery and reconfirmation rules.
 Status and power remain distinct: reported charging is not proof of energy
 flow, and session energy is not a lifetime meter. If a selected entity is
 renamed or removed, use Configure → Change source entities to update it. No commands, new
