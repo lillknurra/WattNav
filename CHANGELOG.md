@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.10 - 2026-12-29 (experimental prerelease)
+
+- Pause the simulated charge plan when Easee connection observations become
+  stale. Resume the same confirmed goal when current observations again
+  confirm the connection.
+- Require a new confirmation after an observed unplug, even if the charger
+  reconnects before the next plan calculation.
+- Show the pause reason in the WattNav dashboard.
+
 ## 0.3.9 - 2026-12-29 (experimental prerelease)
 
 - Use the latest valid reported state of charge for Volkswagen and Peugeot
