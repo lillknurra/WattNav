@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.11, experimentell prerelease)
+# WattNav-dashboard (v0.3.12, experimentell prerelease)
 
-WattNav 0.3.11 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.12 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -67,10 +67,14 @@ planenergi, kostnad och beräknat sluttillfälle endast när backend har underla
 **Ändra mål** visar WattNavs lokala utkast igen; **Bekräfta laddmål** ersätter
 det bekräftade målet. Med valt Easee-pilotläge kan oförändrad pilot och
 förenlig status fortsätta bära ett bekräftat mål under en obruten anslutning.
-Kortets faktiska effekt och anslutningsvisning har kvar sina regler för
-observationsålder. De kan visa **Okänd** medan det bekräftade målet fortfarande
-har simulerade laddkvartar. Vid bortfall eller motstridiga signaler visar kortet
-att målet finns kvar och väntar på aktuella Easee-värden. Se
+Kortet visar **Anslutning: Inkopplad** när WattNav fortfarande bedömer
+anslutningen som giltig för den aktuella tilldelningen. Det gäller även om
+planen saknar tilldelade laddkvartar eller **Faktisk laddeffekt** visas som
+**Okänd** på grund av en gammal effektobservation. En rapporterad urkoppling
+visas direkt som **Urkopplad**. Under **Byter fordon …** visas **Okänd** för
+anslutningen medan kortet väntar på bekräftelsen av bilbytet, om ingen
+urkoppling rapporteras. När anslutningsunderlaget faller bort eller signalerna
+motsäger varandra kan målet ligga kvar och vänta på aktuella Easee-värden. Se
 [reglerna för paus och återupptagning](ev-advisory-sv.md#easee-anslutning-och-paus).
 **Ta bort mål** tar bara bort WattNavs lokala mål. Faktisk rapporterad
 laddning och simulerad plan hålls isär. Ingen fysisk start-, paus-, godkänn-
@@ -210,7 +214,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.11: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.12: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
@@ -234,9 +238,9 @@ körningen täcker en realistisk treboxarsvy vid 390/768/1280/1920 px i ljust oc
 mörkt tema. Ett separat sju-boxars tillståndsprov omfattar urkopplad, gästbil,
 schemalagd väntan, faktisk laddning, paus, uppnått mål, fel, partiell plan och
 saknad SOC. Tester omfattar även negativt pris/prisglapp, layout, tangentbord,
-fokus, tjänstefel, uppdatering under redigering, tilldelningsbyte samt ikoner i
-16/24/48 px. Skärmbilderna är faktiska webbläsarrenderingar; de åtta
-treboxarsbilderna nedan är **föreslagna visuella baslinjer för ägargranskning**,
+fokus, tjänstefel, uppdatering under redigering, fördröjt fordonsbyte med
+urkoppling under väntan samt ikoner i 16/24/48 px. Skärmbilderna kommer från
+Chromium. De åtta treboxarsbilderna nedan är **föreslagna visuella baslinjer för ägargranskning**,
 inte slutligt ägargodkända bilder:
 
 | Bredd | Ljust | Mörkt |
