@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.8 - 2026-12-29 (experimental prerelease)
+
+- Generate planner and diagnostics cards with a width that fills the entire
+  Home Assistant section, including on desktop when a section spans three
+  view columns.
+- Keep existing saved dashboards intact. To use the generated layout, create
+  a separate dashboard or set the two existing cards to full width.
+
 ## 0.3.7 - 2026-12-29 (experimental prerelease)
 
 - Keep vehicle data visible after a dashboard reload when the charging strategy
