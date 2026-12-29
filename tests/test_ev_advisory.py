@@ -1,4 +1,5 @@
 """HA-independent adapter/regression cases; all data synthetic."""
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import types
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
+sys.path.insert(0, str(ROOT / "providers"))
 package = types.ModuleType("offline_ev_advisory")
 package.__path__ = [str(ROOT)]
 sys.modules[package.__name__] = package
@@ -17,6 +19,29 @@ from offline_ev_advisory.energy.ev_inputs import (
 from offline_ev_advisory.energy.ev_runtime import simulate, display_attributes, redacted
 from offline_ev_advisory.providers.easee.model import ChargerSnapshot, Observation
 from offline_ev_advisory.providers.volkswagen.model import Snapshot, Reading
+from volkswagen.client import Reader
+
+
+class SyntheticDatasetClient:
+    """Minimal dataset transport for exercising Reader.refresh end to end."""
+    def __init__(self):
+        self.datasets = []
+        self.payloads = {}
+        self.downloads = []
+
+    async def async_get_metadata(self, _vin):
+        return {"Identifier": "synthetic-id"}
+
+    async def async_list_datasets(self, _vin, _identifier):
+        return self.datasets
+
+    async def async_download_dataset_raw(self, _vin, _identifier, name):
+        self.downloads.append(name)
+        return self.payloads[name]
+
+    @staticmethod
+    def parse_dataset_zip(payload, _name):
+        return payload
 
 UTC = timezone.utc
 NOW = datetime(2027, 1, 15, 0, 0, tzinfo=UTC)
@@ -35,9 +60,12 @@ def charger(key, vehicle="guest", plugged=True, seen=NOW):
     return entry(key, "easee", options={"assignment": vehicle}, snapshot=snapshot)
 
 
-def vehicle(key, source="field_timestamp", measured_at=NOW):
-    return entry(key, "volkswagen", snapshot=Snapshot("data_received", readings={
-        "soc": Reading(50, measured_at, source), "target_soc": Reading(80, measured_at, source)}))
+def vehicle(key, source="field_timestamp", measured_at=NOW, value=50,
+            observed_at=None, reported_at=None, provider="volkswagen"):
+    return entry(key, provider, snapshot=Snapshot("data_received", readings={
+        "soc": Reading(value, measured_at, source, observed_at=observed_at,
+                       reported_at=reported_at),
+        "target_soc": Reading(80, measured_at, source)}))
 
 
 def settings(fmt="explicit", site_kw=4):
@@ -45,10 +73,13 @@ def settings(fmt="explicit", site_kw=4):
                               "site_kw": site_kw, "horizon_hours": 24}, "Europe/Stockholm")
 
 
-def price_state(fmt="explicit", unit="SEK/kWh", observed=NOW, n=8):
+def price_state(fmt="explicit", unit="SEK/kWh", observed=NOW, n=8, base=NOW):
+    base = base.replace(minute=base.minute // 15 * 15, second=0, microsecond=0)
+    if base < observed:
+        base += timedelta(minutes=15)
     rows = []
     for i in range(n):
-        start = NOW + timedelta(minutes=15*i)
+        start = base + timedelta(minutes=15*i)
         end = start + timedelta(minutes=15)
         row = {"start": start.isoformat(), "end": end.isoformat()}
         row.update({"spot_sek_kwh": i/10, "buy_sek_kwh": i/10 + 1} if fmt=="explicit" else {"value": i/10})
@@ -133,6 +164,281 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(known_need(goal, v, NOW), (None, "soc_unconfirmed"))
         goal = validate_goal(known_input(manual_soc=40), c, [c,v], NOW, True)
         self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
+
+    def test_vw_reported_soc_without_measurement_time_confirms_and_plans(self):
+        v = vehicle("V", "unknown", None, reported_at=NOW - timedelta(minutes=46))
+        c = charger("A", "V")
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        self.assertEqual(goal["confirmation_basis"], "reported_soc")
+        self.assertIsNone(goal["manual_soc"])
+        result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
+        detail = result.details[0]
+        self.assertEqual(detail["status"], "reported_soc")
+        self.assertEqual(detail["soc_quality"], "unknown_timestamp")
+        self.assertIsNone(detail["soc_measured_at"])
+        self.assertEqual(detail["soc_reported_at"], (NOW-timedelta(minutes=46)).isoformat())
+        self.assertAlmostEqual(detail["required_kwh"], 5)
+
+    def test_stellantis_ha_soc_without_measurement_time_uses_existing_adapter(self):
+        from offline_ev_advisory.providers.stellantis.model import normalize_state
+        seen = NOW - timedelta(minutes=50)
+        state = types.SimpleNamespace(state="50", attributes={"unit_of_measurement": "%"},
+                                      last_updated=seen)
+        reading = normalize_state("soc", state, NOW)
+        self.assertEqual(reading.source, "ha_observation")
+        self.assertIsNone(reading.measured_at)
+        self.assertEqual(reading.observed_at, seen)
+        v = entry("P", "stellantis", snapshot=Snapshot("data_received", readings={"soc": reading},
+                                                         dataset_time=seen))
+        c = charger("A", "P")
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        self.assertEqual(goal["confirmation_basis"], "reported_soc")
+        result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
+        self.assertEqual(result.details[0]["soc_quality"], "unknown_timestamp")
+        self.assertAlmostEqual(result.details[0]["required_kwh"], 5)
+
+    def test_vw_reader_new_untimestamped_soc_updates_existing_confirmed_plan(self):
+        client = SyntheticDatasetClient()
+        reader = Reader(client, "WVWZZZ1KZAW000001")
+        first_at, second_at, empty_at = NOW, NOW + timedelta(minutes=1), NOW + timedelta(minutes=2)
+        client.datasets = [{"name": "first.zip", "createdOn": first_at.isoformat()}]
+        client.payloads["first.zip"] = {"Data": [{
+            "key": "506cb83e-f99f-3af3-bbeb-0429b69a78d9",
+            "dataFieldName": "battery_state_report.soc", "value": "50",
+            "timestampUtc": first_at.isoformat(),
+        }]}
+        first = asyncio.run(reader.refresh())
+        c, v = charger("A", "V"), entry("V", "volkswagen", snapshot=first)
+        goal = validate_goal(known_input(), c, [c, v], first_at, True)
+        confirmed_at = goal["confirmed_at"]
+        initial = simulate([c, v], {"A": goal}, settings(),
+                           price_state(observed=first_at, base=first_at), first_at)
+        self.assertAlmostEqual(initial.details[0]["required_kwh"], 5)
+
+        client.datasets.append({"name": "second.zip", "createdOn": second_at.isoformat()})
+        client.payloads["second.zip"] = {"Data": [{
+            "key": "506cb83e-f99f-3af3-bbeb-0429b69a78d9",
+            "dataFieldName": "battery_state_report.soc", "value": "55",
+        }, {"dataFieldName": "car_captured_time",
+            "value": (first_at - timedelta(minutes=1)).isoformat()}]}
+        second = asyncio.run(reader.refresh())
+        self.assertEqual(second.readings["soc"].value, 55)
+        self.assertEqual(second.readings["soc"].measured_at, first_at - timedelta(minutes=1))
+        self.assertEqual(second.readings["soc"].source, "report_timestamp")
+        self.assertEqual(second.readings["soc"].quality(second_at), "estimated_timestamp")
+        self.assertEqual(second.readings["soc"].reported_at, second_at)
+        v.runtime_data.data = second
+        updated = simulate([charger("A", "V", seen=second_at), v], {"A": goal}, settings(),
+                           price_state(observed=second_at, base=second_at), second_at)
+        self.assertEqual(goal["confirmed_at"], confirmed_at)
+        self.assertAlmostEqual(updated.details[0]["required_kwh"], 2.5)
+
+        repeated = asyncio.run(reader.refresh())
+        self.assertEqual(repeated.readings["soc"].reported_at, second_at)
+        self.assertEqual(client.downloads, ["first.zip", "second.zip"])
+        client.datasets.append({"name": "no-soc.zip", "createdOn": empty_at.isoformat()})
+        client.payloads["no-soc.zip"] = {"Data": []}
+        missing_soc_delivery = asyncio.run(reader.refresh())
+        self.assertEqual(missing_soc_delivery.readings["soc"].value, 55)
+        self.assertEqual(missing_soc_delivery.readings["soc"].reported_at, second_at)
+
+    def test_vw_reader_rejects_verifiably_older_soc_measurement(self):
+        client = SyntheticDatasetClient()
+        reader = Reader(client, "WVWZZZ1KZAW000001")
+        client.datasets = [{"name": "first.zip", "createdOn": NOW.isoformat()}]
+        client.payloads["first.zip"] = {"Data": [{
+            "key": "506cb83e-f99f-3af3-bbeb-0429b69a78d9",
+            "dataFieldName": "battery_state_report.soc", "value": "50",
+            "timestampUtc": NOW.isoformat(),
+        }]}
+        first = asyncio.run(reader.refresh())
+        client.datasets.append({"name": "new-delivery.zip",
+                                "createdOn": (NOW + timedelta(minutes=1)).isoformat()})
+        client.payloads["new-delivery.zip"] = {"Data": [{
+            "key": "506cb83e-f99f-3af3-bbeb-0429b69a78d9",
+            "dataFieldName": "battery_state_report.soc", "value": "40",
+            "timestampUtc": (NOW - timedelta(minutes=1)).isoformat(),
+        }]}
+        result = asyncio.run(reader.refresh())
+        self.assertEqual(result.readings["soc"].value, 50)
+        self.assertEqual(result.readings["soc"].measured_at, first.readings["soc"].measured_at)
+        self.assertEqual(result.readings["soc"].source, "field_timestamp")
+
+    def test_stellantis_soc_gap_pauses_and_resumes_same_goal_past_45_minutes(self):
+        from offline_ev_advisory.providers.stellantis.model import normalize_state
+
+        def stellantis_vehicle(value, observed):
+            state = (types.SimpleNamespace(state=str(value),
+                                           attributes={"unit_of_measurement": "%"},
+                                           last_updated=observed) if value is not None else None)
+            reading = normalize_state("soc", state, observed) if state else None
+            readings = {"soc": reading} if reading else {}
+            return entry("P", "stellantis", snapshot=Snapshot(
+                "data_received" if readings else "waiting_for_data", readings=readings,
+                dataset_time=observed))
+
+        c, v = charger("A", "P"), stellantis_vehicle(50, NOW)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        confirmed_at = goal["confirmed_at"]
+        invalidated = set()
+
+        for missing_at, returned_at, value in (
+            (NOW + timedelta(minutes=10), NOW + timedelta(minutes=12), 55),
+            (NOW + timedelta(minutes=46), NOW + timedelta(minutes=47), 40),
+        ):
+            v.runtime_data.data = stellantis_vehicle(None, missing_at).runtime_data.data
+            paused = simulate([charger("A", "P", seen=missing_at), v], {"A": goal}, settings(),
+                              price_state(observed=missing_at, base=missing_at), missing_at,
+                              invalidated)
+            self.assertEqual(paused.details[0]["status"], "soc_unconfirmed")
+            self.assertIsNone(paused.details[0]["required_kwh"])
+            self.assertNotIn(("A", confirmed_at), invalidated)
+
+            v.runtime_data.data = stellantis_vehicle(value, returned_at).runtime_data.data
+            resumed = simulate([charger("A", "P", seen=returned_at), v], {"A": goal}, settings(),
+                               price_state(observed=returned_at, base=returned_at), returned_at,
+                               invalidated)
+            self.assertEqual(goal["confirmed_at"], confirmed_at)
+            self.assertEqual(resumed.details[0]["status"], "reported_soc")
+            self.assertAlmostEqual(resumed.details[0]["required_kwh"], (60-value)*.5)
+
+    def test_measured_goal_ignores_expired_manual_backup_during_soc_gap(self):
+        c, v = charger("A", "V"), vehicle("V", "field_timestamp", NOW, value=50)
+        goal = validate_goal(known_input(manual_soc=40), c, [c, v], NOW, True)
+        self.assertEqual(goal["confirmation_basis"], "measured")
+        self.assertEqual(goal["manual_soc"], 40)
+        confirmed_at = goal["confirmed_at"]
+        invalidated = set()
+
+        backup_at = NOW + timedelta(minutes=44)
+        v.runtime_data.data = Snapshot("waiting_for_data", readings={})
+        backup = simulate([charger("A", "V", seen=backup_at), v], {"A": goal}, settings(),
+                          price_state(observed=backup_at, base=backup_at), backup_at,
+                          invalidated)
+        self.assertEqual(backup.details[0]["status"], "manual_estimate")
+        self.assertAlmostEqual(backup.details[0]["required_kwh"], 10)
+
+        missing_at = NOW + timedelta(minutes=46)
+        paused = simulate([charger("A", "V", seen=missing_at), v], {"A": goal}, settings(),
+                          price_state(observed=missing_at, base=missing_at), missing_at,
+                          invalidated)
+        self.assertEqual(paused.details[0]["status"], "soc_unconfirmed")
+        self.assertIsNone(paused.details[0]["required_kwh"])
+        self.assertNotIn(("A", confirmed_at), invalidated)
+
+        returned_at = NOW + timedelta(minutes=47)
+        v.runtime_data.data = vehicle("V", "field_timestamp", returned_at,
+                                      value=55).runtime_data.data
+        resumed = simulate([charger("A", "V", seen=returned_at), v], {"A": goal}, settings(),
+                           price_state(observed=returned_at, base=returned_at), returned_at,
+                           invalidated)
+        self.assertEqual(goal["confirmed_at"], confirmed_at)
+        self.assertEqual(resumed.details[0]["status"], "measured")
+        self.assertAlmostEqual(resumed.details[0]["required_kwh"], 2.5)
+
+    def test_reported_soc_recalculates_both_directions_without_reconfirmation(self):
+        c = charger("A", "V")
+        v = vehicle("V", "unknown", None, value=50, reported_at=NOW)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        confirmed_at = goal["confirmed_at"]
+        for offset, value, expected in ((46, 55, 2.5), (60, 40, 10)):
+            now = NOW + timedelta(minutes=offset)
+            refreshed = charger("A", "V", seen=now)
+            v.runtime_data.data = vehicle("V", "unknown", None, value=value,
+                                           reported_at=now).runtime_data.data
+            result = simulate([refreshed, v], {"A": goal}, settings(),
+                              price_state(observed=now, base=now), now)
+            self.assertEqual(goal["confirmed_at"], confirmed_at)
+            self.assertAlmostEqual(result.details[0]["required_kwh"], expected)
+            self.assertEqual(result.details[0]["status"], "reported_soc")
+
+    def test_manual_soc_is_fallback_then_reported_soc_takes_precedence(self):
+        c = charger("A", "V")
+        v = vehicle("V", "unknown", None)
+        goal = validate_goal(known_input(manual_soc=40),
+                             c, [c, v], NOW, True)
+        self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
+        later = NOW + timedelta(minutes=46)
+        c = charger("A", "V", seen=later)
+        v.runtime_data.data = vehicle("V", "unknown", None, value=55,
+                                      reported_at=later).runtime_data.data
+        result = simulate([c, v], {"A": goal}, settings(),
+                          price_state(observed=later, base=later), later)
+        self.assertEqual(result.details[0]["status"], "reported_soc")
+        self.assertAlmostEqual(result.details[0]["required_kwh"], 2.5)
+
+    def test_reported_soc_validity_rejects_bad_or_expired_values(self):
+        c = charger("A", "V")
+        for bad in (vehicle("V", "unknown", None, value=101, reported_at=NOW),
+                    vehicle("V", "unknown", None, value=50,
+                            reported_at=NOW-timedelta(hours=49)),
+                    vehicle("V", "unknown", None, value=50,
+                            reported_at=NOW+timedelta(minutes=3)),
+                    entry("V", "volkswagen", snapshot=Snapshot("data_received", readings={
+                        "soc": Reading(None, None, "unknown", ambiguous=True,
+                                       reported_at=NOW)}))):
+            with self.subTest(reading=bad.runtime_data.data.readings.get("soc")):
+                with self.assertRaises(GoalValidationError) as rejected:
+                    validate_goal(known_input(), c,
+                                  [c, bad], NOW, True)
+                self.assertEqual(rejected.exception.reason, "missing_soc")
+
+    def test_stale_measurement_quality_is_preserved_while_report_remains_valid(self):
+        measured_at = NOW - timedelta(minutes=46)
+        c = charger("A", "V")
+        v = vehicle("V", "field_timestamp", measured_at, reported_at=measured_at)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
+        self.assertEqual(result.details[0]["status"], "reported_soc")
+        self.assertEqual(result.details[0]["soc_quality"], "stale")
+        self.assertEqual(result.details[0]["soc_measured_at"], measured_at.isoformat())
+
+    def test_goal_resumes_after_soc_gap_without_reconfirming(self):
+        c = charger("A", "V")
+        v = vehicle("V", "unknown", None, reported_at=NOW)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        invalidated = set()
+        later = NOW + timedelta(minutes=10)
+        missing = vehicle("V", "unknown", None)
+        result = simulate([charger("A", "V", seen=later), missing], {"A": goal},
+                          settings(), price_state(observed=later, base=later), later, invalidated)
+        self.assertEqual(result.details[0]["status"], "soc_unconfirmed")
+        returned = vehicle("V", "unknown", None, value=45, reported_at=later+timedelta(minutes=1))
+        next_time = later + timedelta(minutes=2)
+        result = simulate([charger("A", "V", seen=next_time), returned], {"A": goal},
+                          settings(), price_state(observed=next_time, base=next_time),
+                          next_time, invalidated)
+        self.assertEqual(result.details[0]["status"], "reported_soc")
+        self.assertAlmostEqual(result.details[0]["required_kwh"], 7.5)
+        self.assertNotIn(("A", goal["confirmed_at"]), invalidated)
+
+    def test_reported_soc_at_target_is_not_claimed_as_verified(self):
+        c = charger("A", "V")
+        v = vehicle("V", "unknown", None, value=60, reported_at=NOW)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        summary = display_attributes(simulate([c, v], {"A": goal}, settings(),
+                                               price_state(n=0), NOW))["goal_summary"][0]
+        self.assertEqual(summary["status"], "reported_soc")
+        self.assertEqual(summary["plan_outcome"], "already_satisfied")
+        self.assertEqual(summary["planned_kwh"], 0)
+        self.assertEqual(summary["soc_quality"], "unknown_timestamp")
+
+    def test_soc_measurement_at_decision_time_is_fresh_but_future_is_not_satisfied(self):
+        c, v = charger("A", "V"), vehicle("V", "field_timestamp", NOW, value=60)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        exact = simulate([c, v], {"A": goal}, settings(), price_state(n=0), NOW)
+        exact_summary = display_attributes(exact)["goal_summary"][0]
+        self.assertEqual(exact.details[0]["status"], "measured")
+        self.assertEqual(exact_summary["plan_outcome"], "already_satisfied")
+
+        future = NOW + timedelta(minutes=1)
+        future_reading = Reading(60, future, "field_timestamp", reported_at=NOW)
+        self.assertEqual(future_reading.quality(NOW), "fresh")
+        v.runtime_data.data = Snapshot("data_received", readings={"soc": future_reading})
+        later = simulate([c, v], {"A": goal}, settings(), price_state(n=0), NOW)
+        later_summary = display_attributes(later)["goal_summary"][0]
+        self.assertEqual(later.details[0]["status"], "soc_unconfirmed")
+        self.assertNotEqual(later_summary["plan_outcome"], "already_satisfied")
 
     def test_goal_validation_exposes_stable_non_sensitive_reasons(self):
         v, c = vehicle("V", "ha_observation", None), charger("A", "V")
@@ -285,7 +591,7 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 local_departure(value, "America/New_York")
 
-    def test_measured_same_session_remains_valid_but_manual_expires(self):
+    def test_measured_same_session_pauses_on_missing_soc_then_resumes(self):
         v, c = vehicle("V"), charger("A", "V")
         goal = validate_goal(known_input(manual_soc=50), c, [c,v], NOW, True)
         later = NOW + timedelta(minutes=46)
@@ -296,13 +602,27 @@ class AdapterTests(unittest.TestCase):
         unknown = vehicle("V", "ha_observation", None)
         expiry_latch = set()
         result = simulate([c,unknown], {"A":goal}, settings(), price_state(observed=later), later, expiry_latch)
-        self.assertEqual(result.details[0]["status"], "confirmation_expired")
+        self.assertEqual(result.details[0]["status"], "soc_unconfirmed")
         resumed = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later, expiry_latch)
-        self.assertEqual(resumed.details[0]["status"], "reconfirm_connection")
+        self.assertEqual(resumed.details[0]["status"], "measured")
+        self.assertNotIn(("A", goal["confirmed_at"]), expiry_latch)
         invalidated = set()
         simulate([charger("A", "V", plugged=False, seen=later),fresh], {"A":goal}, settings(), None, later, invalidated)
         result = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later, invalidated)
         self.assertEqual(result.details[0]["status"], "reconfirm_connection")
+
+    def test_manual_soc_45_minute_boundary_is_unchanged(self):
+        c = charger("A", "V")
+        v = vehicle("V", "ha_observation", None)
+        goal = validate_goal(known_input(manual_soc=40), c, [c, v], NOW, True)
+        at_limit = NOW + timedelta(minutes=45)
+        result = simulate([charger("A", "V", seen=at_limit), v], {"A": goal}, settings(),
+                          price_state(observed=at_limit), at_limit)
+        self.assertEqual(result.details[0]["status"], "manual_estimate")
+        after_limit = NOW + timedelta(minutes=46)
+        result = simulate([charger("A", "V", seen=after_limit), v], {"A": goal}, settings(),
+                          price_state(observed=after_limit), after_limit)
+        self.assertEqual(result.details[0]["status"], "confirmation_expired")
 
     def test_native_horizon_and_summary_with_no_goals(self):
         h = price_horizon(price_state(), settings(), NOW)

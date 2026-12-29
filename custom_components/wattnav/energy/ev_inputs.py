@@ -10,6 +10,7 @@ from ..providers.easee.model import assignment_state, CONNECTED
 UTC = timezone.utc
 CONFIRM_AGE = timedelta(minutes=45)
 MEASURED_SESSION_AGE = timedelta(hours=48)
+REPORTED_SOC_MAX_AGE = MEASURED_SESSION_AGE
 PRICE_AGE = timedelta(hours=48)
 MAX_GOALS = 12
 
@@ -210,6 +211,69 @@ def vehicle_limit(vehicle, now):
     return None
 
 
+def select_reported_soc(vehicle, now):
+    """Select a valid last-reported SOC without promoting it to fresh data.
+
+    Measurement time is preferred when present. Otherwise use the provider's
+    report/HA observation time, never the current coordinator check time.
+    """
+    snapshot = runtime_snapshot(vehicle)
+    reading = snapshot.readings.get("soc") if snapshot else None
+    if reading is None or reading.value is None or reading.ambiguous:
+        return None
+    # The shared provider quality helper tolerates small future skew for
+    # non-planning observations. A future SOC measurement cannot drive a plan.
+    if reading.measured_at is not None and reading.measured_at > now:
+        return None
+    try:
+        value = bounded(reading.value, 0, 100)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    quality = reading.quality(now)
+    if quality in {"ambiguous", "invalid_timestamp", "missing"}:
+        return None
+    reported_at = (getattr(reading, "reported_at", None)
+                   or reading.observed_at
+                   or (snapshot.dataset_time if reading.source != "last_known" else None))
+    anchor = reading.measured_at or reported_at
+    if anchor is None:
+        return None
+    age = now - anchor
+    if age < timedelta(minutes=-2) or age > REPORTED_SOC_MAX_AGE:
+        return None
+    return {"value": value, "quality": quality, "reading": reading,
+            "reported_at": reported_at}
+
+
+def select_planning_soc(goal, vehicle, now):
+    """Shared source-selection rule for confirmation and each plan refresh."""
+    reported = select_reported_soc(vehicle, now)
+    if reported is not None:
+        reading = reported["reading"]
+        basis = "measured" if reported["quality"] == "fresh" else "reported_soc"
+        return {"value": reported["value"], "basis": basis,
+                "quality": reported["quality"],
+                "measured_at": reading.measured_at,
+                "reported_at": reported["reported_at"],
+                "timestamp_source": reading.source}
+    manual = goal.get("manual_soc")
+    telemetry_confirmed = goal.get("confirmation_basis") in {"measured", "reported_soc"}
+    manual_fallback_valid = True
+    if telemetry_confirmed:
+        confirmed_at = iso_time(goal.get("confirmed_at"))
+        manual_fallback_valid = (confirmed_at is not None
+                                 and timedelta(0) <= now - confirmed_at <= CONFIRM_AGE)
+    if manual is not None and manual_fallback_valid:
+        try:
+            return {"value": bounded(manual, 0, 100), "basis": "manual_estimate",
+                    "quality": "manual_estimate", "measured_at": None,
+                    "reported_at": None, "timestamp_source": "manual"}
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return {"value": None, "basis": "soc_unconfirmed", "quality": "missing",
+            "measured_at": None, "reported_at": None, "timestamp_source": None}
+
+
 def validate_goal(data, charger, entries, now, known, market_zone=None,
                   assignment=None, assignment_generation=0, assignments=None):
     """Confirm manual intent only for currently observed connection."""
@@ -271,21 +335,10 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
             raise ChargeLimitError("Vehicle charge limit")
         goal.update(capacity_kwh=capacity, efficiency_pct=efficiency*100,
                     target_pct=target, manual_soc=soc)
-        snapshot = runtime_snapshot(vehicle)
-        reading = snapshot.readings.get("soc") if snapshot else None
-        measured_fresh = (reading is not None and reading.quality(now) == "fresh"
-                          and reading.measured_at <= now and reading.value is not None)
-        if measured_fresh:
-            goal["confirmation_basis"] = "measured"
-            # A manual value entered alongside fresh telemetry must not be
-            # retained and later mistaken for a fresh measurement.
-            goal["manual_soc"] = None
-        elif soc is not None:
-            goal["confirmation_basis"] = "manual_estimate"
-        else:
-            goal["confirmation_basis"] = "unknown"
-            if explicit_strategy is not None:
-                raise GoalValidationError("missing_soc")
+        selected_soc = select_planning_soc(goal, vehicle, now)
+        if selected_soc["value"] is None:
+            raise GoalValidationError("missing_soc")
+        goal["confirmation_basis"] = selected_soc["basis"]
     else:
         mode = data["guest_mode"]
         if mode not in {"energy", "duration"}:
@@ -296,29 +349,10 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
 
 
 def known_need(goal, vehicle, now):
-    snapshot = runtime_snapshot(vehicle)
-    reading = snapshot.readings.get("soc") if snapshot else None
-    basis = goal.get("confirmation_basis")
-    measured = (reading is not None and reading.quality(now) == "fresh"
-                and reading.measured_at <= now and reading.value is not None)
-    if basis == "manual_estimate":
-        if goal.get("manual_soc") is None:
-            return None, "soc_unconfirmed"
-        soc = bounded(goal["manual_soc"], 0, 100)
-        quality = "manual_estimate"
-    elif basis == "measured":
-        if not measured:
-            return None, "soc_unconfirmed"
-        soc = bounded(reading.value, 0, 100)
-        quality = "measured"
-    elif measured:
-        soc = bounded(reading.value, 0, 100)
-        quality = "measured"
-    elif goal.get("manual_soc") is not None:
-        soc = bounded(goal["manual_soc"], 0, 100)
-        quality = "manual_estimate"
-    else:
+    selected = select_planning_soc(goal, vehicle, now)
+    if selected["value"] is None:
         return None, "soc_unconfirmed"
+    soc, quality = selected["value"], selected["basis"]
     limit = vehicle_limit(vehicle, now)
     if limit is not None and goal["target_pct"] > limit:
         return None, "charge_limit"
@@ -417,8 +451,8 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             continue
         confirmed = iso_time(goal["confirmed_at"])
         age = now - confirmed
-        # A fresh measured SOC can support the same observed connection without
-        # recurring manual input. Never extend a manual estimate or guest goal.
+        # A reported vehicle SOC can support the same observed connection;
+        # manual estimates and guest goals retain their shorter confirmation.
         if not timedelta(0) <= age <= MEASURED_SESSION_AGE:
             invalidated.add(token)
             detail["status"] = "confirmation_expired"
@@ -429,10 +463,25 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             continue
         if status == "known":
             need, quality = known_need(goal, vehicles[goal["assignment"]], now)
+            selected_soc = select_planning_soc(goal, vehicles[goal["assignment"]], now)
+            detail.update(soc_basis=selected_soc["basis"],
+                          soc_quality=selected_soc["quality"],
+                          soc_measured_at=(selected_soc["measured_at"].isoformat()
+                                           if selected_soc["measured_at"] else None),
+                          soc_reported_at=(selected_soc["reported_at"].isoformat()
+                                           if selected_soc["reported_at"] else None),
+                          soc_timestamp_source=selected_soc["timestamp_source"])
         else:
             need = goal["guest_amount"] * goal["max_kw"] if goal["guest_mode"] == "duration" else goal["guest_amount"]
             quality = "manual_estimate"
-        if age > CONFIRM_AGE and quality != "measured":
+        # A telemetry-confirmed goal may wait through a temporary SOC gap
+        # without turning the missing value into an estimate or invalidating
+        # the owner's confirmation. Manual estimates and guest goals still
+        # expire after CONFIRM_AGE.
+        awaiting_telemetry = (status == "known" and quality == "soc_unconfirmed"
+                              and goal.get("confirmation_basis") in {"measured", "reported_soc"})
+        if (age > CONFIRM_AGE and quality not in {"measured", "reported_soc"}
+                and not awaiting_telemetry):
             invalidated.add(token)
             detail["status"] = "confirmation_expired"
             continue

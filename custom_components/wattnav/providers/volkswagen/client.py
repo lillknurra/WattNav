@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timezone
 import re
 
@@ -115,6 +116,8 @@ class Reader:
                 inventory, truncated = inspect_field_inventory(payload)
                 return readings, inventory, truncated
             readings, inventory, truncated = await asyncio.to_thread(decode)
+            readings = {key: replace(reading, reported_at=created)
+                        for key, reading in readings.items()}
             merged = merge_readings(self.snapshot.readings, readings)
             self.last_file = name
             self.last_data_status = "data_received" if readings else "no_supported_fields"

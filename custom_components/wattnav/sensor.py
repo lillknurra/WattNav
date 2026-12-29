@@ -125,6 +125,7 @@ class TelemetrySensor(EnergyEntity, SensorEntity):
             "measured_at": r.measured_at.isoformat() if r.measured_at else None,
             "timestamp_source": r.source,
             "observed_at": r.observed_at.isoformat() if r.observed_at else None,
+            "reported_at": r.reported_at.isoformat() if r.reported_at else None,
             "dataset_time": (
                 self.coordinator.data.dataset_time.isoformat()
                 if self.coordinator.data.dataset_time and r.source != "ha_observation" else None

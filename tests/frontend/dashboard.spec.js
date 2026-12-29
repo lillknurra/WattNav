@@ -610,6 +610,87 @@ test("distinguishes measured, manual, stale and guest already-satisfied goals", 
   await expect(guest).toContainText("Gästbilens energimål uppnått i simuleringen");
 });
 
+test("follows the current SOC basis after a manually confirmed goal is recalculated", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "manual_estimate", confirmation_basis: "manual_estimate" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, confirmation_basis: "manual_estimate", soc_basis: "manual_estimate",
+        plan_outcome: "already_satisfied", planned_kwh: 0, unmet_kwh: 0 } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Planen använder manuellt uppskattad SOC");
+  await expect(card).toContainText("Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC");
+
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "measured", confirmation_basis: "manual_estimate" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, confirmation_basis: "manual_estimate", soc_basis: "measured", soc_quality: "fresh",
+        soc_measured_at: "2027-03-27T23:59:00Z", plan_outcome: "already_satisfied",
+        planned_kwh: 0, unmet_kwh: 0 } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Planen använder färskt uppmätt SOC");
+  await expect(card).toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).not.toContainText("manuellt angiven SOC");
+  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
+});
+
+test("latest reported SOC can yield zero planned energy without claiming verified achievement", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "reported_soc", confirmation_basis: "reported_soc" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "reported_soc", soc_basis: "reported_soc",
+        soc_quality: "unknown_timestamp", soc_measured_at: null,
+        plan_outcome: "already_satisfied", planned_kwh: 0, unmet_kwh: 0 } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Planen använder senast rapporterad SOC (inte färskt uppmätt)");
+  await expect(card).toContainText("Ingen ytterligare laddning ingår utifrån senast rapporterad SOC");
+  await expect(card).toContainText("ej verifierat");
+  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card.locator(".stack > .pill").first()).not.toHaveClass(/good/);
+});
+
+test("does not claim verified achievement when the plan rejects future-dated SOC", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "soc_unconfirmed", confirmation_basis: null } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, plan_outcome: "unavailable", soc_basis: null, soc_quality: "future_timestamp",
+        soc_measured_at: "2027-03-28T00:01:00Z", planned_kwh: null, unmet_kwh: null } : goal);
+    const soc = window.hass.states["sensor.wattnav_garage_f_soc"];
+    window.updateHass({
+      "sensor.wattnav_garage_f_soc": { ...soc, state: "88", attributes: { ...soc.attributes,
+        data_quality: "fresh", measured_at: "2027-03-28T00:01:00Z", observed_at: "2027-03-28T00:00:00Z",
+      } },
+      "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
+    });
+  });
+  await expect(card).toContainText("Ingen genomförbar plan: SOC saknas eller är otillgänglig");
+  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "measured", confirmation_basis: "measured" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, plan_outcome: "already_satisfied", soc_basis: "measured", soc_quality: "fresh",
+        soc_measured_at: "2027-03-27T23:59:00Z", planned_kwh: 0, unmet_kwh: 0 } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Målet uppnått enligt tillförlitlig SOC");
+});
+
 test("compares a confirmed UTC deadline with the equivalent HA-local deadline", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   await page.evaluate(() => {

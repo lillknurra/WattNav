@@ -123,7 +123,8 @@ def display_attributes(data):
         remaining_kwh = result.unmet_kwh.get(alias)
         already_satisfied = (required_kwh is not None and remaining_kwh is not None
                              and required_kwh <= 1e-6 and remaining_kwh <= 1e-6
-                             and detail.get("status") in {"measured", "manual_estimate"})
+                             and detail.get("status") in {
+                                 "measured", "reported_soc", "manual_estimate"})
         eligible = has_plan_inputs and (result.usable_price_slots > 0 or already_satisfied)
         if not has_plan_inputs or required_kwh is None or remaining_kwh is None:
             outcome = "unavailable"
@@ -140,6 +141,11 @@ def display_attributes(data):
                         "status": detail["status"], "strategy": detail.get("strategy"),
                         "target_pct": detail.get("target_pct"),
                         "confirmation_basis": detail.get("confirmation_basis"),
+                        "soc_basis": detail.get("soc_basis"),
+                        "soc_quality": detail.get("soc_quality"),
+                        "soc_measured_at": detail.get("soc_measured_at"),
+                        "soc_reported_at": detail.get("soc_reported_at"),
+                        "soc_timestamp_source": detail.get("soc_timestamp_source"),
                         "plan_outcome": outcome,
                         "planned_kwh": round(fsum(a.kwh for a in rows), 3) if eligible else None,
                         "unmet_kwh": round(remaining_kwh, 3) if remaining_kwh is not None else None,
@@ -192,6 +198,11 @@ def redacted(data):
             "status": detail["status"],
             "strategy": detail.get("strategy", "finish_by" if detail.get("required") else "economic"),
             "confirmation_basis": detail.get("confirmation_basis", "unknown"),
+            "soc_basis": detail.get("soc_basis"),
+            "soc_quality": detail.get("soc_quality"),
+            "soc_measured_at": detail.get("soc_measured_at"),
+            "soc_reported_at": detail.get("soc_reported_at"),
+            "soc_timestamp_source": detail.get("soc_timestamp_source"),
             "energy_needed_kwh": detail["required_kwh"],
             "required": detail.get("required"),
             "max_kw": detail.get("max_kw"),

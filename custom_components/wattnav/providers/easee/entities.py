@@ -163,6 +163,7 @@ class AssignedVehicleSoc(ChargerEntity, SensorEntity):
             "data_quality": reading.quality(now) if reading else "missing",
             "measured_at": reading.measured_at.isoformat() if reading and reading.measured_at else None,
             "observed_at": reading.observed_at.isoformat() if reading and reading.observed_at else None,
+            "reported_at": reading.reported_at.isoformat() if reading and reading.reported_at else None,
             "timestamp_source": reading.source if reading else None,
             "manual_assignment_only": True,
             "identity_confirmed": False,
