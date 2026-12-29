@@ -155,10 +155,12 @@ test("uses the generated Home Assistant layout contract for planner and diagnost
   const diagnostics = generated.views.find((view) => view.path === "wattnav-ev-diagnostics");
   expect(planner.max_columns).toBe(3);
   expect(planner.sections[0].column_span).toBe(3);
+  expect(planner.sections[0].cards[0].grid_options).toEqual({ columns: "full", rows: "auto" });
   expect(overview.sections[0].column_span).toBe(3);
   expect(overview.sections.filter((section) => section.cards[0].type === "custom:wattnav-charger-card")
     .map((section) => section.cards[0].charger_id)).toHaveLength(3);
   expect(diagnostics.sections[0].column_span).toBe(3);
+  expect(diagnostics.sections[0].cards[0].grid_options).toEqual({ columns: "full", rows: "auto" });
   const diagnosticItems = diagnostics.sections[0].cards[0].items;
   expect(new Set(diagnosticItems.map((item) => item.entity)).size).toBe(diagnosticItems.length);
   expect(diagnosticItems.find((item) => item.entity === "sensor.fixture_equalizer_quality").group).toBe("load");
