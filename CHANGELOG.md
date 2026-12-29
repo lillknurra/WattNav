@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.12 - 2026-12-29 (experimental prerelease)
+
+- Show a matching plan's valid Easee connection as connected even when
+  actual charging power is unknown or no charging quarters are allocated.
+- Keep the previous plan's connection assessment out of the card while a
+  vehicle reassignment is pending. A reported unplug takes effect immediately.
+- Update the dashboard resource version so browsers load the corrected cards.
+
 ## 0.3.11 - 2026-12-29 (experimental prerelease)
 
 - Keep an already confirmed simulated plan active while a configured Easee

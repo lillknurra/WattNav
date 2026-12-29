@@ -1396,6 +1396,7 @@ class AdapterTests(unittest.TestCase):
         complete = display_attributes(simulate([c], {"A": goal}, settings(), price_state(), NOW,
                                                assignments=assigned))["goal_summary"][0]
         self.assertEqual(complete["plan_outcome"], "complete")
+        self.assertEqual(complete["connection_state"], "connected")
         self.assertEqual((complete["assignment_id"], complete["assignment_generation"]), ("guest", 3))
 
         partial = display_attributes(simulate([c], {"A": goal}, settings(site_kw=1), price_state(), NOW,
@@ -1536,7 +1537,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.11")
+        self.assertEqual(output["version"], "0.3.12")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.11, experimentell)
+# Simulerad laddplan (0.3.12, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -128,7 +128,11 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
 Med konfigurerat **Pilotläge** kan ett redan bekräftat mål fortsätta planeras
 med oförändrad pilot och förenlig laddboxstatus under en obruten anslutning,
 även efter tio minuter. Planerad effekt utgår från simuleringens gränser.
-Faktisk effekt bedöms separat och visas som okänd när observationen åldras.
+Dashboardens anslutningsrad kan då visa **Inkopplad** för den aktuella
+tilldelningen. Faktisk effekt bedöms separat och visas som **Okänd** när
+observationen åldras. En rapporterad urkoppling visas direkt. När ett
+fordonsbyte väntar på bekräftelse visas anslutningen som **Okänd** tills
+bytet bekräftas eller en urkoppling rapporteras. Se [dashboardguiden](dashboard-ev-planning-sv.md#innehåll-och-uppdatering).
 Källan **Online** är valfri. När den valts används den för tillgänglighet.
 Enbart Online kan aldrig bekräfta att bilen är inkopplad.
 
@@ -156,6 +160,9 @@ Utvecklarverktyg → Tillstånd finns:
   samt aktuell HA-observation från Lastvakten (endast när exakt en är vald i
   WattNav). De styr inte beräkningen av fysisk ledig kapacitet.
 - `goals`: lokal laddbox/bil, status, energibehov och avresa.
+- `connection_state` i `goals` och `goal_summary`: planens bedömning av
+  anslutningen för det aktuella målet. `connected` betyder att anslutningen
+  bedöms vara giltig. `unknown` används när planen saknar den bedömningen.
 - `goal_summary`: planerad/återstående energi, beräknad kostnad och
   första/sista simulerade laddkvart per planmål. `charger_id` är laddboxens
   stabila lokala config-entry-ID för dashboarduppslag; det tidigare `charger`-

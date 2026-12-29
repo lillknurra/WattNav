@@ -538,6 +538,7 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 connection_interruptions.pop(charger_id, None)
         else:
             paused.discard(token)
+        detail["connection_state"] = "connected"
         age = now - confirmed
         # A reported vehicle SOC can support the same observed connection;
         # manual estimates and guest goals retain their shorter confirmation.

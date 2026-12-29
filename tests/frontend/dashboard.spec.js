@@ -86,13 +86,31 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(cards.nth(2)).toContainText("Väntar på schemalagd laddning");
   await expect(cards.nth(3)).toContainText("Aktiv laddning");
   await expect(cards.nth(3)).toContainText("Faktisk laddeffekt");
+  await expect(cards.nth(3)).toContainText("Anslutning: Inkopplad");
   await expect(cards.nth(3)).toContainText("6,72 kW");
   await expect(cards.nth(3)).toContainText("65 %");
   await expect(cards.nth(3)).toContainText("Planerad AC-energi");
   await expect(cards.nth(4)).toContainText("Pausad");
   await expect(cards.nth(4)).toContainText("Ingen genomförbar plan");
   await expect(cards.nth(5)).toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(cards.nth(5)).toContainText("Anslutning: Inkopplad");
+  await expect(cards.nth(4)).toContainText("Anslutning: Okänd");
   await expect(cards.nth(6)).toContainText("Fel / otillgänglig");
+  const noGoal = cards.nth(0);
+  await expect(noGoal).toContainText("Anslutning: Urkopplad");
+  await page.evaluate(() => {
+    const config = window.chargerConfig[0];
+    window.updateHass({
+      [config.connected]: { ...window.hass.states[config.connected], state: "on" },
+      [config.charger_status]: { ...window.hass.states[config.charger_status], state: "awaiting_start" },
+    });
+  });
+  await expect(noGoal).toContainText("Anslutning: Inkopplad");
+  await page.evaluate(() => {
+    const config = window.chargerConfig[0];
+    window.updateHass({ [config.connected]: { ...window.hass.states[config.connected], state: "off" } });
+  });
+  await expect(noGoal).toContainText("Anslutning: Urkopplad");
   await expect(cards.nth(0).locator("input[data-number]")).toHaveCount(0);
   const marker = cards.nth(3).locator(".battery-target");
   expect(await marker.evaluate((node) => getComputedStyle(node).left)).not.toBe("0px");
@@ -104,6 +122,86 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await page.screenshot({ path: `${screenshotDir}/states-1280-light.png`, fullPage: true, animations: "disabled", caret: "hide" });
   await page.screenshot({ path: `${screenshotDir}/states-1280-light-viewport.png`, animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
+});
+
+test("uses the matching backend connection assessment independently of power and planned quarters", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  const planId = await page.evaluate(() => window.chargerConfig[3].plan);
+  const powerId = await page.evaluate(() => window.chargerConfig[3].charger_power);
+  await page.evaluate(({ planId, powerId }) => {
+    const plan = window.hass.states[planId];
+    plan.attributes.goals = plan.attributes.goals.map((goal) => goal.charger_id === window.chargerConfig[3].charger_id
+      ? { ...goal, connection_state: "connected" } : goal);
+    plan.attributes.goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === window.chargerConfig[3].charger_id
+      ? { ...goal, connection_state: "connected", planned_kwh: null, plan_outcome: "no_allocation" } : goal);
+    const power = window.hass.states[powerId];
+    window.updateHass({ [powerId]: { ...power, state: "unavailable" } });
+    window.updateHass({ [planId]: { ...plan, attributes: { ...plan.attributes } } });
+  }, { planId, powerId });
+  await expect(card).toContainText("Anslutning: Inkopplad");
+  await expect(card.locator(".metric").first()).toContainText("Okänd");
+
+  await page.evaluate(({ powerId }) => {
+    const connectedId = window.chargerConfig[3].connected;
+    window.updateHass({
+      [connectedId]: { ...window.hass.states[connectedId], state: "off" },
+    });
+  }, { powerId });
+  await expect(card).toContainText("Anslutning: Urkopplad");
+  await page.evaluate(({ planId, powerId }) => {
+    const plan = window.hass.states[planId];
+    const connectedId = window.chargerConfig[3].connected;
+    window.updateHass({
+      [connectedId]: { ...window.hass.states[connectedId], state: "unavailable" },
+      [powerId]: { ...window.hass.states[powerId], state: "unavailable" },
+      [planId]: { ...plan, attributes: { ...plan.attributes,
+        goals: plan.attributes.goals.map((goal) => goal.charger_id === window.chargerConfig[3].charger_id
+          ? { ...goal, connection_state: "connected" } : goal),
+        goal_summary: plan.attributes.goal_summary.map((goal) => goal.charger_id === window.chargerConfig[3].charger_id
+          ? { ...goal, connection_state: "connected", planned_kwh: 0, plan_outcome: "no_allocation" } : goal),
+      } },
+    });
+  }, { planId, powerId });
+  await expect(card).toContainText("Anslutning: Inkopplad");
+  await expect(card.locator(".metric").first()).toContainText("Okänd");
+
+  const assignmentId = await page.evaluate(() => window.chargerConfig[3].assignment);
+  await page.evaluate(({ planId, assignmentId }) => {
+    const plan = window.hass.states[planId];
+    const goal = plan.attributes.goals.find((item) => item.charger_id === window.chargerConfig[3].charger_id);
+    const staleId = goal.assignment_id === "old-vehicle" ? "older-vehicle" : "old-vehicle";
+    window.updateHass({ [assignmentId]: { ...window.hass.states[assignmentId], attributes: {
+      ...window.hass.states[assignmentId].attributes, wattnav_assignment_id: staleId,
+    } } });
+  }, { planId, assignmentId });
+  await expect(card).toContainText("Anslutning: Okänd");
+
+
+});
+
+test("blocks the prior plan connection while a real vehicle reassignment is pending", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  const assignment = card.locator("select.assignment");
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  await page.evaluate(({ connected, status }) => {
+    window.updateHass({
+      [connected]: { ...window.hass.states[connected], state: "unavailable" },
+      [status]: { ...window.hass.states[status], state: "unavailable" },
+    });
+  }, { connected: config.connected, status: config.charger_status });
+  await expect(card).toContainText("Anslutning: Inkopplad");
+
+  await page.evaluate(() => { window.serviceDelay = 2000; });
+  const pendingWrite = assignment.selectOption("Third vehicle");
+  await expect(card).toContainText("Byter fordon");
+  await expect(card).toContainText("Anslutning: Okänd");
+
+  await page.evaluate((connected) => {
+    window.updateHass({ [connected]: { ...window.hass.states[connected], state: "off" } });
+  }, config.connected);
+  await expect(card).toContainText("Byter fordon");
+  await expect(card).toContainText("Anslutning: Urkopplad");
+  await pendingWrite;
 });
 
 test("keeps vehicle data visible after a hard reload when the strategy does not need a deadline", async ({ page }) => {

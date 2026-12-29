@@ -79,7 +79,9 @@ def price_summary(horizon):
 def display_attributes(data):
     """Compact local slot matrix; no identifiers or raw upstream attributes."""
     result = data.result
-    attrs = {"simulation_only": True, "goals": list(data.details),
+    goals = [{**detail, "connection_state": detail.get("connection_state", "unknown")}
+             for detail in data.details]
+    attrs = {"simulation_only": True, "goals": goals,
              "assumed_ev_budget_kw": data.site_kw, "equalizer_observation": data.site_context,
              "price_summary": price_summary(data.prices)}
     aliases = [d["alias"] for d in data.details]
@@ -141,6 +143,7 @@ def display_attributes(data):
                         "assignment_generation": detail.get("assignment_generation", 0),
                         "charger": detail["charger"], "vehicle": detail.get("vehicle"),
                         "status": detail["status"], "strategy": detail.get("strategy"),
+                        "connection_state": detail.get("connection_state", "unknown"),
                         "target_pct": detail.get("target_pct"),
                         "confirmation_basis": detail.get("confirmation_basis"),
                         "soc_basis": detail.get("soc_basis"),
