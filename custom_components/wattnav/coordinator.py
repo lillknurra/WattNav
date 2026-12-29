@@ -95,12 +95,16 @@ class EaseeCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         from homeassistant.helpers import entity_registry as er
-        from .providers.easee.model import read_snapshot, remember_disconnection
+        from .providers.easee.model import (
+            read_snapshot, remember_disconnection, remember_connection_interruption)
 
         snapshot = read_snapshot(effective_sources(self.entry), er.async_get(self.hass).async_get,
                                  self.hass.states.get, self.entry.data["source_device"])
         remember_disconnection(
             self.hass.data.setdefault("wattnav_easee_disconnect_observations", {}),
+            self.entry.entry_id, snapshot)
+        remember_connection_interruption(
+            self.hass.data.setdefault("wattnav_easee_connection_interruptions", {}),
             self.entry.entry_id, snapshot)
         return snapshot
 
@@ -139,11 +143,11 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         self.invalidated = confirmations.setdefault(entry.entry_id, {
             (key, goal["confirmed_at"]) for key, goal in existing.items()
         })
-        # A stale-source pause may survive options-triggered coordinator
-        # reloads, but never a process/HA restart (the confirmation latch above
-        # deliberately invalidates all existing goals on restart).
+        # A source interruption and prior connection fingerprint survive
+        # options-triggered coordinator reloads, but never HA restart (goals
+        # are invalidated above). Keep state per goal/charger until verified.
         self.paused = hass.data.setdefault("wattnav_ev_connection_pauses", {}).setdefault(
-            entry.entry_id, set())
+            entry.entry_id, {})
 
     async def close(self):
         pass
@@ -170,7 +174,8 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
             prepared = prepare_scenario(self.hass.config_entries.async_entries(DOMAIN),
                                         goals, settings, source, now, self.invalidated,
                                         assignment_store.snapshot(), self.paused,
-                                        self.hass.data.get("wattnav_easee_disconnect_observations", {}))
+                                        self.hass.data.get("wattnav_easee_disconnect_observations", {}),
+                                        self.hass.data.get("wattnav_easee_connection_interruptions", {}))
         except (ValueError, KeyError, TypeError, OverflowError):
             return AdvisorySnapshot("invalid_inputs", now)
         assignment_versions = {key: value.generation for key, value in assignment_store.snapshot().items()}

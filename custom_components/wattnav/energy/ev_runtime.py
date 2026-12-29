@@ -39,11 +39,12 @@ def solve(prepared, now):
 
 
 def simulate(entries, goals, settings, price_state, now, invalidated=None, assignments=None,
-             paused=None, disconnect_observations=None):
+             paused=None, disconnect_observations=None, connection_interruptions=None):
     """Offline convenience wrapper used in regression tests."""
     try:
         prepared = prepare_scenario(entries, goals, settings, price_state, now, invalidated,
-                                    assignments, paused, disconnect_observations)
+                                    assignments, paused, disconnect_observations,
+                                    connection_interruptions)
     except (ValueError, KeyError, TypeError, OverflowError):
         return AdvisorySnapshot("invalid_inputs", now)
     return solve(prepared, now)

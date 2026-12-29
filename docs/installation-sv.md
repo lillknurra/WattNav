@@ -2,7 +2,7 @@
 
 Den här installationsguiden beskriver den publicerade v0.3.2-baslinjen.
 För den experimentella dashboarduppdateringen, välj den publicerade taggen
-0.3.10 när den finns i Marketplace.
+0.3.11 när den finns i Marketplace.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -73,9 +73,12 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
    ansluts; den identifierar inte bilen automatiskt.
 
 WattNav läser HA:s cachade tillstånd var 30:e sekund, utan att skicka kommandon
-eller uppdateringsbegäran till Easee. HA-observationer äldre än 10 minuter eller
-okända värden ger otillgängliga signaler, inte noll. HA-observationstid är inte
-en fysisk mättid. En rapporterad laddstatus är inte samma sak som mätt effekt.
+eller uppdateringsbegäran till Easee. Faktisk effekt blir okänd när rapporten
+är äldre än tio minuter. Med valt Pilotläge kan en redan bekräftad simulerad
+plan fortsätta så länge pilot och status visar en obruten anslutning. Online
+visar boxens tillgänglighet. Vid bortfall eller motstridiga signaler gäller
+[reglerna för paus och återupptagning](ev-advisory-sv.md#easee-anslutning-och-paus).
+HA-observationstid och fysisk mättid är separata uppgifter.
 Vid omdöpning av källentiteter: öppna Konfigurera → Ändra källentiteter.
 Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
 
@@ -272,7 +275,7 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (experimentell v0.3.10)
+## Simulerad laddplanering (experimentell v0.3.11)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin

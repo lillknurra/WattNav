@@ -55,6 +55,7 @@ def validate_sources(sources, lookup):
 class Observation:
     value: object
     observed_at: datetime
+    changed_at: datetime | None = None
 
     def current(self, now):
         return timedelta(0) <= now - self.observed_at <= MAX_OBSERVATION_AGE
@@ -91,7 +92,8 @@ def normalize(key, state, now):
     # Keep a valid last observation after it ages out so planning can
     # distinguish a temporary age gap from a missing/invalid source. Consumers
     # still have to call current() before using it as live evidence.
-    result = Observation(value, observed)
+    changed_at = getattr(state, "last_updated", None)
+    result = Observation(value, observed, changed_at)
     return result if result.current(now) or result.expired(now) else None
 
 
@@ -171,6 +173,36 @@ class ChargerSnapshot:
             return None
         return self.value(key, now)
 
+    def confirmed_connection(self, now=None, *, after=None):
+        """Use configured pilot and compatible status, not power, as plug proof.
+
+        For an already-confirmed goal, retained status/pilot values may remain
+        valid across an age-only gap. After an observed interruption, both
+        values must have changed after that interruption; last_reported alone
+        is deliberately insufficient because HA can re-publish cached values.
+        """
+        now = now or datetime.now(timezone.utc)
+        if not self.pilot_required:
+            return (self.signal("plugged", now) is True
+                    and self.value("status", now) in CONNECTED
+                    and self.signal("power_kw", now) is not None)
+        if self.online_required and self.value("online", now) is not True:
+            return False
+        status = self.readings.get("status")
+        pilot = self.readings.get("pilot")
+        if status is None or pilot is None or status.observed_at > now or pilot.observed_at > now:
+            return False
+        if status.value not in CONNECTED or pilot.value not in {"b", "c", "d"}:
+            return False
+        if after is not None:
+            if (not isinstance(after, dict)
+                    or after.get("status") in (None, status.value)
+                    or after.get("pilot") in (None, pilot.value)
+                    or status.changed_at is None or pilot.changed_at is None
+                    or status.changed_at <= after["at"] or pilot.changed_at <= after["at"]):
+                return False
+        return True
+
 
 def remember_disconnection(observations, charger_id, snapshot):
     """Keep the newest disconnection actually observed by Easee polling."""
@@ -179,6 +211,27 @@ def remember_disconnection(observations, charger_id, snapshot):
         previous = observations.get(charger_id)
         if previous is None or observed_at > previous:
             observations[charger_id] = observed_at
+
+
+def remember_connection_interruption(observations, charger_id, snapshot):
+    """Latch missing or conflicting connection evidence for configured-pilot boxes."""
+    # This stricter interruption latch is only meaningful with a configured
+    # pilot. Online is optional; when configured, confirmed_connection checks it.
+    # Pilot-less chargers retain their previous age/offline semantics.
+    if not snapshot.pilot_required:
+        return
+    observed_at = snapshot.checked_at
+    if snapshot.confirmed_connection(observed_at):
+        return
+    status = snapshot.readings.get("status")
+    pilot = snapshot.readings.get("pilot") if snapshot.pilot_required else None
+    previous = observations.get(charger_id)
+    if previous is None or observed_at > previous["at"]:
+        observations[charger_id] = {
+            "at": observed_at,
+            "status": status.value if status is not None else None,
+            "pilot": pilot.value if pilot is not None else None,
+        }
 
 
 def read_snapshot(sources, lookup, get_state, device_id, now=None):

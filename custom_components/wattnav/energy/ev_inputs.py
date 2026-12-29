@@ -178,9 +178,7 @@ def charger_entries(entries):
 
 def connected(charger, now):
     snapshot = runtime_snapshot(charger)
-    return (snapshot is not None and snapshot.signal("plugged", now) is True
-            and snapshot.value("status", now) in CONNECTED
-            and snapshot.signal("power_kw", now) is not None)
+    return snapshot is not None and snapshot.confirmed_connection(now)
 
 
 def goal_connection_reason(charger, now):
@@ -403,7 +401,8 @@ def actual_ev_power(entries, now):
 
 
 def prepare_scenario(entries, goals, settings, price_state, now, invalidated=None,
-                     assignments=None, paused=None, disconnect_observations=None):
+                     assignments=None, paused=None, disconnect_observations=None,
+                     connection_interruptions=None):
     """Return local display data only; no commands or durable telemetry."""
     now = utc(now)
     entries = tuple(entries)
@@ -413,11 +412,16 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
     invalidated = invalidated if invalidated is not None else set()
     paused = paused if paused is not None else set()
     disconnect_observations = disconnect_observations or {}
+    connection_interruptions = connection_interruptions if connection_interruptions is not None else {}
     # Discard obsolete confirmation tokens; observed connection/assignment
     # loss invalidates a confirmation until the owner submits a new goal.
     valid_tokens = {(key, goal["confirmed_at"]) for key, goal in goals.items()}
     invalidated.intersection_update(valid_tokens)
-    paused.intersection_update(valid_tokens)
+    if isinstance(paused, dict):
+        for stale_token in set(paused) - valid_tokens:
+            paused.pop(stale_token, None)
+    else:
+        paused.intersection_update(valid_tokens)
     jobs, details = [], []
     for index, (charger_id, goal) in enumerate(sorted(goals.items()), 1):
         charger = chargers.get(charger_id)
@@ -437,6 +441,23 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         if charger is None:
             invalidated.add(token)
             continue
+        interruption = connection_interruptions.get(charger_id)
+        if interruption is not None and interruption["at"] > confirmed:
+            if "pilot" in charger.options.get("sources", charger.data.get("sources", {})):
+                if isinstance(paused, dict):
+                    state = paused.get(token)
+                    if state is None:
+                        # Without a verified pre-interruption pair, fail closed.
+                        paused[token] = {"at": interruption["at"],
+                                         "status": None, "pilot": None}
+                    elif (state.get("at") is None
+                          or interruption["at"] > state["at"]):
+                        # Move only the proof cutoff. The pair belongs to the
+                        # last successful connection verification, not to the
+                        # potentially conflicting values seen during outage.
+                        state["at"] = interruption["at"]
+            else:
+                invalidated.add(token)
         assignment_record = (assignments or {}).get(charger_id)
         current_assignment = (getattr(assignment_record, "vehicle_id", assignment_record)
                               if assignment_record is not None else charger.options.get("assignment"))
@@ -450,31 +471,73 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 or goal.get("assignment_generation", 0) != current_generation):
             detail["status"] = "assignment_changed"
             invalidated.add(token)
-            paused.discard(token)
+            (paused.pop(token, None) if isinstance(paused, dict) else paused.discard(token))
             continue
         detail["vehicle"] = vehicles[goal["assignment"]].title if status == "known" else "Guest"
+        snapshot = runtime_snapshot(charger)
         if not connected(charger, now):
-            snapshot = runtime_snapshot(charger)
-            if (token not in invalidated and snapshot is not None
-                    and not snapshot.confirmed_disconnected(now)
-                    and snapshot.age_only_connection_gap(now)):
-                paused.add(token)
+            sources = charger.options.get("sources", charger.data.get("sources", {}))
+            pilot_required = (snapshot.pilot_required if snapshot is not None
+                              else "pilot" in sources)
+            if pilot_required:
+                can_pause = (token not in invalidated and (snapshot is None
+                             or not snapshot.confirmed_disconnected(now)))
+            else:
+                # Preserve v0.3.10 behavior for chargers without a configured
+                # pilot: only an age-only gap pauses; offline/source loss
+                # invalidates the old confirmation.
+                can_pause = (token not in invalidated and snapshot is not None
+                             and not snapshot.confirmed_disconnected(now)
+                             and snapshot.age_only_connection_gap(now))
+            if can_pause:
+                if isinstance(paused, dict):
+                    readings = snapshot.readings if snapshot is not None else {}
+                    state = paused.get(token)
+                    if state is None:
+                        paused[token] = {
+                            "at": now,
+                            "status": readings["status"].value if "status" in readings else None,
+                            "pilot": readings["pilot"].value if "pilot" in readings else None,
+                        }
+                    elif state.get("at") is None:
+                        state["at"] = now
+                else:
+                    paused.add(token)
                 detail.update(status="connection_paused",
                               confirmed_at=iso_time(goal["confirmed_at"]).isoformat(),
                               confirmation_basis=goal.get("confirmation_basis", "unknown"))
             else:
-                paused.discard(token)
+                (paused.pop(token, None) if isinstance(paused, dict) else paused.discard(token))
                 detail["status"] = "connection_unconfirmed"
                 invalidated.add(token)
             continue
         if token in invalidated:
-            paused.discard(token)
+            (paused.pop(token, None) if isinstance(paused, dict) else paused.discard(token))
             detail["status"] = "reconfirm_connection"
+            continue
+        pause_at = paused.get(token) if isinstance(paused, dict) else None
+        if (pause_at is not None and snapshot.pilot_required
+                and pause_at.get("at") is not None
+                and not snapshot.confirmed_connection(now, after=pause_at)):
+            detail.update(status="connection_paused",
+                          confirmed_at=iso_time(goal["confirmed_at"]).isoformat(),
+                          confirmation_basis=goal.get("confirmation_basis", "unknown"))
             continue
         # A pause is only a transient source-age condition. Once the full
         # configured contract is current, continue through normal expiry and
         # planning checks without changing the saved goal or confirmation.
-        paused.discard(token)
+        if isinstance(paused, dict):
+            if snapshot.pilot_required:
+                paused[token] = {"at": None,
+                                 "status": snapshot.readings["status"].value,
+                                 "pilot": snapshot.readings["pilot"].value}
+            else:
+                paused.pop(token, None)
+            marker = connection_interruptions.get(charger_id)
+            if marker is not None and marker["at"] <= now:
+                connection_interruptions.pop(charger_id, None)
+        else:
+            paused.discard(token)
         age = now - confirmed
         # A reported vehicle SOC can support the same observed connection;
         # manual estimates and guest goals retain their shorter confirmation.
