@@ -691,6 +691,22 @@ test("does not claim verified achievement when the plan rejects future-dated SOC
   await expect(card).toContainText("Målet uppnått enligt tillförlitlig SOC");
 });
 
+test("shows that an aged Easee connection pauses but retains the confirmed goal", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "connection_paused", confirmation_basis: "measured" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "connection_paused", plan_outcome: "unavailable",
+        planned_kwh: null, unmet_kwh: null } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan,
+      attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).toContainText("Ingen genomförbar plan: Laddmålet finns kvar och väntar på aktuella Easee-värden");
+  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+});
+
 test("compares a confirmed UTC deadline with the equivalent HA-local deadline", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   await page.evaluate(() => {
