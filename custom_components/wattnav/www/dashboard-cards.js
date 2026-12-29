@@ -781,7 +781,9 @@ class WattNavChargerCard extends WattNavCard {
     const goal = this.goal();
     const confirmed = this.confirmed(goal);
     const assignment = assignmentState?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
-    const requiredControls = [c.target, c.strategy, c.deadline, c.confirm,
+    const strategyState = this.scopedState(c.strategy, context);
+    const requiredDeadline = strategyState?.state === "finish_by" ? c.deadline : null;
+    const requiredControls = [c.target, c.strategy, requiredDeadline, c.confirm,
       assignment === "guest" ? c.guest_mode : null, assignment === "guest" ? c.guest_amount : null].filter(Boolean);
     const scopedReady = Boolean(context) && requiredControls.every((entity) => this.scopedState(entity, context));
     const assigned = !this._assignmentPending && scopedReady && (assignment === "known" || assignment === "guest");
