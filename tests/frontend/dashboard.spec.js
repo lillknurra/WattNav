@@ -106,6 +106,24 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
+test("keeps vehicle data visible after a hard reload when the strategy does not need a deadline", async ({ page }) => {
+  await page.goto(`${page.url()}?unavailable-deadlines`);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.reload();
+
+  const cards = page.locator("wattnav-charger-card");
+  const economic = cards.filter({ hasText: "Garage D" });
+  const asap = cards.filter({ hasText: "Garage F" });
+  const finishBy = cards.filter({ hasText: "Garage C" });
+  await expect(economic).toContainText("65 %");
+  await expect(asap).toContainText("88 %");
+  await expect(economic).not.toContainText("Byter fordon");
+  await expect(asap).not.toContainText("Byter fordon");
+  await expect(finishBy).toContainText("Byter fordon");
+  await expect(finishBy.locator(".battery")).toHaveCount(0);
+});
+
 test("renders negative prices and unknown-price gaps with local quarter interval table", async ({ page }) => {
   const chart = page.locator("wattnav-planner-card svg.chart");
   await expect(chart).toBeVisible();
