@@ -259,6 +259,44 @@ test("profile fields stay hidden until each independently updated entity matches
   await expect(profile).toContainText("Spara fordonsprofil");
 });
 
+test("profile reassignment immediately suppresses vehicle fields and blocks save", async ({ page }) => {
+  await page.evaluate(() => { window.serviceDelay = 300; });
+  const profile = page.locator("wattnav-profile-card");
+  const selector = profile.locator("select.assignment");
+  const request = selector.selectOption("Third vehicle");
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveCount(0);
+  await expect(profile).toContainText("Byter fordon");
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_charger_limit"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  await request;
+});
+
+test("dropdown target draft updates marker and accessible value before delayed service acknowledgement", async ({ page }) => {
+  await page.evaluate(() => { window.hass.callService = async () => new Promise(() => {}); });
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const battery = card.locator(".battery[role=slider]");
+  const dropdown = card.locator('select[data-number="number.wattnav_garage_c_target"]');
+  await dropdown.selectOption("90");
+  await expect(battery).toHaveAttribute("aria-valuenow", "90");
+  await expect(battery).toHaveAttribute("aria-valuetext", "90% Mål");
+  expect(await battery.locator(".battery-target").getAttribute("style")).toContain("90%");
+  await expect(card.locator("[data-target-value]")).toContainText("90%");
+  await expect(dropdown).toHaveValue("90");
+  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
+});
+
+test("SOC quality is suppressed with mismatched assignment provenance", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_f_assignment": { ...window.hass.states["select.wattnav_garage_f_assignment"],
+      attributes: { ...window.hass.states["select.wattnav_garage_f_assignment"].attributes,
+        wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+  }));
+  await expect(card.locator(".battery")).toHaveCount(0);
+  await expect(card).toContainText("Byter fordon");
+  await expect(card).not.toContainText("Datakvalitet: Aktuell");
+});
+
 test("maps stable goal validation codes to localized safe feedback", async ({ page }) => {
   const result = await page.evaluate(() => {
     const card = document.querySelector("wattnav-charger-card");
@@ -276,6 +314,19 @@ test("maps stable goal validation codes to localized safe feedback", async ({ pa
   expect(result.english).toContain("Connect the vehicle before confirming the charging target.");
   expect(result.english).toContain("Permission for this action is missing.");
   expect(result.unknown).toBe("Home Assistant could not confirm the WattNav action.");
+});
+
+test("renders structured Home Assistant service rejection in Swedish and English", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate(() => {
+    window.hass.callService = async () => { throw new Error("WATTNAV_CONTROL:missing_capacity"); };
+  });
+  await card.locator('[data-action="edit"]').click();
+  await card.locator('[data-action="confirm"]').click();
+  await expect(card.getByRole("alert")).toContainText("Ange användbar batterikapacitet i fordonsprofilen.");
+  await page.evaluate(() => { window.hass = { ...window.hass, locale: { language: "en" } }; window.renderCards(); });
+  await card.locator('[data-action="confirm"]').click();
+  await expect(card.getByRole("alert")).toContainText("Enter usable battery capacity in the vehicle profile.");
 });
 
 test("supports pointer and keyboard target selection on the battery marker without confirming the goal", async ({ page }) => {
@@ -325,6 +376,7 @@ test("shows a pending assignment transition and suppresses old vehicle data unti
   await pendingWrite;
   await expect(card).not.toContainText("Byter fordon");
   await expect(card.locator(".battery")).toBeVisible();
+  await expect(card.locator("[data-feedback]")).toHaveCount(0);
 });
 
 test("ignores a conflicting rapid reassignment while the authoritative transition is pending", async ({ page }) => {
@@ -348,7 +400,7 @@ test("failed and timed-out assignments recover without stale vehicle fields whil
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
   await expect(card.locator(".battery")).toBeVisible();
   await expect(card).toContainText("Faktisk laddeffekt");
-  await page.evaluate(() => { window.hass.callService = async () => new Promise(() => {}); });
+  await page.evaluate(() => { window.hass.callService = async () => new Promise((resolve) => { window.resolveLateAssignment = resolve; }); });
   const pending = selector.selectOption("Third vehicle");
   await expect(card.locator(".battery")).toHaveCount(0);
   await expect(card).toContainText("Väntar på schemalagd laddning");
@@ -356,6 +408,27 @@ test("failed and timed-out assignments recover without stale vehicle fields whil
   await page.clock.fastForward(15000);
   await expect(card.locator(".battery")).toBeVisible();
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await page.evaluate(() => { window.resolveLateAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await page.evaluate(() => {
+    window.hass.callService = async (domain, service, data) => {
+      window.serviceEvents.push({ domain, service, data });
+      return new Promise((resolve) => { window.resolveNextAssignment = resolve; });
+    };
+  });
+  await selector.selectOption("Third vehicle");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(1);
+  await page.evaluate(() => { window.resolveLateAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(1);
+  await page.evaluate(() => { window.resolveNextAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await expect(card).toContainText("Byter fordon");
+  await expect(card.locator(".battery")).toHaveCount(0);
   void pending;
 });
 

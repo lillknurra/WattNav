@@ -25,6 +25,12 @@
 - Expand assignment-race, transition, target-compatibility and frontend
   regression coverage. Keep the 20-screenshot CI artifact contract and use a
   separate v0.3.6 visual baseline directory.
+- Retire timed-out frontend request records by request identity so later
+  explicit actions can proceed and late replies cannot replace newer feedback.
+  Profile edits remain hidden through local or external assignment transitions.
+- Synchronize target dropdown, marker and accessible value immediately from the
+  local draft. Display SOC quality only from the same assignment-verified SOC
+  entity state, and preserve stable validation reasons through service dispatch.
 - Real Home Assistant installation, field telemetry and physical device checks
   are not part of this candidate and remain unverified.
 

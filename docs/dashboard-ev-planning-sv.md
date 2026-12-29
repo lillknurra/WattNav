@@ -17,6 +17,15 @@ fysiska styrsignaler. Laddmålet väljs med tangentbordsvänlig lista (60, 70, 8
 lista, och måste fortfarande bekräftas uttryckligen. Ett äldre
 värde, exempelvis 87 %, visas och bevaras tills ett nytt värde väljs.
 
+Under en lokal eller externt rapporterad tilldelningsövergång döljs
+fordonsprofil och SOC tills värdenas tilldelnings-ID och generation matchar.
+Profiländringar kan inte sparas medan övergången pågår. Timeout frigör den
+lokala begärans spårning men avbryter inte Home Assistants eventuella
+backendåtgärd; senare auktoritativt tillstånd visas först när tillhörande
+fordonsdata har matchande proveniens. Valideringsfel översätts från WattNavs
+stabila felorsaker, medan okända fel får ett generellt meddelande. SOC-kvalitet
+hämtas ur samma proveniensverifierade tillstånd som SOC-värdet.
+
 1. Installera eller uppdatera WattNav och starta om Home Assistant. Aktivera
    minst en WattNav-konfigurationspost. Integrationen registrerar sin paketerade
    strategi via Home Assistants statiska HTTP-resurs och frontendregistrering.

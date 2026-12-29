@@ -195,6 +195,7 @@ class WattNavCard extends HTMLElement {
     this._lastSent = new Map();
     this._pending = new Map();
     this._pendingPayload = new Map();
+    this._requestSequence = 0;
     this._dependencySnapshot = null;
     this._serviceError = null;
     this._assignmentPending = null;
@@ -211,7 +212,10 @@ class WattNavCard extends HTMLElement {
     const previous = this._dependencySnapshot;
     this._hass = value;
     const next = this.dependenciesSnapshot();
-    if (this._assignmentPending && this.state(this._config.assignment)?.state === this._assignmentPending.value) {
+    const authoritativeAssignment = this.assignmentContext();
+    if (this._assignmentPending && this.state(this._config.assignment)?.state === this._assignmentPending.value
+        && (authoritativeAssignment?.id !== this._assignmentPending.previousId
+          || Number(authoritativeAssignment?.generation) !== Number(this._assignmentPending.previousGeneration))) {
       clearTimeout(this._assignmentPending.timer);
       this._assignmentPending = null;
     }
@@ -387,6 +391,14 @@ class WattNavCard extends HTMLElement {
 
   quality(entity) {
     const value = this.state(entity)?.attributes?.data_quality;
+    return this.qualityFromValue(value);
+  }
+
+  qualityFromState(state) {
+    return this.qualityFromValue(state?.attributes?.data_quality);
+  }
+
+  qualityFromValue(value) {
     const key = QUALITY[value] || "unknown";
     return { key, label: this.t(key === "fresh" ? "fresh" : key === "estimate" ? "estimate" : key) };
   }
@@ -428,12 +440,14 @@ class WattNavCard extends HTMLElement {
       return false;
     }
     const key = `${entity}:${service}`;
-    if (this._pending.has(key)) {
-      const current = this._pending.get(key);
-      if (this._pendingPayload.get(key) === JSON.stringify(data)) return current;
-      return current.then((ok) => ok ? this.service(entity, service, data, assignmentContext) : false);
-    }
-    const pending = Promise.resolve().then(async () => {
+    const payload = JSON.stringify(data);
+    const existing = this._pending.get(key);
+    if (existing && existing.payload === payload) return existing.promise;
+    if (existing) return existing.promise.then((ok) => ok
+      ? this.service(entity, service, data, assignmentContext) : false);
+    const request = { id: ++this._requestSequence, payload };
+    const isCurrent = () => this._pending.get(key) === request;
+    const operation = Promise.resolve().then(async () => {
       try {
         if (!this.assignmentContextMatches(assignmentContext, entity)) {
           this.setFeedback(this.t("assignmentChanged"), true);
@@ -450,23 +464,35 @@ class WattNavCard extends HTMLElement {
         } else {
           await this._hass.callService(domain, service, { entity_id: entity, ...data });
         }
-        if (!this.assignmentContextMatches(assignmentContext)) {
+        // Assignment selection itself has no vehicle-bound token. Its ACK is
+        // still authoritative for the selector, not for dependent entities.
+        if (entity !== this._config.assignment && !this.assignmentContextMatches(assignmentContext)) {
+          if (!isCurrent()) return false;
           this.setFeedback(this.t("assignmentChanged"), true);
           return false;
         }
-        this.setFeedback(null);
+        if (isCurrent()) this.setFeedback(null);
         return true;
       } catch (error) {
-        this.setFeedback(this.goalError(error), true);
+        if (isCurrent()) this.setFeedback(this.goalError(error), true);
         return false;
-      } finally {
+      }
+    });
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), 15000);
+    });
+    request.promise = Promise.race([operation, timeout]).then((result) => {
+      clearTimeout(timer);
+      if (isCurrent()) {
         this._pending.delete(key);
         this._pendingPayload.delete(key);
       }
+      return result;
     });
-    this._pending.set(key, pending);
-    this._pendingPayload.set(key, JSON.stringify(data));
-    return pending;
+    this._pending.set(key, request);
+    this._pendingPayload.set(key, payload);
+    return request.promise;
   }
 
   async commitControl(input, expectedAssignment = undefined) {
@@ -486,7 +512,7 @@ class WattNavCard extends HTMLElement {
     }
     if (this._lastSent.get(entity) === value) {
       const pending = this._pending.get(`${entity}:${entity.split(".")[0] === "select" ? "select_option" : "set_value"}`);
-      return pending ? await pending : true;
+      return pending ? await pending.promise : true;
     }
     const assignment = expectedAssignment === undefined
       ? (this._draftAssignments.get(entity) || this.assignmentContext()) : expectedAssignment;
@@ -519,17 +545,23 @@ class WattNavCard extends HTMLElement {
       if (ok) this._lastSent.set(entity, value);
       return ok;
     }
+    let assignmentTransition = null;
     if (entity === this._config.assignment) {
       if (this._assignmentPending) return false;
-      this._assignmentPending = { value, timer: setTimeout(() => {
-        if (this._assignmentPending?.value !== value) return;
+      const previous = this.assignmentContext();
+      const transition = { id: ++this._requestSequence, value,
+        previousId: previous?.id, previousGeneration: previous?.generation };
+      transition.timer = setTimeout(() => {
+        if (this._assignmentPending !== transition) return;
         this._assignmentPending = null;
         this._drafts.delete(entity);
         this._draftAssignments.delete(entity);
         this._lastSent.delete(entity);
         this.setFeedback(this.t("actionFailed"), true);
         this.renderPreservingInteraction();
-      }, 15000) };
+      }, 15000);
+      this._assignmentPending = transition;
+      assignmentTransition = transition;
       this.renderPreservingInteraction();
       this.shadowRoot.querySelector(".assignment")?.focus();
     }
@@ -540,6 +572,15 @@ class WattNavCard extends HTMLElement {
       this._drafts.delete(entity);
       this._draftAssignments.delete(entity);
       this._lastSent.delete(entity);
+      this.renderPreservingInteraction();
+    }
+    const authoritative = this.assignmentContext();
+    if (entity === this._config.assignment && ok && assignmentTransition
+        && this._assignmentPending === assignmentTransition
+        && (authoritative?.id !== assignmentTransition.previousId
+          || Number(authoritative?.generation) !== Number(assignmentTransition.previousGeneration))) {
+      clearTimeout(assignmentTransition.timer);
+      this._assignmentPending = null;
       this.renderPreservingInteraction();
     }
     if (ok) this._lastSent.set(entity, value);
@@ -555,6 +596,7 @@ class WattNavCard extends HTMLElement {
           return;
         }
         this.setDraft(entity, input.value);
+        if (entity === this._config.target) this.syncTargetPresentation(input.value);
       });
       input.addEventListener("change", () => { void this.commitControl(input); });
     });
@@ -622,6 +664,19 @@ class WattNavCard extends HTMLElement {
         pointerStart = null;
       });
     }
+  }
+
+  syncTargetPresentation(value) {
+    const battery = this.shadowRoot?.querySelector(".battery[data-target-entity]");
+    if (!battery) return;
+    const target = Number(value);
+    if (!Number.isFinite(target)) return;
+    const marker = battery.querySelector(".battery-target");
+    if (marker) marker.style.left = `${target}%`;
+    battery.setAttribute("aria-valuenow", String(target));
+    battery.setAttribute("aria-valuetext", `${target}% ${this.t("target")}`);
+    const label = this.shadowRoot.querySelector("[data-target-value]");
+    if (label) label.textContent = `${this.t("target")} ${target}%`;
   }
 
   async flushDrafts(selector = "[data-number],[data-datetime],[data-select]", expectedAssignment = undefined) {
@@ -719,7 +774,7 @@ class WattNavChargerCard extends WattNavCard {
     const context = this.assignmentContext();
     const socState = this.scopedState(c.assigned_soc, context);
     const soc = numeric(socState);
-    const quality = this.quality(c.assigned_soc);
+    const quality = this.qualityFromState(socState);
     const targetState = this.scopedState(c.target, context);
     const targetDraft = this.draftValue(c.target, numeric(targetState) ?? "");
     const targetDraftNumber = numeric({ state: targetDraft });
@@ -966,7 +1021,7 @@ class WattNavProfileCard extends WattNavCard {
     const c = this._config;
     const assignment = this.state(c.assignment)?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
     const context = this.assignmentContext();
-    const ready = Boolean(context) && fieldsReady(this, c, context);
+    const ready = !this._assignmentPending && Boolean(context) && fieldsReady(this, c, context);
     const fields = [
       ["capacity", "capacity", "kWh"], ["max_power", "maxPower", "kW"],
       ["efficiency", "efficiency", "%"], ["manual_soc", "manualSoc", "%"],
@@ -980,6 +1035,7 @@ class WattNavProfileCard extends WattNavCard {
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || "WattNav")}</strong>${this.assignmentControl?.() || ""}</header>${profile}${c.charger_limit ? `<label class="charger-limit">${this.t("chargerLimit")}${numberInput(c.charger_limit, false)}${chargerLimit === 100 ? `<span class="muted tiny">${this.t("capWarning")}</span>` : ""}</label>` : ""}</section>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action=save]").forEach((button) => button.addEventListener("click", async () => {
+      if (this._assignmentPending) return;
       const assignment = this.assignmentContext();
       if (!assignment || !this.assignmentContextMatches(assignment)) return;
       if (await this.flushDrafts("[data-number]", assignment)

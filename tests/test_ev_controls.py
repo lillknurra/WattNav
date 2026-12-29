@@ -269,7 +269,7 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         external = types.SimpleNamespace(hass=self.hass, data={
             **base, "entity_id": "number.external_target"},
             context=types.SimpleNamespace(user_id="synthetic-user"))
-        with self.assertRaisesRegex(ValueError, "Unknown WattNav"):
+        with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:invalid_input"):
             await async_apply_ev_control(external)
 
     async def test_assignment_bound_service_preserves_entity_control_permissions(self):
@@ -338,11 +338,11 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.store.async_assign("charger-a", "unassigned")
         await self.store.async_assign("charger-a", "vehicle")
 
-        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+        with self.assertRaisesRegex(ValueError, "assignment_changed"):
             await controls.confirm_goal(self.hass, self.first, old_assignment)
-        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+        with self.assertRaisesRegex(ValueError, "assignment_changed"):
             await controls.save_profile(self.hass, self.first, old_assignment)
-        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+        with self.assertRaisesRegex(ValueError, "assignment_changed"):
             await controls.remove_goal(self.hass, "charger-a", old_assignment)
         self.assertNotIn("charger-a", self.ev.options["goals"])
         self.assertEqual(self.ev.options["profiles"]["vehicle"]["target_pct"], 80)
@@ -515,6 +515,21 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(draft["guest_amount"], 11)
         self.assertEqual(self.ev.options["goals"]["charger-a"]["assignment"], "vehicle")
 
+    async def test_assignment_change_while_confirmation_waits_for_commit_is_rejected(self):
+        controls.set_draft(self.hass, "charger-a", "target_pct", 75)
+        before_profile = deepcopy(self.ev.options["profiles"]["vehicle"])
+        lock = WaitingLock()
+        self.hass.data.setdefault("wattnav.options_locks", {})["ev"] = lock
+        operation = asyncio.create_task(controls.confirm_goal(
+            self.hass, self.first, {"id": "vehicle", "generation": 0}))
+        await lock.waiting.wait()
+        await self.store.async_assign("charger-a", "unassigned")
+        lock.release.set()
+        with self.assertRaisesRegex(ValueError, "assignment_changed"):
+            await operation
+        self.assertNotIn("charger-a", self.ev.options["goals"])
+        self.assertEqual(self.ev.options["profiles"]["vehicle"], before_profile)
+
     async def test_new_same_generation_input_survives_delayed_remove(self):
         self.ev.options["goals"]["charger-a"] = {"assignment": "vehicle"}
         controls.set_draft(self.hass, "charger-a", "target_pct", 78)
@@ -563,7 +578,7 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.store.async_assign("charger-a", "vehicle")
         controls.set_draft(self.hass, "charger-a", "target_pct", 92)
         lock.release.set()
-        with self.assertRaisesRegex(ValueError, "Assignment changed"):
+        with self.assertRaisesRegex(ValueError, "assignment_changed"):
             await operation
 
         self.assertEqual(self.store.assignment("charger-a").generation, 2)
@@ -612,6 +627,88 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         draft = controls.draft_for(self.hass, "charger-a")
         self.assertEqual(draft["manual_soc"], 44)
         self.assertNotIn("charger-a", self.ev.options["goals"])
+
+    async def test_goal_rejection_reason_survives_actual_frontend_service_dispatch(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
+
+        class ConfirmControl:
+            entity_id = "button.wattnav_charger_a_confirm"
+            charger = self.first
+
+            async def async_press(inner, expected):
+                await controls.confirm_goal(self.hass, self.first, expected)
+
+            def async_write_ha_state(inner):
+                return None
+
+        control = ConfirmControl()
+        self.hass.data.setdefault("wattnav.control_entities", {})["charger-a"] = [control]
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+
+        def call(expected):
+            return types.SimpleNamespace(hass=self.hass,
+                context=types.SimpleNamespace(user_id="synthetic-user"), data={
+                    "entity_id": control.entity_id, "action": "press",
+                    "assignment_id": expected["id"],
+                    "assignment_generation": expected["generation"],
+                })
+
+        with patch.dict(sys.modules, permission_stubs()):
+            await self.store.async_assign("charger-a", "unassigned")
+            unassigned = {"id": "unassigned", "generation": 1}
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:missing_assignment"):
+                await async_apply_ev_control(call(unassigned))
+            self.assertNotIn("charger-a", self.ev.options["goals"])
+
+            await self.store.async_assign("charger-a", "vehicle")
+            current = {"id": "vehicle", "generation": 2}
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:missing_capacity"):
+                controls.set_draft(self.hass, "charger-a", "capacity_kwh", None, current)
+                await async_apply_ev_control(call(current))
+            self.assertNotIn("charger-a", self.ev.options["goals"])
+
+            from datetime import datetime, timezone
+            now = datetime.now(timezone.utc)
+            controls.set_draft(self.hass, "charger-a", "capacity_kwh", 40, current)
+            self.first.runtime_data.data = ChargerSnapshot({
+                "status": Observation("disconnected", now),
+                "pilot": Observation("a", now), "online": Observation(True, now),
+                "power_kw": Observation(0, now),
+            }, now, True, True)
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:vehicle_not_connected"):
+                await async_apply_ev_control(call(current))
+
+            self.first.runtime_data.data = None
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:connection_unknown"):
+                await async_apply_ev_control(call(current))
+
+            self.first.runtime_data.data = ChargerSnapshot({
+                "status": Observation("awaiting_start", now),
+                "pilot": Observation("b", now), "online": Observation(True, now),
+                "power_kw": Observation(0, now),
+            }, now, True, True)
+            vehicle_snapshot = self.vehicle.runtime_data.data
+            self.vehicle.runtime_data.data = None
+            controls.set_draft(self.hass, "charger-a", "manual_soc", None, current)
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:missing_soc"):
+                await async_apply_ev_control(call(current))
+
+            self.vehicle.runtime_data.data = vehicle_snapshot
+            controls.set_draft(self.hass, "charger-a", "strategy", "finish_by", current)
+            controls.set_draft(self.hass, "charger-a", "departure", None, current)
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:missing_deadline"):
+                await async_apply_ev_control(call(current))
+
+            async def fail_local(_expected):
+                raise RuntimeError("synthetic private detail")
+            control.async_press = fail_local
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:service_failure"):
+                await async_apply_ev_control(call(current))
+
+            with self.assertRaisesRegex(ValueError, "WATTNAV_CONTROL:assignment_changed"):
+                await async_apply_ev_control(call({"id": "vehicle", "generation": 0}))
 
 
 if __name__ == "__main__":

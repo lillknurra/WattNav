@@ -6,11 +6,17 @@ from datetime import datetime
 from ..const import DOMAIN
 from .assignment_store import get_assignment_store
 
+try:
+    from homeassistant.exceptions import ServiceValidationError
+except ImportError:  # Keep the repository's offline unit-test harness importable.
+    class ServiceValidationError(ValueError):
+        """Offline stand-in for Home Assistant's service validation error."""
+
 
 SERVICE_APPLY_EV_CONTROL = "apply_ev_control"
 
 
-class WattNavControlError(ValueError):
+class WattNavControlError(ServiceValidationError):
     """Stable, non-sensitive failure contract for the dashboard service."""
 
     def __init__(self, reason):
@@ -39,7 +45,7 @@ async def async_apply_ev_control(call) -> None:
     control = next((entity for values in call.hass.data.get(f"{DOMAIN}.control_entities", {}).values()
                     for entity in values if getattr(entity, "entity_id", None) == entity_id), None)
     if control is None or getattr(control, "charger", None) is None:
-        raise ValueError("Unknown WattNav planning control")
+        raise WattNavControlError("invalid_input")
 
     # A custom integration service does not inherit entity-service permission
     # checks. Preserve HA's per-entity control policy before dispatching.
@@ -64,40 +70,46 @@ async def async_apply_ev_control(call) -> None:
     if current.vehicle_id != assignment_id or current.generation != generation:
         raise WattNavControlError("assignment_changed")
 
+    async def dispatch(method, *args):
+        try:
+            await method(*args)
+        except ValueError as err:
+            reason = getattr(err, "reason", None)
+            raise WattNavControlError(reason or "invalid_input") from err
+        except (TypeError, KeyError, OverflowError) as err:
+            raise WattNavControlError("invalid_input") from err
+        except Exception as err:
+            # Keep provider/local details out of the service response.
+            raise WattNavControlError("service_failure") from err
+
     domain = entity_id.split(".", 1)[0]
     if action == "set_value" and domain == "number":
         method = getattr(control, "async_set_native_value", None)
         if method is None:
-            raise ValueError("Unsupported WattNav numeric control")
-        await method(data.get("value"), expected)
+            raise WattNavControlError("service_failure")
+        await dispatch(method, data.get("value"), expected)
     elif action == "select_option" and domain == "select":
         method = getattr(control, "async_select_option", None)
         if method is None:
-            raise ValueError("Unsupported WattNav selector")
-        await method(data.get("option"), expected)
+            raise WattNavControlError("service_failure")
+        await dispatch(method, data.get("option"), expected)
     elif action == "set_value" and domain == "datetime":
         method = getattr(control, "async_set_value", None)
         raw = data.get("datetime")
         if method is None or not isinstance(raw, str):
-            raise ValueError("Unsupported WattNav deadline control")
+            raise WattNavControlError("invalid_input")
         try:
             value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError as err:
-            raise ValueError("Invalid WattNav deadline") from err
-        await method(value, expected)
+            raise WattNavControlError("invalid_deadline") from err
+        await dispatch(method, value, expected)
     elif action == "press" and domain == "button":
         method = getattr(control, "async_press", None)
         if method is None:
-            raise ValueError("Unsupported WattNav planning action")
-        try:
-            await method(expected)
-        except ValueError as err:
-            reason = getattr(err, "reason", None)
-            if reason:
-                raise WattNavControlError(reason) from err
-            raise WattNavControlError("service_failure") from err
+            raise WattNavControlError("service_failure")
+        await dispatch(method, expected)
     else:
-        raise ValueError("Unsupported WattNav control action")
+        raise WattNavControlError("invalid_input")
 
 
 def async_register_frontend_services(hass) -> None:
