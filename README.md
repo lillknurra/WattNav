@@ -25,10 +25,8 @@ Add the repository as a custom integration from Settings → Marketplace or use
 the link above. A GitHub connection in Marketplace is required for custom sources.
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
-release tag explicitly, not a commit SHA. The v0.3.6 experimental candidate is
-under PR review and is not published; install the existing v0.3.5 release until
-the owner approves a later release. Confirm that tag 0.3.5 is available in
-Marketplace. If already installed from
+release tag explicitly, not a commit SHA. For this experimental update, select
+tag 0.3.7 once it is available in Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
 prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
