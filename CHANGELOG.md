@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7 - 2026-12-29 (experimental prerelease)
+
+- Keep vehicle data visible after a dashboard reload when the charging strategy
+  does not use a deadline. Finish-by charging still requires a deadline entity
+  with matching assignment metadata.
+- Update the dashboard resource version so the browser requests the corrected
+  cards after the update.
+
 ## 0.3.6 - 2026-12-28 (experimental prerelease candidate)
 
 - Add immediate vehicle-assignment transition feedback and suppress assigned

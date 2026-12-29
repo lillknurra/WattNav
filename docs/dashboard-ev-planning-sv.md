@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.6, experimentell prereleasekandidat)
+# WattNav-dashboard (v0.3.7, experimentell prerelease)
 
-WattNav 0.3.6 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.7 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -9,9 +9,10 @@ krävs.
 
 ## Skapa dashboarden
 
-v0.3.6 visar ett kort övergångsläge när en manuell biltilldelning byts och
+WattNav visar ett kort övergångsläge när en manuell biltilldelning byts och
 väntar på Home Assistants bekräftelse innan fordonsdata visas igen. Boxens egna
-status- och effektobservationer är fortsatt separata. SOC och plan är inte
+status- och effektobservationer är fortsatt separata. Efter omladdning krävs
+matchande tilldelning för sluttiden bara med strategin **Klar senast**. SOC och plan är inte
 fysiska styrsignaler. Laddmålet väljs med tangentbordsvänlig lista (60, 70, 80,
 90 eller 100 procent) direkt på batterimarkören eller med tangentbordsvänlig
 lista, och måste fortfarande bekräftas uttryckligen. Ett äldre
@@ -170,7 +171,7 @@ dashboard eller användarvald ikon ändras inte vid uppdatering.
 
 ## Befintlig dashboard från v0.3.3/v0.3.4
 
-v0.3.6 upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
+WattNav upptäcker, ändrar eller skriver inte över tidigare YAML-/manuellt
 importerade dashboards. De behandlas som användarägda. Skapa en ny dashboard
 med en ledig URL om den gamla finns kvar. Ta inte bort eller redigera den gamla
 om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
@@ -192,7 +193,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.6: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.7: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

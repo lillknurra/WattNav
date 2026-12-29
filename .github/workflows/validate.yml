@@ -35,7 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: wattnav-v0.3.6-visual-regressions
+          name: wattnav-v0.3.7-visual-regressions
           path: |
             test-results/screenshots/*.png
           if-no-files-found: error
