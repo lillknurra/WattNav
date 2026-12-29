@@ -66,6 +66,8 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertIn("charger-entry-1", str(charger_sections[0]))
         self.assertIn("Test charger 1", str(charger_sections[0]))
         planner_card = dashboard["views"][1]["sections"][0]["cards"][0]
+        self.assertEqual(dashboard["views"][1]["max_columns"], 3)
+        self.assertEqual(dashboard["views"][1]["sections"][0]["column_span"], 3)
         self.assertEqual(planner_card["type"], "custom:wattnav-planner-card")
         self.assertEqual([item["charger_id"] for item in planner_card["assignments"]],
                          [item["charger_id"] for item in config(4)["chargers"]])
@@ -139,13 +141,28 @@ class DashboardRendererTests(unittest.TestCase):
         mapping = config(1)
         mapping["lastvakt"] = {"current_l1": {"entity": "sensor.test_l1", "name": "L1"}}
         mapping["chargers"][0]["diagnostics"] = [
-            {"entity": "sensor.test_quality", "name": "Source quality"}
+            {"entity": "sensor.test_quality", "name": "Source quality", "group": "vehicles"}
         ]
         dashboard = render_dashboard.dashboard_generator.render(mapping)
         self.assertIn("custom:wattnav-lastvakt-card", str(dashboard["views"][0]))
         self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
         self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
+        diagnostic_card = dashboard["views"][3]["sections"][0]["cards"][0]
+        self.assertEqual(dashboard["views"][3]["sections"][0]["column_span"], 3)
+        groups = {item["group"] for item in diagnostic_card["items"]}
+        self.assertIn("vehicles", groups)
+        self.assertIn("load", groups)
         self.assertIn("custom:wattnav-diagnostics-card", str(dashboard["views"][3]))
+
+    def test_diagnostics_deduplicate_with_lastvakt_group_precedence(self):
+        mapping = config(1)
+        mapping["diagnostics"] = [{"entity": "sensor.equalizer_quality", "name": "quality", "group": "planning"}]
+        mapping["lastvakt"] = {"source_quality": {"entity": "sensor.equalizer_quality", "name": "quality"}}
+        view = render_dashboard.dashboard_generator.render(mapping)["views"][3]
+        items = view["sections"][0]["cards"][0]["items"]
+        matches = [item for item in items if item["entity"] == "sensor.equalizer_quality"]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["group"], "load")
 
     def test_partial_charger_mapping_keeps_available_status_but_hides_missing_controls(self):
         mapping = config(0)

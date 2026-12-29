@@ -12,7 +12,7 @@
     [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--primary-background-color:#121916;--text-primary-color:#10201c}
     *{box-sizing:border-box}body{margin:0;background:var(--primary-background-color,#f3f6f4);color:var(--primary-text-color)}header.page{padding:18px 20px;max-width:1840px;margin:auto}h1{font-size:1.35rem;margin:0}.overview{max-width:1800px;margin:0 auto 16px;padding:0 16px}.charger-grid{max-width:1800px;margin:auto;padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.secondary{max-width:1800px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr;gap:14px}.icon-checks{display:flex;align-items:center;gap:12px;padding:8px 0}.icon-checks svg{color:var(--primary-color)}@media(max-width:1023px){.charger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.charger-grid{grid-template-columns:minmax(0,1fr);padding:0 10px}.overview,.secondary{padding:0 10px}header.page{padding:14px 12px}}
   </style>
-  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.5"></script>
+  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.6"></script>
 </head>
 <body data-theme="light">
   <header class="page"><h1>WattNav</h1><p>Visual regression fixture · synthetic Home Assistant state</p><div id="icons" class="icon-checks" aria-label="WattNav compass icon sizes"></div></header>
@@ -23,6 +23,7 @@
   <section id="load" class="secondary"></section>
   <section id="diagnostics" class="secondary"></section>
   <script type="module">
+    window.generatedLayout = await fetch("./generated-layout.json").then((response) => response.json());
     const entities = {};
     const states = {};
     const events = [];
@@ -100,6 +101,14 @@
       add(fields.guest_mode, "energy", { options: ["energy", "duration"] });
       add(fields.guest_amount, "15", { min: 0.1, max: 250, step: 0.1, unit_of_measurement: "kWh" });
       add(fields.session_energy, charger.session ?? "unavailable", { unit_of_measurement: "kWh" });
+      const assignmentId = states[fields.assignment].attributes.wattnav_assignment_id;
+      const generation = states[fields.assignment].attributes.wattnav_assignment_generation;
+      const scoped = [fields.assigned_soc, fields.target, fields.strategy, fields.deadline,
+        fields.confirm, fields.remove_goal, fields.capacity, fields.max_power, fields.efficiency,
+        fields.manual_soc, fields.guest_mode, fields.guest_amount];
+      for (const entity of scoped) states[entity].attributes = { ...states[entity].attributes,
+        wattnav_assignment_id: assignmentId, wattnav_assignment_generation: generation };
+      states[fields.assignment].attributes.wattnav_assignment_status = charger.assignment_status;
       const { session_energy, ...baseFields } = fields;
       return { title: charger.title, charger_id: chargerIds[index], ...baseFields,
         ...(charger.session !== undefined ? { session_energy } : {}) };
@@ -108,6 +117,29 @@
       if (window.failNextService) { window.failNextService = false; throw new Error("synthetic service rejection"); }
       if (window.serviceDelay) await new Promise((resolve) => setTimeout(resolve, window.serviceDelay));
       events.push({ domain, service, data });
+      if (domain === "select" && service === "select_option" && data.entity_id.endsWith("_assignment")) {
+        const index = options.indexOf(data.option);
+        const assignmentId = index <= 1 ? (index === 1 ? "guest" : "unassigned") : `vehicle-${index}`;
+        const statusId = data.entity_id.replace("select.", "sensor.").replace("_assignment", "_assignment_status");
+        const generation = Number(states[data.entity_id].attributes.wattnav_assignment_generation || 0) + 1;
+        const assignmentStatus = index <= 0 ? "unassigned" : index === 1 ? "guest" : "known";
+        // Deliberately publish the selector first. Vehicle-scoped entities
+        // remain old until their independent follow-up update below.
+        updateHass({ [data.entity_id]: { ...states[data.entity_id], state: data.option,
+          attributes: { ...states[data.entity_id].attributes, wattnav_assignment_id: assignmentId,
+            wattnav_assignment_generation: generation, wattnav_assignment_status: assignmentStatus } } });
+        queueMicrotask(() => {
+          const prefix = data.entity_id.split(".")[1].replace("_assignment", "");
+          const scoped = Object.values(states).filter((state) =>
+            state.entity_id.split(".")[1].startsWith(prefix)
+              && state.attributes?.wattnav_assignment_id !== undefined);
+          const updates = { [statusId]: { ...states[statusId], state: assignmentStatus } };
+          for (const state of scoped) updates[state.entity_id] = { ...state,
+            attributes: { ...state.attributes, wattnav_assignment_id: assignmentId,
+              wattnav_assignment_generation: generation } };
+          updateHass(updates);
+        });
+      }
     } };
     window.serviceEvents = events;
     window.updateHass = (updates = {}, registryUpdates = {}) => {
@@ -128,10 +160,10 @@
     add(id("sensor", "load_quality"), "observed");
     card("wattnav-lastvakt-card", { current_l1: id("sensor", "load_l1"), current_l2: id("sensor", "load_l2"), current_l3: id("sensor", "load_l3"), import_kw: id("sensor", "load_import"), export_kw: id("sensor", "load_export"), max_current_a: id("sensor", "load_limit"), source_quality: id("sensor", "load_quality") }, document.querySelector("#load"));
     card("wattnav-diagnostics-card", { items: [
-      { entity: chargerConfig[3].assigned_soc, name: "Garage D · Battery" },
-      { entity: chargerConfig[3].charger_status, name: "Garage D · Charger status" },
-      { entity: planId, name: "Charging plan", plan: true },
-      { entity: id("sensor", "load_quality"), name: "Load monitor · Source quality" },
+      { entity: chargerConfig[3].assigned_soc, name: "Garage D · Battery", group: "vehicles" },
+      { entity: chargerConfig[3].charger_status, name: "Garage D · Charger status", group: "boxes" },
+      { entity: planId, name: "Charging plan", plan: true, group: "planning" },
+      { entity: id("sensor", "load_quality"), name: "Load monitor · Source quality", group: "load" },
     ] }, document.querySelector("#diagnostics"));
     const icon = await window.customIconsets.wattnav("compass");
     document.querySelector("#icons").innerHTML = [16, 24, 48].map((size) => `<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" role="img" aria-label="WattNav compass ${size}px"><path d="${icon.path}" fill="currentColor"/></svg>`).join("");

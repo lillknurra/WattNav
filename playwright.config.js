@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   outputDir: "test-results",
-  snapshotPathTemplate: `docs/images/wattnav-v0.3.5/comparison-${snapshotPlatform}/{arg}{ext}`,
+  snapshotPathTemplate: `docs/images/wattnav-v0.3.6/comparison-${snapshotPlatform}/{arg}{ext}`,
   use: { browserName: "chromium", headless: true, locale: "sv-SE", timezoneId: "Europe/Stockholm", colorScheme: "light", reducedMotion: "reduce" },
   webServer: {
     command: "node tests/frontend/server.js",

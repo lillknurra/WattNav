@@ -153,10 +153,13 @@ class AssignedVehicleSoc(ChargerEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         from datetime import datetime, timezone
+        assignment = get_assignment_store(self.hass).assignment(self.coordinator.entry.entry_id)
         reading = self._reading()
         entry = self._vehicle_entry()
         now = datetime.now(timezone.utc)
         return {
+            "wattnav_assignment_id": assignment.vehicle_id,
+            "wattnav_assignment_generation": assignment.generation,
             "data_quality": reading.quality(now) if reading else "missing",
             "measured_at": reading.measured_at.isoformat() if reading and reading.measured_at else None,
             "observed_at": reading.observed_at.isoformat() if reading and reading.observed_at else None,
@@ -168,6 +171,8 @@ class AssignedVehicleSoc(ChargerEntity, SensorEntity):
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
+        self.hass.data.setdefault(f"{DOMAIN}.assignment_soc_entities", {}).setdefault(
+            self.coordinator.entry.entry_id, []).append(self)
         self._attach_vehicle_listener()
 
     def _handle_coordinator_update(self):
@@ -175,6 +180,10 @@ class AssignedVehicleSoc(ChargerEntity, SensorEntity):
         super()._handle_coordinator_update()
 
     async def async_will_remove_from_hass(self):
+        entities = self.hass.data.get(f"{DOMAIN}.assignment_soc_entities", {}).get(
+            self.coordinator.entry.entry_id, [])
+        if self in entities:
+            entities.remove(self)
         if self._vehicle_remove:
             self._vehicle_remove()
             self._vehicle_remove = None

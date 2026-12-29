@@ -191,27 +191,42 @@ def render(config):
             }]})
 
     diagnostic_items = []
+    diagnostic_positions = {}
+
+    def add_diagnostic(item):
+        entity = item["entity"]
+        position = diagnostic_positions.get(entity)
+        if position is None:
+            diagnostic_positions[entity] = len(diagnostic_items)
+            diagnostic_items.append(item)
+        elif item.get("group") == "load":
+            diagnostic_items[position] = item
     for item in config.get("diagnostics", []):
         if isinstance(item, dict) and isinstance(item.get("entity"), str):
-            diagnostic_items.append({"entity": _entity(item["entity"], "diagnostic"),
-                                     "name": str(item.get("name", text["diagnostics"]))})
+            add_diagnostic({"entity": _entity(item["entity"], "diagnostic"),
+                            "name": str(item.get("name", text["diagnostics"])),
+                            "group": str(item.get("group", "planning"))})
     if planning and "plan" in planning:
-        diagnostic_items.append({"entity": planning["plan"], "name": text["timeline"], "plan": True})
+        add_diagnostic({"entity": planning["plan"], "name": text["timeline"],
+                        "plan": True, "group": "planning"})
     for raw in chargers:
         for item in raw.get("diagnostics", []):
             if isinstance(item, dict) and isinstance(item.get("entity"), str):
-                diagnostic_items.append({"entity": _entity(item["entity"], "charger diagnostic"),
-                                         "name": f"{raw['title']} · {item.get('name', text['diagnostics'])}"})
+                add_diagnostic({"entity": _entity(item["entity"], "charger diagnostic"),
+                                "name": f"{raw['title']} · {item.get('name', text['diagnostics'])}",
+                                "group": str(item.get("group", "boxes"))})
         for key, name in (("assigned_soc", "SOC"), ("charger_status", text["status_label"]),
                           ("charger_power", text["power"]), ("connected", text["connection"])):
             if key in raw:
-                diagnostic_items.append({"entity": _entity(raw[key], f"diagnostic.{key}"),
-                                         "name": f"{raw['title']} · {name}"})
+                add_diagnostic({"entity": _entity(raw[key], f"diagnostic.{key}"),
+                                "name": f"{raw['title']} · {name}",
+                                "group": "vehicles" if key == "assigned_soc" else "boxes"})
     for key, item in (config.get("lastvakt", {}) or {}).items():
         if isinstance(item, dict) and isinstance(item.get("entity"), str):
-            diagnostic_items.append({"entity": _entity(item["entity"], "lastvakt diagnostic"),
-                                     "name": f"{text['load']} · {item.get('name', key)}"})
-    diagnostics_sections = ([{"type": "grid", "cards": [{
+            add_diagnostic({"entity": _entity(item["entity"], "lastvakt diagnostic"),
+                            "name": f"{text['load']} · {item.get('name', key)}",
+                            "group": "load"})
+    diagnostics_sections = ([{"type": "grid", "column_span": 3, "cards": [{
         "type": "custom:wattnav-diagnostics-card", "items": diagnostic_items,
     }]}] if diagnostic_items else [])
 
@@ -225,8 +240,8 @@ def render(config):
     ]
     if planning and "plan" in planning:
         views.insert(1, {"title": text["timeline"], "path": "wattnav-ev-quarters",
-                         "type": "sections", "max_columns": 1,
-                         "sections": [{"type": "grid", "cards": [timeline]}]})
+                         "type": "sections", "max_columns": 3,
+                         "sections": [{"type": "grid", "column_span": 3, "cards": [timeline]}]})
     return {"views": views}
 
 

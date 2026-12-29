@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
 const matrix = [390, 768, 1280, 1920].flatMap((width) => ["light", "dark"].map((theme) => ({ width, theme })));
+const screenshotDir = process.env.WATTNAV_SCREENSHOT_DIR || "test-results/screenshots";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
@@ -64,9 +65,9 @@ for (const { width, theme } of matrix) {
     expect(await page.locator("wattnav-charger-card").count()).toBe(3);
     const surface = await page.locator("wattnav-overview-card .card").evaluate((node) => getComputedStyle(node).backgroundColor);
     expect(surface).toBe(theme === "light" ? "rgb(255, 255, 255)" : "rgb(29, 40, 36)");
-    await mkdir("test-results/screenshots", { recursive: true });
-    await page.screenshot({ path: `test-results/screenshots/${width}-${theme}.png`, fullPage: true, animations: "disabled", caret: "hide" });
-    await page.screenshot({ path: `test-results/screenshots/${width}-${theme}-viewport.png`, animations: "disabled", caret: "hide" });
+    await mkdir(screenshotDir, { recursive: true });
+    await page.screenshot({ path: `${screenshotDir}/${width}-${theme}.png`, fullPage: true, animations: "disabled", caret: "hide" });
+    await page.screenshot({ path: `${screenshotDir}/${width}-${theme}-viewport.png`, animations: "disabled", caret: "hide" });
     await expect(page).toHaveScreenshot(`${width}-${theme}-viewport.png`, {
       animations: "disabled",
       caret: "hide",
@@ -98,9 +99,10 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   const assignment = cards.nth(2).locator("select.assignment");
   await expect(assignment).toContainText("Vehicle — exceptionally long registered name for readability checks");
   await expect(page.locator("wattnav-profile-card")).toContainText("100 kW är en simuleringsgräns");
-  await mkdir("test-results/screenshots", { recursive: true });
-  await page.screenshot({ path: "test-results/screenshots/states-1280-light.png", fullPage: true, animations: "disabled", caret: "hide" });
-  await page.screenshot({ path: "test-results/screenshots/states-1280-light-viewport.png", animations: "disabled", caret: "hide" });
+  await expect(page.locator("wattnav-profile-card input[data-number=\"number.wattnav_garage_f_charger_limit\"]")).toHaveValue("100");
+  await mkdir(screenshotDir, { recursive: true });
+  await page.screenshot({ path: `${screenshotDir}/states-1280-light.png`, fullPage: true, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: `${screenshotDir}/states-1280-light-viewport.png`, animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
@@ -128,6 +130,45 @@ test("renders negative prices and unknown-price gaps with local quarter interval
   await expect(page.locator("wattnav-planner-card table")).toContainText("2027-03-28 01:45 CET – 2027-03-28 03:00 CEST");
 });
 
+test("uses the generated Home Assistant layout contract for planner and diagnostic breadth", async ({ page }) => {
+  const generated = await page.evaluate(() => window.generatedLayout);
+  const planner = generated.views.find((view) => view.path === "wattnav-ev-quarters");
+  const overview = generated.views.find((view) => view.path === "wattnav-ev");
+  const diagnostics = generated.views.find((view) => view.path === "wattnav-ev-diagnostics");
+  expect(planner.max_columns).toBe(3);
+  expect(planner.sections[0].column_span).toBe(3);
+  expect(overview.sections[0].column_span).toBe(3);
+  expect(overview.sections.filter((section) => section.cards[0].type === "custom:wattnav-charger-card")
+    .map((section) => section.cards[0].charger_id)).toHaveLength(3);
+  expect(diagnostics.sections[0].column_span).toBe(3);
+  const diagnosticItems = diagnostics.sections[0].cards[0].items;
+  expect(new Set(diagnosticItems.map((item) => item.entity)).size).toBe(diagnosticItems.length);
+  expect(diagnosticItems.find((item) => item.entity === "sensor.fixture_equalizer_quality").group).toBe("load");
+  const widths = await page.evaluate(() => ({
+    chart: document.querySelector("wattnav-planner-card").getBoundingClientRect().width,
+    planner: document.querySelector("#planner").getBoundingClientRect().width,
+  }));
+  expect(widths.chart / widths.planner).toBeGreaterThan(0.9);
+});
+
+test("shows 131 of 192 quarter prices without implying a complete plan", async ({ page }) => {
+  const start = Date.parse("2027-03-27T23:00:00Z");
+  const timeline = Array.from({ length: 192 }, (_, index) => ({
+    start_utc: new Date(start + index * 15 * 60 * 1000).toISOString(),
+    price_sek_kwh: index < 131 ? 0.1 : null,
+    energy_kwh_by_ev: {},
+  }));
+  await page.evaluate((rows) => {
+    const entity = "sensor.wattnav_plan";
+    const state = window.hass.states[entity];
+    window.updateHass({ [entity]: { ...state, state: "no_goals", attributes: { ...state.attributes, timeline: rows } } });
+  }, timeline);
+  const planner = page.locator("wattnav-planner-card");
+  await expect(planner).toContainText("131/192 Kvart");
+  await expect(planner).toContainText("Inga planmål");
+  expect(await planner.locator("line.slot-gap").count()).toBe(61);
+});
+
 test("keeps controls keyboard-focusable and local WattNav actions only", async ({ page }) => {
   const assignment = page.locator("wattnav-charger-card").nth(2).locator("select.assignment");
   await assignment.focus();
@@ -147,14 +188,291 @@ test("keeps controls keyboard-focusable and local WattNav actions only", async (
   }, externalEntity);
   await page.locator("wattnav-charger-card").nth(3).locator('[data-action="remove"]').click();
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(1);
-  const localTarget = page.locator("wattnav-charger-card").nth(2).locator('input[data-number="number.wattnav_garage_c_target"]');
-  await localTarget.fill("76");
-  await localTarget.press("Tab");
+  const localTarget = page.locator("wattnav-charger-card").nth(2).locator('select[data-number="number.wattnav_garage_c_target"]');
+  await localTarget.selectOption("80");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(2);
   expect(await page.evaluate(() => window.serviceEvents[1])).toMatchObject({
     domain: "wattnav", service: "apply_ev_control",
-    data: { entity_id: "number.wattnav_garage_c_target", action: "set_value", assignment_id: "vehicle-2", assignment_generation: 1 },
+    data: { entity_id: "number.wattnav_garage_c_target", action: "set_value", value: 80, assignment_id: "vehicle-3", assignment_generation: 2 },
   });
+});
+
+test("offers discrete accessible targets while preserving a legacy target until deliberate change", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const targetId = "number.wattnav_garage_c_target";
+  await page.evaluate((id) => window.updateHass({ [id]: { ...window.hass.states[id], state: "87" } }), targetId);
+  const target = card.locator(`select[data-number="${targetId}"]`);
+  await expect(target.locator("option")).toHaveText(["87% · befintligt mål", "60%", "70%", "80%", "90%", "100%"]);
+  await expect(target).toHaveValue("87");
+  await expect(target).toHaveAttribute("aria-label", "Laddmål i procent");
+  await target.selectOption("90");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents[0])).toMatchObject({
+    domain: "wattnav", service: "apply_ev_control",
+    data: { entity_id: targetId, action: "set_value", value: 90 },
+  });
+  await expect(card.locator('[data-action="confirm"]')).toBeVisible();
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+});
+
+test("keyboard target navigation snaps legacy values in both directions and keeps bounds", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const targetId = "number.wattnav_garage_c_target";
+  const battery = card.locator(".battery[role=slider]");
+  for (const [legacy, right, left] of [[87, 90, 80], [75, 80, 70]]) {
+    await card.evaluate((node, id) => { node._drafts.delete(id); node._draftAssignments.delete(id); }, targetId);
+    await page.evaluate(([entity, value]) => window.updateHass({ [entity]: { ...window.hass.states[entity], state: String(value) } }), [targetId, legacy]);
+    await battery.focus();
+    await battery.press("ArrowRight");
+    await expect(battery).toHaveAttribute("aria-valuenow", String(right));
+    await battery.press("ArrowLeft");
+    await expect(battery).toHaveAttribute("aria-valuenow", String(left));
+    await battery.press("ArrowUp");
+    await expect(battery).toHaveAttribute("aria-valuenow", String(right));
+    await battery.press("ArrowDown");
+    await expect(battery).toHaveAttribute("aria-valuenow", String(left));
+  }
+  await battery.press("Home");
+  await expect(battery).toHaveAttribute("aria-valuenow", "60");
+  await battery.press("ArrowLeft");
+  await expect(battery).toHaveAttribute("aria-valuenow", "60");
+  await battery.press("End");
+  await expect(battery).toHaveAttribute("aria-valuenow", "100");
+  await battery.press("ArrowRight");
+  await expect(battery).toHaveAttribute("aria-valuenow", "100");
+  expect(await page.evaluate(() => window.serviceEvents.some((event) => [77, 97].includes(event.data?.value)))).toBe(false);
+});
+
+test("profile fields stay hidden until each independently updated entity matches assignment provenance", async ({ page }) => {
+  const profile = page.locator("wattnav-profile-card");
+  const selectorId = "select.wattnav_garage_f_assignment";
+  await page.evaluate((id) => window.updateHass({ [id]: { ...window.hass.states[id], state: "Second vehicle",
+    attributes: { ...window.hass.states[id].attributes, wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } } }), selectorId);
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveCount(0);
+  for (const [suffix, value] of [["capacity", "72"], ["max_power", "9"], ["efficiency", "88"], ["manual_soc", "40"]]) {
+    const entity = `number.wattnav_garage_f_${suffix}`;
+    await page.evaluate(([id, next]) => window.updateHass({ [id]: { ...window.hass.states[id], state: next,
+      attributes: { ...window.hass.states[id].attributes, wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } } }), [entity, value]);
+    if (suffix !== "manual_soc") await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveCount(0);
+  }
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveValue("72");
+  await expect(profile).toContainText("Spara fordonsprofil");
+});
+
+test("profile reassignment immediately suppresses vehicle fields and blocks save", async ({ page }) => {
+  await page.evaluate(() => { window.serviceDelay = 300; });
+  const profile = page.locator("wattnav-profile-card");
+  const selector = profile.locator("select.assignment");
+  const request = selector.selectOption("Third vehicle");
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveCount(0);
+  await expect(profile).toContainText("Byter fordon");
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_charger_limit"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  await request;
+});
+
+test("dropdown target draft updates marker and accessible value before delayed service acknowledgement", async ({ page }) => {
+  await page.evaluate(() => { window.hass.callService = async () => new Promise(() => {}); });
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const battery = card.locator(".battery[role=slider]");
+  const dropdown = card.locator('select[data-number="number.wattnav_garage_c_target"]');
+  await dropdown.selectOption("90");
+  await expect(battery).toHaveAttribute("aria-valuenow", "90");
+  await expect(battery).toHaveAttribute("aria-valuetext", "90% Mål");
+  expect(await battery.locator(".battery-target").getAttribute("style")).toContain("90%");
+  await expect(card.locator("[data-target-value]")).toContainText("90%");
+  await expect(dropdown).toHaveValue("90");
+  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
+});
+
+test("SOC quality is suppressed with mismatched assignment provenance", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_f_assignment": { ...window.hass.states["select.wattnav_garage_f_assignment"],
+      attributes: { ...window.hass.states["select.wattnav_garage_f_assignment"].attributes,
+        wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+  }));
+  await expect(card.locator(".battery")).toHaveCount(0);
+  await expect(card).toContainText("Byter fordon");
+  await expect(card).not.toContainText("Datakvalitet: Aktuell");
+});
+
+test("maps stable goal validation codes to localized safe feedback", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const card = document.querySelector("wattnav-charger-card");
+    const errors = ["missing_assignment", "assignment_changed", "vehicle_not_connected", "connection_unknown",
+      "source_unavailable", "missing_capacity", "missing_soc", "invalid_deadline", "permission_denied", "service_failure"];
+    const swedish = errors.map((reason) => card.goalError(new Error(`WATTNAV_CONTROL:${reason}`)));
+    window.hass = { ...window.hass, locale: { language: "en" } };
+    card.hass = window.hass;
+    const english = errors.map((reason) => card.goalError(new Error(`WATTNAV_CONTROL:${reason}`)));
+    return { swedish, english, unknown: card.goalError(new Error("private traceback")) };
+  });
+  expect(result.swedish).toContain("Anslut bilen innan du bekräftar laddmålet.");
+  expect(result.swedish).toContain("Ange användbar batterikapacitet i fordonsprofilen.");
+  expect(result.swedish).toContain("Behörighet för åtgärden saknas.");
+  expect(result.english).toContain("Connect the vehicle before confirming the charging target.");
+  expect(result.english).toContain("Permission for this action is missing.");
+  expect(result.unknown).toBe("Home Assistant could not confirm the WattNav action.");
+});
+
+test("renders structured Home Assistant service rejection in Swedish and English", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate(() => {
+    window.hass.callService = async () => { throw new Error("WATTNAV_CONTROL:missing_capacity"); };
+  });
+  await card.locator('[data-action="edit"]').click();
+  await card.locator('[data-action="confirm"]').click();
+  await expect(card.getByRole("alert")).toContainText("Ange användbar batterikapacitet i fordonsprofilen.");
+  await page.evaluate(() => { window.hass = { ...window.hass, locale: { language: "en" } }; window.renderCards(); });
+  await card.locator('[data-action="confirm"]').click();
+  await expect(card.getByRole("alert")).toContainText("Enter usable battery capacity in the vehicle profile.");
+});
+
+test("supports pointer and keyboard target selection on the battery marker without confirming the goal", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const battery = card.locator(".battery[role=slider]");
+  await expect(battery).toHaveAttribute("aria-valuemin", "60");
+  const bounds = await battery.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height / 2);
+  await page.mouse.up();
+  const targetId = "number.wattnav_garage_c_target";
+  await expect(card.locator(`select[data-number="${targetId}"]`)).toHaveValue("90");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents[0].data)).toMatchObject({ entity_id: targetId, action: "set_value", value: 90 });
+  await battery.focus();
+  await battery.press("ArrowLeft");
+  await expect(battery).toHaveAttribute("aria-valuenow", "80");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(2);
+  expect(await page.evaluate(() => window.serviceEvents[1].data.value)).toBe(80);
+  expect(await page.evaluate(() => window.serviceEvents.some((event) => event.data?.action === "press"))).toBe(false);
+});
+
+test("pointer cancellation restores the prior target without writing or confirming", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const battery = card.locator(".battery[role=slider]");
+  const targetId = "number.wattnav_garage_c_target";
+  const bounds = await battery.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * 0.5, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height / 2);
+  await battery.evaluate((node) => node.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1, bubbles: true })));
+  await page.mouse.up();
+  await expect(card.locator(`select[data-number="${targetId}"]`)).toHaveValue("75");
+  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
+});
+
+test("shows a pending assignment transition and suppresses old vehicle data until confirmation", async ({ page }) => {
+  await page.evaluate(() => { window.serviceDelay = 200; });
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const assignment = card.locator("select.assignment");
+  const pendingWrite = assignment.selectOption({ label: "Second vehicle" });
+  await expect(card).toContainText("Byter fordon");
+  await expect(card.locator(".battery")).toHaveCount(0);
+  await expect(assignment).toHaveAttribute("aria-busy", "true");
+  await expect(assignment).toBeFocused();
+  await pendingWrite;
+  await expect(card).not.toContainText("Byter fordon");
+  await expect(card.locator(".battery")).toBeVisible();
+  await expect(card.locator("[data-feedback]")).toHaveCount(0);
+});
+
+test("ignores a conflicting rapid reassignment while the authoritative transition is pending", async ({ page }) => {
+  await page.evaluate(() => { window.serviceDelay = 120; });
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const assignment = card.locator("select.assignment");
+  const firstWrite = assignment.selectOption("Second vehicle");
+  await expect(card).toContainText("Byter fordon");
+  await assignment.selectOption("Third vehicle");
+  await expect(assignment).toHaveValue("Second vehicle");
+  await firstWrite;
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents[0].data.option)).toBe("Second vehicle");
+});
+
+test("failed and timed-out assignments recover without stale vehicle fields while charger observations remain visible", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const selector = card.locator("select.assignment");
+  await page.evaluate(() => { window.failNextService = true; });
+  await selector.selectOption("Second vehicle");
+  await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
+  await expect(card.locator(".battery")).toBeVisible();
+  await expect(card).toContainText("Faktisk laddeffekt");
+  await page.evaluate(() => { window.hass.callService = async () => new Promise((resolve) => { window.resolveLateAssignment = resolve; }); });
+  const pending = selector.selectOption("Third vehicle");
+  await expect(card.locator(".battery")).toHaveCount(0);
+  await expect(card).toContainText("Väntar på schemalagd laddning");
+  await expect(card).toContainText("Faktisk laddeffekt");
+  await page.clock.fastForward(15000);
+  await expect(card.locator(".battery")).toBeVisible();
+  await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await page.evaluate(() => { window.resolveLateAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await page.evaluate(() => {
+    window.hass.callService = async (domain, service, data) => {
+      window.serviceEvents.push({ domain, service, data });
+      return new Promise((resolve) => { window.resolveNextAssignment = resolve; });
+    };
+  });
+  await selector.selectOption("Third vehicle");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(1);
+  await page.evaluate(() => { window.resolveLateAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(1);
+  await page.evaluate(() => { window.resolveNextAssignment(); });
+  await page.clock.runFor(0);
+  expect(await card.evaluate((node) => node._pending.size)).toBe(0);
+  await expect(card).toContainText("Byter fordon");
+  await expect(card.locator(".battery")).toHaveCount(0);
+  void pending;
+});
+
+test("hides vehicle data on both boxes of an externally reported assignment swap", async ({ page }) => {
+  const first = page.locator("wattnav-charger-card").nth(2);
+  const second = page.locator("wattnav-charger-card").nth(4);
+  await page.evaluate(() => window.updateHass({
+    "select.wattnav_garage_c_assignment": { ...window.hass.states["select.wattnav_garage_c_assignment"], state: "Third vehicle", attributes: { ...window.hass.states["select.wattnav_garage_c_assignment"].attributes, wattnav_assignment_id: "vehicle-4", wattnav_assignment_generation: 2 } },
+    "select.wattnav_garage_e_assignment": { ...window.hass.states["select.wattnav_garage_e_assignment"], state: "Vehicle — exceptionally long registered name for readability checks", attributes: { ...window.hass.states["select.wattnav_garage_e_assignment"].attributes, wattnav_assignment_id: "vehicle-2", wattnav_assignment_generation: 2 } },
+  }));
+  await expect(first.locator(".battery")).toHaveCount(0);
+  await expect(second.locator(".battery")).toHaveCount(0);
+  await expect(first).toContainText("Faktisk laddeffekt");
+  await expect(second).toContainText("Faktisk laddeffekt");
+});
+
+test("groups diagnostics, localizes technical states, and keeps quarter details out of diagnostics", async ({ page }) => {
+  await page.evaluate(() => {
+    window.hass = { ...window.hass, locale: { language: "en" } };
+    const state = window.hass.states["sensor.wattnav_plan"];
+    window.updateHass({ [state.entity_id]: { ...state, state: "no_goals" } });
+  });
+  const diagnostics = page.locator("wattnav-diagnostics-card");
+  await expect(diagnostics).toContainText("Planning and electricity prices");
+  await expect(diagnostics).toContainText("Load monitor");
+  await expect(diagnostics).toContainText("Charging boxes");
+  await expect(diagnostics).toContainText("Assigned vehicles and SOC");
+  await expect(diagnostics).toContainText("no goals");
+  await expect(diagnostics).not.toContainText("no_goals");
+  await expect(diagnostics).not.toContainText("Quarter table");
+  await expect(diagnostics).not.toContainText("energy_kwh_by_ev");
+});
+
+test("scales phase bars only to a valid reported limit and leaves unknown phase values unknown", async ({ page }) => {
+  const lastvakt = page.locator("wattnav-lastvakt-card");
+  await expect(lastvakt).toContainText("det är inte tillgänglig laddkapacitet");
+  expect(await lastvakt.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("65.2%");
+  await page.evaluate(() => window.updateHass({
+    "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "unavailable", attributes: { unit_of_measurement: "A" } },
+    "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "unavailable", attributes: { unit_of_measurement: "A" } },
+  }));
+  await expect(lastvakt).toContainText("Referens för fasstaplar saknas");
+  await expect(lastvakt.locator(".phase").nth(1)).toContainText("Okänd");
+  expect(await lastvakt.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
 });
 
 test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 px", async ({ page }) => {
@@ -193,7 +511,7 @@ test("keeps confirmed plan identity tied to the current assignment and generatio
   await page.evaluate(() => window.updateHass({
     "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
   }));
-  await expect(card).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
+  await expect(card).toContainText("Byter fordon … fordonsdata visas när tilldelningen har bekräftats.");
   await expect(card).not.toContainText("8,60 kWh");
   const planner = page.locator("wattnav-planner-card");
   await expect(planner).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
@@ -208,8 +526,8 @@ test("does not continue confirmation after an in-flight draft write crosses an a
   const card = page.locator("wattnav-charger-card").nth(3);
   await card.locator('[data-action="edit"]').click();
   await page.evaluate(() => { window.serviceDelay = 80; });
-  const target = card.locator('input[data-number="number.wattnav_garage_d_target"]');
-  await target.fill("76");
+  const target = card.locator('select[data-number="number.wattnav_garage_d_target"]');
+  await target.selectOption("80");
   const finish = card.locator('[data-action="confirm"]');
   await finish.click();
   await page.waitForTimeout(15);
@@ -282,8 +600,8 @@ test("compares a confirmed UTC deadline with the equivalent HA-local deadline", 
       ? { ...goal, strategy: "finish_by" } : goal);
     window.updateHass({
       "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
-      "select.wattnav_garage_d_strategy": { entity_id: "select.wattnav_garage_d_strategy", state: "finish_by", attributes: { options: ["economic", "finish_by", "asap"] } },
-      "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T07:30:00+02:00", attributes: {} },
+      "select.wattnav_garage_d_strategy": { entity_id: "select.wattnav_garage_d_strategy", state: "finish_by", attributes: { options: ["economic", "finish_by", "asap"], wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 1 } },
+      "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T07:30:00+02:00", attributes: { wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 1 } },
     });
   });
   await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
@@ -292,7 +610,7 @@ test("compares a confirmed UTC deadline with the equivalent HA-local deadline", 
   const deadline = card.locator('input[data-datetime="datetime.wattnav_garage_d_deadline"]');
   await deadline.fill("2027-03-28 08:15");
   await page.evaluate(() => window.updateHass({
-    "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T08:15:00+02:00", attributes: {} },
+    "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T08:15:00+02:00", attributes: { wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 1 } },
   }));
   await card.locator('[data-action="close"]').click();
   await expect(card).toContainText("Ändringar är ännu inte bekräftade");
@@ -321,8 +639,8 @@ test("resizes the planner SVG after layout and keeps 24/48-hour timelines propor
   for (const width of [390, 768, 1280, 1920, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => chart.evaluate((node) => Math.abs(node.getBoundingClientRect().width - node.viewBox.baseVal.width) / Math.max(node.getBoundingClientRect().width, 1))).toBeLessThan(0.02);
+    await expect.poll(() => chart.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThan(220);
     const dimensions = await chart.evaluate((node) => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height, font: Number(node.querySelector(".chart-label").getAttribute("font-size")) }));
-    expect(dimensions.height).toBeGreaterThan(220);
     expect(dimensions.height).toBeLessThan(330);
     expect(dimensions.font).toBeLessThanOrEqual(13);
   }
@@ -346,13 +664,13 @@ test("resizes the planner SVG after layout and keeps 24/48-hour timelines propor
 test("keeps active charger input and DOM identity through unrelated HA updates", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   await card.locator('[data-action="edit"]').click();
-  const input = card.locator('input[data-number="number.wattnav_garage_d_target"]');
+  const input = card.locator('select[data-number="number.wattnav_garage_d_target"]');
   await input.focus();
-  await input.fill("76");
+  await input.evaluate((node) => { node.value = "80"; node.dispatchEvent(new Event("input", { bubbles: true })); });
   const identity = await input.elementHandle();
   await page.evaluate(() => window.updateHass({ "sensor.wattnav_network_import": { entity_id: "sensor.wattnav_network_import", state: "2.03", attributes: { unit_of_measurement: "kW" } } }));
-  const replacement = card.locator('input[data-number="number.wattnav_garage_d_target"]');
-  await expect(replacement).toHaveValue("76");
+  const replacement = card.locator('select[data-number="number.wattnav_garage_d_target"]');
+  await expect(replacement).toHaveValue("80");
   expect(await replacement.evaluate((node, original) => node === original, identity)).toBe(true);
   await expect(replacement).toBeFocused();
 });
@@ -360,34 +678,30 @@ test("keeps active charger input and DOM identity through unrelated HA updates",
 test("preserves pending drafts across dependent updates and drops them on assignment swap", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   await card.locator('[data-action="edit"]').click();
-  const target = card.locator('input[data-number="number.wattnav_garage_d_target"]');
-  await target.evaluate((node) => { node.value = "76"; node.dispatchEvent(new Event("input", { bubbles: true })); });
+  const target = card.locator('select[data-number="number.wattnav_garage_d_target"]');
+  await target.evaluate((node) => { node.value = "80"; node.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.evaluate(() => window.updateHass({ "sensor.wattnav_garage_d_soc": { entity_id: "sensor.wattnav_garage_d_soc", state: "66", attributes: { data_quality: "fresh" } } }));
-  await expect(card.locator('input[data-number="number.wattnav_garage_d_target"]')).toHaveValue("76");
+  await expect(card.locator('select[data-number="number.wattnav_garage_d_target"]')).toHaveValue("80");
   await page.evaluate(() => {
-    const target = document.querySelectorAll("wattnav-charger-card")[3].shadowRoot.querySelector('input[data-number="number.wattnav_garage_d_target"]');
+    const target = document.querySelectorAll("wattnav-charger-card")[3].shadowRoot.querySelector('select[data-number="number.wattnav_garage_d_target"]');
     target.dispatchEvent(new Event("change", { bubbles: true }));
     window.updateHass({
       "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Guest / unknown", "Vehicle — exceptionally long registered name for readability checks", "Second vehicle", "Third vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
     });
   });
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
-  await expect(card.locator('input[data-number="number.wattnav_garage_d_target"]')).toHaveValue("75");
+  await expect(card.locator('select[data-number="number.wattnav_garage_d_target"]')).toHaveCount(0);
+  await expect(card).toContainText("Byter fordon");
   await card.locator("select.assignment").selectOption("Third vehicle");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0].data.entity_id)).toBe("select.wattnav_garage_d_assignment");
 });
 
-test("does not turn blank input into zero and reports failed actions", async ({ page }) => {
+test("reports failed target actions without turning an absent target into a zero write", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(2);
-  const target = card.locator('input[data-number="number.wattnav_garage_c_target"]');
-  await target.fill("");
-  await target.dispatchEvent("change");
-  await expect(card).toContainText("Värdet är tomt eller utanför entitetens tillåtna intervall.");
-  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
-  await target.evaluate((node) => { node.value = "76"; node.dispatchEvent(new Event("input", { bubbles: true })); });
+  const target = card.locator('select[data-number="number.wattnav_garage_c_target"]');
   await page.evaluate(() => { window.failNextService = true; });
-  await target.dispatchEvent("change");
+  await target.selectOption("90");
   await expect(card).toContainText("Home Assistant kunde inte bekräfta WattNav-åtgärden.");
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
 });
@@ -430,9 +744,9 @@ test("keeps mobile deadline control fully visible and accessible", async ({ page
   expect(bounds.width).toBeGreaterThan(300);
   expect(await deadline.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await deadline.scrollIntoViewIfNeeded();
-  await mkdir("test-results/screenshots", { recursive: true });
-  await card.screenshot({ path: "test-results/screenshots/charger-deadline-390.png", animations: "disabled", caret: "hide" });
-  await page.screenshot({ path: "test-results/screenshots/charger-deadline-390-viewport.png", animations: "disabled", caret: "hide" });
+  await mkdir(screenshotDir, { recursive: true });
+  await card.screenshot({ path: `${screenshotDir}/charger-deadline-390.png`, animations: "disabled", caret: "hide" });
+  await page.screenshot({ path: `${screenshotDir}/charger-deadline-390-viewport.png`, animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("charger-deadline-390-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
   await deadline.fill("2027-03-28 08:15");
   await deadline.dispatchEvent("change");

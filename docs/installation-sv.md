@@ -1,7 +1,7 @@
 # WattNav — v0.3.2
 
 Den här installationsguiden beskriver den publicerade v0.3.2-baslinjen.
-v0.3.4 är en experimentell utvecklingskandidat på feature-branch/PR och ska
+v0.3.6 är en experimentell utvecklingskandidat på feature-branch/PR och ska
 inte installeras från Marketplace före separat releasegodkännande.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
@@ -272,8 +272,8 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (v0.3.4-utvecklingskandidat)
+## Simulerad laddplanering (v0.3.6-utvecklingskandidat)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin
-hör till v0.3.4 och är inte installerad eller liveverifierad i denna guide.
+hör till v0.3.6-kandidaten och är inte installerad eller liveverifierad i denna guide.

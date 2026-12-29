@@ -184,6 +184,7 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         entity = (await self.entities())["a"]
         self.assertEqual(entity.extra_state_attributes, {
             "wattnav_assignment_id": "one", "wattnav_assignment_generation": 1,
+            "wattnav_assignment_status": "known",
         })
 
 

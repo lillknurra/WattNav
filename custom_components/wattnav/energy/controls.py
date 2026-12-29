@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 from ..const import DOMAIN
 from ..providers.easee.model import ASSIGNMENT_GUEST, assignment_state
 from .assignment_store import get_assignment_store
-from .ev_inputs import MAX_GOALS, charger_entries, validate_goal, vehicle_profile
+from .ev_inputs import (MAX_GOALS, GoalValidationError, charger_entries,
+                        validate_goal, vehicle_profile)
 
 _DRAFTS = f"{DOMAIN}.ev_drafts"
 _LOCKS = f"{DOMAIN}.options_locks"
@@ -133,7 +134,7 @@ def set_draft(hass, charger_id, key, value, expected_assignment=None):
         if expected_assignment is not None and (
                 assignment.vehicle_id != expected_assignment.get("id")
                 or assignment.generation != expected_assignment.get("generation")):
-            raise ValueError("Assignment changed before draft update")
+            raise GoalValidationError("assignment_changed")
         if (store.get("_assignment_generation") != assignment.generation
                 or store.get("_assignment") != assignment.vehicle_id):
             store.clear()
@@ -177,10 +178,12 @@ async def refresh_planning(hass, charger_ids=()):
 
 def _require_assignment(hass, charger_id, expected_assignment):
     current = get_assignment_store(hass).assignment(charger_id)
+    if current.vehicle_id in (None, "", "unassigned"):
+        raise GoalValidationError("missing_assignment")
     if expected_assignment is not None and (
             current.vehicle_id != expected_assignment.get("id")
             or current.generation != expected_assignment.get("generation")):
-        raise ValueError("Assignment changed before vehicle-scoped action")
+        raise GoalValidationError("assignment_changed")
     return current
 
 
@@ -193,14 +196,14 @@ async def save_profile(hass, charger, expected_assignment=None):
                                  assignment.vehicle_id,
                                  get_assignment_store(hass).snapshot())
     if status != "known":
-        raise ValueError("A known vehicle must be assigned")
+        raise GoalValidationError("missing_assignment")
     draft = get_draft(hass, charger)
     profile = vehicle_profile(draft, hass.config.time_zone)
     def update(options):
         current = get_assignment_store(hass).assignment(charger.entry_id)
         if (current.vehicle_id != assignment.vehicle_id
                 or current.generation != assignment.generation):
-            raise ValueError("Assignment changed while saving profile")
+            raise GoalValidationError("assignment_changed")
         profiles = dict(options.get("profiles", {}))
         previous = profiles.get(assignment.vehicle_id, {})
         profiles[assignment.vehicle_id] = {**previous, **profile}
@@ -221,7 +224,7 @@ async def confirm_goal(hass, charger, expected_assignment=None):
     current_assignments = assignments.snapshot()
     status, _ = assignment_state(entries, charger, assignment.vehicle_id, current_assignments)
     if status not in {"known", ASSIGNMENT_GUEST}:
-        raise ValueError("Assign a known or guest vehicle first")
+        raise GoalValidationError("missing_assignment")
     draft = get_draft(hass, charger)
     field_revisions = _draft_field_revisions(hass, charger.entry_id)
     known = status == "known"
@@ -240,16 +243,23 @@ async def confirm_goal(hass, charger, expected_assignment=None):
     departure = draft.get("departure") if strategy == "finish_by" else None
     payload.update(strategy=strategy, required=(strategy == "finish_by"), departure=departure,
                    confirm=True)
-    goal = validate_goal(payload, charger, entries, datetime.now(timezone.utc), known,
-                         ev_entry.options.get("settings", ev_entry.data["settings"]).get("market_zone"),
-                         assignment=assignment.vehicle_id,
-                         assignment_generation=assignment.generation,
-                         assignments=current_assignments)
+    try:
+        goal = validate_goal(payload, charger, entries, datetime.now(timezone.utc), known,
+                             ev_entry.options.get("settings", ev_entry.data["settings"]).get("market_zone"),
+                             assignment=assignment.vehicle_id,
+                             assignment_generation=assignment.generation,
+                             assignments=current_assignments)
+    except GoalValidationError:
+        raise
+    except (ValueError, TypeError, KeyError, OverflowError) as err:
+        # Preserve the stable service contract for supported input rejection;
+        # never forward raw validation details into the dashboard.
+        raise GoalValidationError("invalid_input") from err
     def update(options):
         current = get_assignment_store(hass).assignment(charger.entry_id)
         if (current.vehicle_id != assignment.vehicle_id
                 or current.generation != assignment.generation):
-            raise ValueError("Assignment changed during confirmation")
+            raise GoalValidationError("assignment_changed")
         goals_now = dict(options.get("goals", {}))
         if charger.entry_id not in goals_now and len(goals_now) >= MAX_GOALS:
             raise ValueError("Maximum active goal count reached")
@@ -284,7 +294,7 @@ async def remove_goal(hass, charger_id, expected_assignment=None):
         current = get_assignment_store(hass).assignment(charger_id)
         if (current.vehicle_id != assignment.vehicle_id
                 or current.generation != assignment.generation):
-            raise ValueError("Assignment changed during goal removal")
+            raise GoalValidationError("assignment_changed")
         goals = dict(options.get("goals", {}))
         goals.pop(charger_id, None)
         return {**options, "goals": goals}

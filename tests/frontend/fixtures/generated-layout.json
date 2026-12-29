@@ -1,0 +1,347 @@
+{
+  "views": [
+    {
+      "title": "WattNav",
+      "path": "wattnav-ev",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 3,
+          "cards": [
+            {
+              "type": "custom:wattnav-overview-card",
+              "planning": {
+                "status": "sensor.wattnav_status",
+                "network_import": "sensor.wattnav_network_import",
+                "actual_ev_power": "sensor.wattnav_actual_ev_power",
+                "coverage": "sensor.wattnav_coverage",
+                "budget": "sensor.wattnav_budget",
+                "horizon": "sensor.wattnav_horizon",
+                "plan": "sensor.wattnav_plan"
+              }
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-charger-card",
+              "title": "Synthetic charger 1",
+              "charger_id": "fixture-1",
+              "assignment_status": "sensor.fixture_assignment_status_1",
+              "manual_soc": "number.fixture_manual_soc_1",
+              "target": "number.fixture_target_1",
+              "efficiency": "number.fixture_efficiency_1",
+              "charger_power": "sensor.fixture_charger_power_1",
+              "deadline": "datetime.fixture_deadline_1",
+              "capacity": "number.fixture_capacity_1",
+              "max_power": "number.fixture_max_power_1",
+              "charger_status": "sensor.fixture_charger_status_1",
+              "assignment": "select.fixture_assignment_1",
+              "guest_mode": "select.fixture_guest_mode_1",
+              "confirm": "button.fixture_confirm_1",
+              "strategy": "select.fixture_strategy_1",
+              "charger_limit": "number.fixture_charger_limit_1",
+              "assigned_soc": "sensor.fixture_assigned_soc_1",
+              "guest_amount": "number.fixture_guest_amount_1",
+              "connected": "binary_sensor.fixture_connected_1",
+              "plan": "sensor.wattnav_plan"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-charger-card",
+              "title": "Synthetic charger 2",
+              "charger_id": "fixture-2",
+              "assignment_status": "sensor.fixture_assignment_status_2",
+              "manual_soc": "number.fixture_manual_soc_2",
+              "target": "number.fixture_target_2",
+              "efficiency": "number.fixture_efficiency_2",
+              "charger_power": "sensor.fixture_charger_power_2",
+              "deadline": "datetime.fixture_deadline_2",
+              "capacity": "number.fixture_capacity_2",
+              "max_power": "number.fixture_max_power_2",
+              "charger_status": "sensor.fixture_charger_status_2",
+              "assignment": "select.fixture_assignment_2",
+              "guest_mode": "select.fixture_guest_mode_2",
+              "confirm": "button.fixture_confirm_2",
+              "strategy": "select.fixture_strategy_2",
+              "charger_limit": "number.fixture_charger_limit_2",
+              "assigned_soc": "sensor.fixture_assigned_soc_2",
+              "guest_amount": "number.fixture_guest_amount_2",
+              "connected": "binary_sensor.fixture_connected_2",
+              "plan": "sensor.wattnav_plan"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-charger-card",
+              "title": "Synthetic charger 3",
+              "charger_id": "fixture-3",
+              "assignment_status": "sensor.fixture_assignment_status_3",
+              "manual_soc": "number.fixture_manual_soc_3",
+              "target": "number.fixture_target_3",
+              "efficiency": "number.fixture_efficiency_3",
+              "charger_power": "sensor.fixture_charger_power_3",
+              "deadline": "datetime.fixture_deadline_3",
+              "capacity": "number.fixture_capacity_3",
+              "max_power": "number.fixture_max_power_3",
+              "charger_status": "sensor.fixture_charger_status_3",
+              "assignment": "select.fixture_assignment_3",
+              "guest_mode": "select.fixture_guest_mode_3",
+              "confirm": "button.fixture_confirm_3",
+              "strategy": "select.fixture_strategy_3",
+              "charger_limit": "number.fixture_charger_limit_3",
+              "assigned_soc": "sensor.fixture_assigned_soc_3",
+              "guest_amount": "number.fixture_guest_amount_3",
+              "connected": "binary_sensor.fixture_connected_3",
+              "plan": "sensor.wattnav_plan"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-lastvakt-card",
+              "current_l1": "sensor.fixture_l1",
+              "source_quality": "sensor.fixture_equalizer_quality"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Simulated charging plan and quarter prices",
+      "path": "wattnav-ev-quarters",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 3,
+          "cards": [
+            {
+              "type": "custom:wattnav-planner-card",
+              "plan": "sensor.wattnav_plan",
+              "budget": "sensor.wattnav_budget",
+              "horizon": "sensor.wattnav_horizon",
+              "assignments": [
+                {
+                  "charger_id": "fixture-1",
+                  "entity": "select.fixture_assignment_1"
+                },
+                {
+                  "charger_id": "fixture-2",
+                  "entity": "select.fixture_assignment_2"
+                },
+                {
+                  "charger_id": "fixture-3",
+                  "entity": "select.fixture_assignment_3"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Vehicle profiles",
+      "path": "wattnav-ev-profiles",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-profile-card",
+              "title": "Synthetic charger 1",
+              "charger_id": "fixture-1",
+              "assignment_status": "sensor.fixture_assignment_status_1",
+              "manual_soc": "number.fixture_manual_soc_1",
+              "target": "number.fixture_target_1",
+              "efficiency": "number.fixture_efficiency_1",
+              "charger_power": "sensor.fixture_charger_power_1",
+              "deadline": "datetime.fixture_deadline_1",
+              "capacity": "number.fixture_capacity_1",
+              "max_power": "number.fixture_max_power_1",
+              "charger_status": "sensor.fixture_charger_status_1",
+              "assignment": "select.fixture_assignment_1",
+              "guest_mode": "select.fixture_guest_mode_1",
+              "confirm": "button.fixture_confirm_1",
+              "strategy": "select.fixture_strategy_1",
+              "charger_limit": "number.fixture_charger_limit_1",
+              "assigned_soc": "sensor.fixture_assigned_soc_1",
+              "guest_amount": "number.fixture_guest_amount_1",
+              "connected": "binary_sensor.fixture_connected_1"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-profile-card",
+              "title": "Synthetic charger 2",
+              "charger_id": "fixture-2",
+              "assignment_status": "sensor.fixture_assignment_status_2",
+              "manual_soc": "number.fixture_manual_soc_2",
+              "target": "number.fixture_target_2",
+              "efficiency": "number.fixture_efficiency_2",
+              "charger_power": "sensor.fixture_charger_power_2",
+              "deadline": "datetime.fixture_deadline_2",
+              "capacity": "number.fixture_capacity_2",
+              "max_power": "number.fixture_max_power_2",
+              "charger_status": "sensor.fixture_charger_status_2",
+              "assignment": "select.fixture_assignment_2",
+              "guest_mode": "select.fixture_guest_mode_2",
+              "confirm": "button.fixture_confirm_2",
+              "strategy": "select.fixture_strategy_2",
+              "charger_limit": "number.fixture_charger_limit_2",
+              "assigned_soc": "sensor.fixture_assigned_soc_2",
+              "guest_amount": "number.fixture_guest_amount_2",
+              "connected": "binary_sensor.fixture_connected_2"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "cards": [
+            {
+              "type": "custom:wattnav-profile-card",
+              "title": "Synthetic charger 3",
+              "charger_id": "fixture-3",
+              "assignment_status": "sensor.fixture_assignment_status_3",
+              "manual_soc": "number.fixture_manual_soc_3",
+              "target": "number.fixture_target_3",
+              "efficiency": "number.fixture_efficiency_3",
+              "charger_power": "sensor.fixture_charger_power_3",
+              "deadline": "datetime.fixture_deadline_3",
+              "capacity": "number.fixture_capacity_3",
+              "max_power": "number.fixture_max_power_3",
+              "charger_status": "sensor.fixture_charger_status_3",
+              "assignment": "select.fixture_assignment_3",
+              "guest_mode": "select.fixture_guest_mode_3",
+              "confirm": "button.fixture_confirm_3",
+              "strategy": "select.fixture_strategy_3",
+              "charger_limit": "number.fixture_charger_limit_3",
+              "assigned_soc": "sensor.fixture_assigned_soc_3",
+              "guest_amount": "number.fixture_guest_amount_3",
+              "connected": "binary_sensor.fixture_connected_3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Diagnostics",
+      "path": "wattnav-ev-diagnostics",
+      "type": "sections",
+      "max_columns": 3,
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 3,
+          "cards": [
+            {
+              "type": "custom:wattnav-diagnostics-card",
+              "items": [
+                {
+                  "entity": "sensor.fixture_plan_quality",
+                  "name": "Plan quality",
+                  "group": "planning"
+                },
+                {
+                  "entity": "sensor.fixture_equalizer_quality",
+                  "name": "Load monitor \u00b7 Source quality",
+                  "group": "load"
+                },
+                {
+                  "entity": "sensor.wattnav_plan",
+                  "name": "Simulated charging plan and quarter prices",
+                  "plan": true,
+                  "group": "planning"
+                },
+                {
+                  "entity": "sensor.fixture_assigned_soc_1",
+                  "name": "Synthetic charger 1 \u00b7 SOC",
+                  "group": "vehicles"
+                },
+                {
+                  "entity": "sensor.fixture_charger_status_1",
+                  "name": "Synthetic charger 1 \u00b7 Status",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_charger_power_1",
+                  "name": "Synthetic charger 1 \u00b7 Power",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "binary_sensor.fixture_connected_1",
+                  "name": "Synthetic charger 1 \u00b7 Connected",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_assigned_soc_2",
+                  "name": "Synthetic charger 2 \u00b7 SOC",
+                  "group": "vehicles"
+                },
+                {
+                  "entity": "sensor.fixture_charger_status_2",
+                  "name": "Synthetic charger 2 \u00b7 Status",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_charger_power_2",
+                  "name": "Synthetic charger 2 \u00b7 Power",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "binary_sensor.fixture_connected_2",
+                  "name": "Synthetic charger 2 \u00b7 Connected",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_assigned_soc_3",
+                  "name": "Synthetic charger 3 \u00b7 SOC",
+                  "group": "vehicles"
+                },
+                {
+                  "entity": "sensor.fixture_charger_status_3",
+                  "name": "Synthetic charger 3 \u00b7 Status",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_charger_power_3",
+                  "name": "Synthetic charger 3 \u00b7 Power",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "binary_sensor.fixture_connected_3",
+                  "name": "Synthetic charger 3 \u00b7 Connected",
+                  "group": "boxes"
+                },
+                {
+                  "entity": "sensor.fixture_l1",
+                  "name": "Load monitor \u00b7 L1",
+                  "group": "load"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

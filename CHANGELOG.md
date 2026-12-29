@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.6 - 2026-12-28 (experimental prerelease candidate)
+
+- Add immediate vehicle-assignment transition feedback and suppress assigned
+  vehicle data until entity assignment identity and generation match the
+  authoritative selector. Keep box observations visible and preserve
+  assignment-generation checks for controls and profiles.
+- Replace fine-grained dashboard target editing with an accessible 60/70/80/90/
+  100% selector. Existing nonstandard targets remain visible and unchanged until
+  the owner deliberately selects another value; keyboard navigation snaps to
+  valid choices and confirmation stays explicit.
+- Return stable, non-sensitive local validation reasons for rejected goal
+  confirmations and translate supported reasons in Swedish and English. Unknown
+  service failures retain a generic message; authorization checks are unchanged.
+- Allocate the planner and diagnostics across the generated Sections view and
+  deduplicate Lastvakt diagnostics with the Lastvakt group taking precedence.
+- Group diagnostics by planning/prices, Lastvakt, charging boxes and assigned
+  vehicles; localize common technical states and keep detailed raw information
+  available without duplicating quarter-plan data.
+- Scale phase-current bars only against a valid reported current limit and label
+  it as a reference, never as available charging capacity.
+- Preserve compass icon geometry and assets. All charging plans remain local
+  simulation; no physical charger or vehicle commands were added.
+- Expand assignment-race, transition, target-compatibility and frontend
+  regression coverage. Keep the 20-screenshot CI artifact contract and use a
+  separate v0.3.6 visual baseline directory.
+- Retire timed-out frontend request records by request identity so later
+  explicit actions can proceed and late replies cannot replace newer feedback.
+  Profile edits remain hidden through local or external assignment transitions.
+- Synchronize target dropdown, marker and accessible value immediately from the
+  local draft. Display SOC quality only from the same assignment-verified SOC
+  entity state, and preserve stable validation reasons through service dispatch.
+- Real Home Assistant installation, field telemetry and physical device checks
+  are not part of this candidate and remain unverified.
+
 ## 0.3.5 - 2026-12-28 (experimental prerelease candidate)
 
 - Replace the dashboard's independent standard-card fragments with packaged,

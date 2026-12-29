@@ -34,6 +34,16 @@ class ChargerControl(Entity):
                                 get_assignment_store(self.hass).snapshot())[0]
 
     @property
+    def extra_state_attributes(self):
+        # Simulation budget is charger-scoped. Every other control carries the
+        # vehicle token whose draft/value it currently represents.
+        if self.key == "simulation_power_cap":
+            return {}
+        assignment = self.assignment
+        return {"wattnav_assignment_id": assignment.vehicle_id,
+                "wattnav_assignment_generation": assignment.generation}
+
+    @property
     def draft(self):
         return get_draft(self.hass, self.charger)
 
