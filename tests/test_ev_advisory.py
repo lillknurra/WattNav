@@ -1,11 +1,13 @@
 """HA-independent adapter/regression cases; all data synthetic."""
 import asyncio
+import importlib
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
 sys.path.insert(0, str(ROOT / "providers"))
@@ -17,7 +19,8 @@ from offline_ev_advisory.energy.ev_inputs import (
     validate_settings, validate_goal, price_horizon, prepare_scenario, known_need,
     ChargeLimitError, GoalValidationError, local_departure)
 from offline_ev_advisory.energy.ev_runtime import simulate, display_attributes, redacted
-from offline_ev_advisory.providers.easee.model import ChargerSnapshot, Observation
+from offline_ev_advisory.providers.easee.model import (
+    SOURCE_KEYS, ChargerSnapshot, Observation)
 from offline_ev_advisory.providers.volkswagen.model import Snapshot, Reading
 from volkswagen.client import Reader
 
@@ -60,6 +63,23 @@ def charger(key, vehicle="guest", plugged=True, seen=NOW):
     return entry(key, "easee", options={"assignment": vehicle}, snapshot=snapshot)
 
 
+def easee_observations(times, *, status="awaiting_authorization", power=0,
+                       pilot="b", online=True, pilot_required=True,
+                       online_required=True):
+    values = {"status": status, "power_kw": power}
+    if pilot_required:
+        values["pilot"] = pilot
+    if online_required:
+        values["online"] = online
+    return ChargerSnapshot({key: Observation(value, times.get(key, NOW))
+                            for key, value in values.items()},
+                           max(times.values(), default=NOW), online_required, pilot_required)
+
+
+def easee_entry(snapshot, assignment="V"):
+    return entry("A", "easee", options={"assignment": assignment}, snapshot=snapshot)
+
+
 def vehicle(key, source="field_timestamp", measured_at=NOW, value=50,
             observed_at=None, reported_at=None, provider="volkswagen"):
     return entry(key, provider, snapshot=Snapshot("data_received", readings={
@@ -100,6 +120,292 @@ def known_input(**kwargs):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_easee_old_connection_evidence_pauses_then_resumes_same_goal(self):
+        vehicle_entry = vehicle("V")
+        initial_charger = easee_entry(easee_observations({key: NOW for key in
+            ("status", "power_kw", "pilot", "online")}))
+        goal = validate_goal(known_input(), initial_charger, [initial_charger, vehicle_entry], NOW, True)
+        confirmed_at = goal["confirmed_at"]
+        paused_tokens, invalidated = set(), set()
+
+        boundary = NOW + timedelta(minutes=10)
+        exact = simulate([easee_entry(easee_observations({key: NOW for key in
+                           ("status", "power_kw", "pilot", "online")})), vehicle_entry],
+                         {"A": goal}, settings(), price_state(observed=boundary, base=boundary),
+                         boundary, invalidated, paused=paused_tokens)
+        self.assertNotEqual(exact.details[0]["status"], "connection_paused")
+        self.assertNotIn(("A", confirmed_at), invalidated)
+
+        stale_at = NOW + timedelta(minutes=10, seconds=1)
+        stale_times = {key: NOW for key in ("status", "power_kw", "pilot")}
+        stale_times["online"] = stale_at
+        paused = simulate([easee_entry(easee_observations(stale_times)), vehicle_entry],
+                          {"A": goal}, settings(), price_state(observed=stale_at, base=stale_at),
+                          stale_at, invalidated, paused=paused_tokens)
+        self.assertEqual(paused.details[0]["status"], "connection_paused")
+        self.assertIsNone(paused.details[0]["required_kwh"])
+        self.assertEqual(paused.details[0]["confirmed_at"], confirmed_at)
+        self.assertIn(("A", confirmed_at), paused_tokens)
+        self.assertNotIn(("A", confirmed_at), invalidated)
+        self.assertEqual(display_attributes(paused)["schedule"], {})
+        self.assertEqual(paused.result.allocations, ())
+
+        # A repeated unchanged HA status report is fresh, but cannot substitute
+        # for stale power or configured pilot evidence.
+        partial_times = {"status": stale_at, "power_kw": NOW, "pilot": NOW, "online": stale_at}
+        partial = simulate([easee_entry(easee_observations(partial_times)), vehicle_entry],
+                           {"A": goal}, settings(), price_state(observed=stale_at, base=stale_at),
+                           stale_at, invalidated, paused=paused_tokens)
+        self.assertEqual(partial.details[0]["status"], "connection_paused")
+        partial_times["power_kw"] = stale_at
+        partial = simulate([easee_entry(easee_observations(partial_times)), vehicle_entry],
+                           {"A": goal}, settings(), price_state(observed=stale_at, base=stale_at),
+                           stale_at, invalidated, paused=paused_tokens)
+        self.assertEqual(partial.details[0]["status"], "connection_paused")
+
+        recovered_at = stale_at + timedelta(minutes=1)
+        recovered_times = {key: recovered_at for key in
+                           ("status", "power_kw", "pilot", "online")}
+        resumed = simulate([easee_entry(easee_observations(recovered_times)), vehicle_entry],
+                           {"A": goal}, settings(), price_state(observed=recovered_at, base=recovered_at),
+                           recovered_at, invalidated, paused=paused_tokens)
+        self.assertNotEqual(resumed.details[0]["status"], "connection_paused")
+        self.assertEqual(goal["confirmed_at"], confirmed_at)
+        self.assertEqual(goal["target_pct"], 60)
+        self.assertEqual(goal["strategy"], "finish_by")
+        self.assertEqual(goal["departure"], (NOW + timedelta(hours=2)).isoformat())
+        self.assertEqual(resumed.details[0]["confirmed_at"], confirmed_at)
+        self.assertEqual(resumed.details[0]["target_pct"], 60)
+        self.assertEqual(resumed.details[0]["strategy"], "finish_by")
+        self.assertEqual(resumed.details[0]["departure"], goal["departure"])
+        self.assertIsNotNone(resumed.result)
+        allocations = [allocation for allocation in resumed.result.allocations
+                       if allocation.alias == "EV 1" and allocation.kwh > 0]
+        self.assertGreaterEqual(len(allocations), 1)
+        self.assertNotIn(("A", confirmed_at), paused_tokens)
+        self.assertNotIn(("A", confirmed_at), invalidated)
+
+    def test_easee_coordinator_disconnect_latch_blocks_old_goal_but_not_new_confirmation(self):
+        class FakeDataUpdateCoordinator:
+            @classmethod
+            def __class_getitem__(cls, _item):
+                return cls
+
+        ha = types.ModuleType("homeassistant")
+        ha.__path__ = []
+        helpers = types.ModuleType("homeassistant.helpers")
+        helpers.__path__ = []
+        entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
+        coordinator_base = types.ModuleType("homeassistant.helpers.update_coordinator")
+        coordinator_base.DataUpdateCoordinator = FakeDataUpdateCoordinator
+        coordinator_base.UpdateFailed = type("UpdateFailed", (Exception,), {})
+        exceptions = types.ModuleType("homeassistant.exceptions")
+        exceptions.ConfigEntryAuthFailed = type("ConfigEntryAuthFailed", (Exception,), {})
+
+        all_keys = ("status", "power_kw", "pilot", "online")
+        sources = {key: f"{domain}.synthetic_{key}" for key, (domain, _) in SOURCE_KEYS.items()}
+        records = {sources[key]: types.SimpleNamespace(
+            platform="easee", device_id="synthetic", translation_key=translation)
+            for key, (_, translation) in SOURCE_KEYS.items()}
+        states = {}
+
+        def set_states(at, status="awaiting_authorization", pilot="b", old=None):
+            values = {"status": (status, None), "power_kw": ("0", "kW"),
+                      "pilot": (pilot, None), "online": ("on", None)}
+            for key, (value, unit) in values.items():
+                seen = old if old is not None and key != "online" else at
+                states[sources[key]] = types.SimpleNamespace(
+                    state=value, attributes={"unit_of_measurement": unit},
+                    last_updated=seen, last_reported=seen)
+
+        registry = types.SimpleNamespace(async_get=records.get)
+        entity_registry.async_get = lambda _hass: registry
+        coordinator_entry = types.SimpleNamespace(
+            entry_id="A", data={"provider": "easee", "source_device": "synthetic"},
+            options={"sources": sources, "assignment": "V"})
+        hass = types.SimpleNamespace(data={}, states=types.SimpleNamespace(get=states.get))
+        modules = {"homeassistant": ha, "homeassistant.exceptions": exceptions,
+                   "homeassistant.helpers": helpers,
+                   "homeassistant.helpers.entity_registry": entity_registry,
+                   "homeassistant.helpers.update_coordinator": coordinator_base}
+        with patch.dict(sys.modules, modules):
+            coordinator_module = importlib.import_module("offline_ev_advisory.coordinator")
+            easee_coordinator = object.__new__(coordinator_module.EaseeCoordinator)
+            easee_coordinator.hass = hass
+            easee_coordinator.entry = coordinator_entry
+
+            async def poll_easee():
+                return await easee_coordinator._async_update_data()
+
+            set_states(datetime.now(UTC))
+            initial_snapshot = asyncio.run(poll_easee())
+            confirmed_at = initial_snapshot.checked_at
+            vehicle_entry = vehicle("V", measured_at=confirmed_at)
+            goal = validate_goal(known_input(
+                departure=(confirmed_at + timedelta(hours=2)).isoformat()),
+                easee_entry(initial_snapshot), [easee_entry(initial_snapshot), vehicle_entry],
+                confirmed_at, True)
+
+            pause_now = datetime.now(UTC)
+            set_states(pause_now, old=confirmed_at - timedelta(minutes=11))
+            paused_snapshot = asyncio.run(poll_easee())
+            paused_tokens, invalidated = set(), set()
+            paused = simulate([easee_entry(paused_snapshot), vehicle_entry], {"A": goal}, settings(),
+                              price_state(observed=paused_snapshot.checked_at,
+                                          base=paused_snapshot.checked_at), paused_snapshot.checked_at,
+                              invalidated, paused=paused_tokens,
+                              disconnect_observations=hass.data.get(
+                                  "wattnav_easee_disconnect_observations", {}))
+            self.assertEqual(paused.details[0]["status"], "connection_paused")
+            self.assertEqual(paused.result.allocations, ())
+
+            # Easee sees both states before the planner runs again.
+            set_states(datetime.now(UTC), status="disconnected", pilot="a")
+            disconnected = asyncio.run(poll_easee())
+            disconnected_at = hass.data["wattnav_easee_disconnect_observations"]["A"]
+            self.assertEqual(disconnected_at, disconnected.checked_at)
+            set_states(datetime.now(UTC))
+            reconnected = asyncio.run(poll_easee())
+            disconnect_observations = hass.data["wattnav_easee_disconnect_observations"]
+            self.assertEqual(disconnect_observations["A"], disconnected_at)
+
+            blocked = simulate([easee_entry(reconnected), vehicle_entry], {"A": goal}, settings(),
+                               price_state(observed=reconnected.checked_at,
+                                           base=reconnected.checked_at), reconnected.checked_at,
+                               invalidated, paused=paused_tokens,
+                               disconnect_observations=disconnect_observations)
+            self.assertEqual(blocked.details[0]["status"], "reconfirm_connection")
+            self.assertEqual(blocked.result.allocations, ())
+
+            # A new owner confirmation after reconnect is newer than the latch.
+            new_vehicle = vehicle("V", measured_at=reconnected.checked_at)
+            new_goal = validate_goal(known_input(
+                departure=(reconnected.checked_at + timedelta(hours=2)).isoformat()),
+                easee_entry(reconnected), [easee_entry(reconnected), new_vehicle],
+                reconnected.checked_at, True)
+            after = datetime.now(UTC)
+            set_states(after)
+            current = asyncio.run(poll_easee())
+            planned = simulate([easee_entry(current), new_vehicle], {"A": new_goal}, settings(),
+                               price_state(observed=current.checked_at, base=current.checked_at),
+                               current.checked_at, set(),
+                               disconnect_observations=disconnect_observations)
+            self.assertNotEqual(planned.details[0]["status"], "reconfirm_connection")
+            self.assertGreaterEqual(sum(a.kwh > 0 for a in planned.result.allocations), 1)
+
+            other_charger_marker = simulate(
+                [easee_entry(current), vehicle_entry], {"A": goal}, settings(),
+                price_state(observed=current.checked_at, base=current.checked_at), current.checked_at,
+                set(), disconnect_observations={"another-charger": disconnected_at})
+            self.assertNotEqual(other_charger_marker.details[0]["status"], "reconfirm_connection")
+            self.assertGreaterEqual(sum(a.kwh > 0 for a in other_charger_marker.result.allocations), 1)
+
+    def test_easee_pause_requires_full_configured_contract_and_latches_hard_barriers(self):
+        vehicle_entry = vehicle("V")
+        base_times = {key: NOW for key in ("status", "power_kw", "pilot", "online")}
+        initial_charger = easee_entry(easee_observations(base_times))
+        goal = validate_goal(known_input(), initial_charger, [initial_charger, vehicle_entry], NOW, True)
+        token = ("A", goal["confirmed_at"])
+        now = NOW + timedelta(minutes=11)
+        stale_times = {"status": NOW, "power_kw": NOW, "pilot": NOW, "online": now}
+        invalidated, paused = set(), set()
+        gone = simulate([easee_entry(easee_observations(stale_times)), vehicle_entry], {"A": goal},
+                        settings(), price_state(observed=now, base=now), now, invalidated, paused=paused)
+        self.assertEqual(gone.details[0]["status"], "connection_paused")
+
+        disconnect_times = {"status": now, "power_kw": NOW, "pilot": NOW, "online": now}
+        disconnected = simulate([easee_entry(easee_observations(disconnect_times, status="disconnected")),
+                                 vehicle_entry], {"A": goal}, settings(), price_state(observed=now, base=now),
+                                now, invalidated, paused=paused)
+        self.assertEqual(disconnected.details[0]["status"], "connection_unconfirmed")
+        self.assertIn(token, invalidated)
+        connected_times = {key: now + timedelta(minutes=1) for key in
+                           ("status", "power_kw", "pilot", "online")}
+        no_auto_resume = simulate([easee_entry(easee_observations(connected_times)), vehicle_entry],
+                                  {"A": goal}, settings(),
+                                  price_state(observed=now + timedelta(minutes=1),
+                                              base=now + timedelta(minutes=1)),
+                                  now + timedelta(minutes=1), invalidated, paused=paused)
+        self.assertEqual(no_auto_resume.details[0]["status"], "reconfirm_connection")
+
+        # A new coordinator after an HA restart initializes the existing goal
+        # as invalidated, even when every input is current again.
+        restart = simulate([easee_entry(easee_observations(connected_times)), vehicle_entry],
+                           {"A": goal}, settings(),
+                           price_state(observed=now + timedelta(minutes=1),
+                                       base=now + timedelta(minutes=1)),
+                           now + timedelta(minutes=1), {token}, paused=set())
+        self.assertEqual(restart.details[0]["status"], "reconfirm_connection")
+
+        # Unconfigured pilot is not required; status, power and configured
+        # online still have to be current before resumption.
+        no_pilot_charger = easee_entry(easee_observations(
+            {"status": NOW, "power_kw": NOW, "online": NOW}, pilot_required=False))
+        no_pilot_goal = validate_goal(known_input(), no_pilot_charger,
+                                      [no_pilot_charger, vehicle_entry], NOW, True)
+        no_pilot_token = ("A", no_pilot_goal["confirmed_at"])
+        no_pilot_pause_set = set()
+        paused_result = simulate([no_pilot_charger, vehicle_entry], {"A": no_pilot_goal}, settings(),
+                                 price_state(observed=now, base=now), now, set(),
+                                 paused=no_pilot_pause_set)
+        self.assertEqual(paused_result.details[0]["status"], "connection_paused")
+        fresh_times = {key: now + timedelta(minutes=1) for key in
+                       ("status", "power_kw", "online")}
+        resumed = simulate([easee_entry(easee_observations(fresh_times, pilot_required=False)),
+                            vehicle_entry], {"A": no_pilot_goal}, settings(),
+                           price_state(observed=now + timedelta(minutes=1),
+                                       base=now + timedelta(minutes=1)),
+                           now + timedelta(minutes=1), set(), paused=no_pilot_pause_set)
+        self.assertNotEqual(resumed.details[0]["status"], "connection_paused")
+        self.assertNotIn(no_pilot_token, no_pilot_pause_set)
+
+    def test_easee_paused_goal_expires_and_assignment_change_stays_latched(self):
+        c = charger("A", "guest")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        token = ("A", goal["confirmed_at"])
+        paused, invalidated = set(), set()
+        stale_at = NOW + timedelta(minutes=11)
+        stale_times = {"status": NOW, "power_kw": NOW, "pilot": NOW, "online": stale_at}
+        result = simulate([easee_entry(easee_observations(stale_times), "guest")], {"A": goal},
+                          settings(), price_state(observed=stale_at, base=stale_at), stale_at,
+                          invalidated, paused=paused)
+        self.assertEqual(result.details[0]["status"], "connection_paused")
+
+        # Guest/manual confirmation still expires after 45 minutes; current
+        # connection evidence cannot silently revive an expired goal.
+        resumed_at = NOW + timedelta(minutes=46)
+        fresh = {key: resumed_at for key in ("status", "power_kw", "pilot", "online")}
+        expired = simulate([easee_entry(easee_observations(fresh), "guest")], {"A": goal},
+                           settings(), price_state(observed=resumed_at, base=resumed_at), resumed_at,
+                           invalidated, paused=paused)
+        self.assertEqual(expired.details[0]["status"], "confirmation_expired")
+        self.assertIn(token, invalidated)
+
+        # Assignment drift during an age pause is a hard barrier.
+        known_charger = charger("A", "V")
+        known_goal = validate_goal(known_input(), known_charger,
+                                   [known_charger, vehicle("V")], NOW, True)
+        known_token = ("A", known_goal["confirmed_at"])
+        known_paused, known_invalidated = set(), set()
+        simulate([easee_entry(easee_observations(stale_times)) , vehicle("V")],
+                 {"A": known_goal}, settings(), price_state(observed=stale_at, base=stale_at),
+                 stale_at, known_invalidated, paused=known_paused)
+        changed = simulate([easee_entry(easee_observations(stale_times), "guest"), vehicle("V")],
+                           {"A": known_goal}, settings(),
+                           price_state(observed=stale_at, base=stale_at), stale_at,
+                           known_invalidated, paused=known_paused)
+        self.assertEqual(changed.details[0]["status"], "assignment_changed")
+        all_fresh = {key: stale_at + timedelta(minutes=1) for key in
+                     ("status", "power_kw", "pilot", "online")}
+        not_resumed = simulate([easee_entry(easee_observations(all_fresh), "V"), vehicle("V")],
+                               {"A": known_goal}, settings(),
+                               price_state(observed=stale_at + timedelta(minutes=1),
+                                           base=stale_at + timedelta(minutes=1)),
+                               stale_at + timedelta(minutes=1), known_invalidated,
+                               paused=known_paused)
+        self.assertEqual(not_resumed.details[0]["status"], "reconfirm_connection")
+        self.assertIn(known_token, known_invalidated)
+
     def test_explicit_and_raw_spot_price_contract(self):
         for fmt, unit in (("explicit", "SEK/kWh"), ("raw_spot", "öre/kWh")):
             h = price_horizon(price_state(fmt, unit), settings(fmt), NOW)

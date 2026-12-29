@@ -403,7 +403,7 @@ def actual_ev_power(entries, now):
 
 
 def prepare_scenario(entries, goals, settings, price_state, now, invalidated=None,
-                     assignments=None):
+                     assignments=None, paused=None, disconnect_observations=None):
     """Return local display data only; no commands or durable telemetry."""
     now = utc(now)
     entries = tuple(entries)
@@ -411,10 +411,13 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
     vehicles = {e.entry_id: e for e in entries}
     horizon_end = next_quarter(now) + timedelta(hours=settings["horizon_hours"])
     invalidated = invalidated if invalidated is not None else set()
+    paused = paused if paused is not None else set()
+    disconnect_observations = disconnect_observations or {}
     # Discard obsolete confirmation tokens; observed connection/assignment
     # loss invalidates a confirmation until the owner submits a new goal.
     valid_tokens = {(key, goal["confirmed_at"]) for key, goal in goals.items()}
     invalidated.intersection_update(valid_tokens)
+    paused.intersection_update(valid_tokens)
     jobs, details = [], []
     for index, (charger_id, goal) in enumerate(sorted(goals.items()), 1):
         charger = chargers.get(charger_id)
@@ -424,6 +427,13 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                   "status": "unavailable", "required_kwh": None}
         details.append(detail)
         token = (charger_id, goal["confirmed_at"])
+        confirmed = iso_time(goal["confirmed_at"])
+        disconnected_at = disconnect_observations.get(charger_id)
+        if disconnected_at is not None and disconnected_at > confirmed:
+            # Easee can observe disconnect + reconnect between planner runs.
+            # The marker is scoped to this charger and only invalidates goals
+            # that predate the observed unplug; a later confirmation is valid.
+            invalidated.add(token)
         if charger is None:
             invalidated.add(token)
             continue
@@ -440,16 +450,31 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 or goal.get("assignment_generation", 0) != current_generation):
             detail["status"] = "assignment_changed"
             invalidated.add(token)
+            paused.discard(token)
             continue
         detail["vehicle"] = vehicles[goal["assignment"]].title if status == "known" else "Guest"
         if not connected(charger, now):
-            detail["status"] = "connection_unconfirmed"
-            invalidated.add(token)
+            snapshot = runtime_snapshot(charger)
+            if (token not in invalidated and snapshot is not None
+                    and not snapshot.confirmed_disconnected(now)
+                    and snapshot.age_only_connection_gap(now)):
+                paused.add(token)
+                detail.update(status="connection_paused",
+                              confirmed_at=iso_time(goal["confirmed_at"]).isoformat(),
+                              confirmation_basis=goal.get("confirmation_basis", "unknown"))
+            else:
+                paused.discard(token)
+                detail["status"] = "connection_unconfirmed"
+                invalidated.add(token)
             continue
         if token in invalidated:
+            paused.discard(token)
             detail["status"] = "reconfirm_connection"
             continue
-        confirmed = iso_time(goal["confirmed_at"])
+        # A pause is only a transient source-age condition. Once the full
+        # configured contract is current, continue through normal expiry and
+        # planning checks without changing the saved goal or confirmation.
+        paused.discard(token)
         age = now - confirmed
         # A reported vehicle SOC can support the same observed connection;
         # manual estimates and guest goals retain their shorter confirmation.

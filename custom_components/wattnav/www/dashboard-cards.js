@@ -49,6 +49,7 @@ const TEXT = {
     checked: "Senaste källkontroll", priceRange: "Prisintervall", diagnostics: "Diagnostik",
     manualAssignment: "Tilldelningen är manuell – inte fysisk identifiering av bilen.",
     connectionMissing: "Fysisk anslutning är inte bekräftad", connectionNeedsConfirm: "Anslutningen behöver bekräftas igen",
+    connectionPaused: "Laddmålet finns kvar och väntar på aktuella Easee-värden",
     assignmentChanged: "Biltilldelningen har ändrats", confirmationExpired: "Laddmålets bekräftelse har löpt ut",
     departurePassed: "Färdtiden har passerat", chargeLimit: "Målet överskrider rapporterad fordonsgräns",
     inputsInvalid: "Planeringsunderlaget är ogiltigt",
@@ -109,6 +110,7 @@ const TEXT = {
     checked: "Latest source check", priceRange: "Price range", diagnostics: "Diagnostics",
     manualAssignment: "Assignment is manual—not physical vehicle identification.",
     connectionMissing: "Physical connection is not confirmed", connectionNeedsConfirm: "Connection needs confirmation again",
+    connectionPaused: "The charge goal is retained and waiting for current Easee values",
     assignmentChanged: "Vehicle assignment has changed", confirmationExpired: "Charge-goal confirmation has expired",
     departurePassed: "Departure time has passed", chargeLimit: "Target exceeds reported vehicle limit",
     inputsInvalid: "Planning inputs are invalid",
@@ -823,10 +825,10 @@ class WattNavChargerCard extends WattNavCard {
     const completePlan = hasPlan && outcome === "complete";
     let planningMessage = "";
     if (confirmed && !hasPlan) {
-      const detailedReason = new Set(["soc_unconfirmed", "connection_unconfirmed", "reconfirm_connection", "assignment_changed", "confirmation_expired", "departure_passed", "charge_limit", "invalid_charger_power_limit"]).has(goalStatus);
+      const detailedReason = new Set(["soc_unconfirmed", "connection_unconfirmed", "connection_paused", "reconfirm_connection", "assignment_changed", "confirmation_expired", "departure_passed", "charge_limit", "invalid_charger_power_limit"]).has(goalStatus);
       const reasonKey = {
         waiting_for_prices: "pricesMissing", soc_unconfirmed: "socMissing", connection_unconfirmed: "connectionMissing",
-        reconfirm_connection: "connectionNeedsConfirm", assignment_changed: "assignmentChanged",
+        connection_paused: "connectionPaused", reconfirm_connection: "connectionNeedsConfirm", assignment_changed: "assignmentChanged",
         confirmation_expired: "confirmationExpired", departure_passed: "departurePassed",
         charge_limit: "chargeLimit", partial: planAttrs.missing_price_slots ? "pricesMissing" : "spaceMissing",
         invalid_inputs: "inputsInvalid",

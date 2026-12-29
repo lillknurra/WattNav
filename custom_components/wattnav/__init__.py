@@ -57,3 +57,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if entry.data.get("provider") == "ev_advisory":
         hass.data.get("wattnav_ev_confirmations", {}).pop(entry.entry_id, None)
+        hass.data.get("wattnav_ev_connection_pauses", {}).pop(entry.entry_id, None)
+    elif entry.data.get("provider") == "easee":
+        hass.data.get("wattnav_easee_disconnect_observations", {}).pop(entry.entry_id, None)

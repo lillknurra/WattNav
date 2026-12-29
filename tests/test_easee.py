@@ -61,6 +61,21 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(d.signal("session_kwh", NOW), 2.4)
         self.assertIsNone(d.signal("power_kw", NOW + timedelta(minutes=11)))
 
+    def test_expired_reading_is_retained_but_repeated_ha_report_refreshes_age(self):
+        old = state("awaiting_authorization", age=11)
+        self.states[SOURCES["status"]] = old
+        stale = self.snapshot()
+        self.assertIn("status", stale.readings)
+        self.assertIsNone(stale.value("status", NOW))
+        self.assertTrue(stale.age_only_connection_gap(NOW))
+
+        repeated = state("awaiting_authorization", age=11)
+        repeated.last_reported = NOW
+        self.states[SOURCES["status"]] = repeated
+        current = self.snapshot()
+        self.assertEqual(current.value("status", NOW), "awaiting_authorization")
+        self.assertFalse(current.readings["status"].expired(NOW))
+
     def test_paused_connected_and_disconnected(self):
         self.states[SOURCES["status"]] = state("awaiting_start")
         self.states[SOURCES["pilot"]] = state("b")

@@ -59,6 +59,9 @@ class Observation:
     def current(self, now):
         return timedelta(0) <= now - self.observed_at <= MAX_OBSERVATION_AGE
 
+    def expired(self, now):
+        return now - self.observed_at > MAX_OBSERVATION_AGE
+
 
 def normalize(key, state, now):
     if state is None:
@@ -85,8 +88,11 @@ def normalize(key, state, now):
             value = None
     if value is None:
         return None
+    # Keep a valid last observation after it ages out so planning can
+    # distinguish a temporary age gap from a missing/invalid source. Consumers
+    # still have to call current() before using it as live evidence.
     result = Observation(value, observed)
-    return result if result.current(now) else None
+    return result if result.current(now) or result.expired(now) else None
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,36 @@ class ChargerSnapshot:
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
         return reading.value if reading and reading.current(now) else None
+
+    def confirmed_disconnected(self, now=None):
+        """Whether a current Easee field explicitly reports an unplugged car."""
+        now = now or datetime.now(timezone.utc)
+        status = self.value("status", now)
+        pilot = self.value("pilot", now) if self.pilot_required else None
+        return status == "disconnected" or (self.pilot_required and pilot == "a")
+
+    def age_only_connection_gap(self, now=None):
+        """True only when otherwise-valid prior connected evidence has expired."""
+        now = now or datetime.now(timezone.utc)
+        keys = {"status", "power_kw"}
+        if self.online_required:
+            keys.add("online")
+        if self.pilot_required:
+            keys.add("pilot")
+        readings = {key: self.readings.get(key) for key in keys}
+        if any(reading is None or reading.value is None
+               or reading.observed_at > now for reading in readings.values()):
+            return False
+        if not any(reading.expired(now) for reading in readings.values()):
+            return False
+        status = readings["status"].value
+        if status not in CONNECTED:
+            return False
+        if self.online_required and readings["online"].value is not True:
+            return False
+        if self.pilot_required and readings["pilot"].value not in {"b", "c", "d"}:
+            return False
+        return True
 
     def usable(self, now=None):
         now = now or datetime.now(timezone.utc)
@@ -134,6 +170,15 @@ class ChargerSnapshot:
                 return None if self.pilot_required and (pilot is None or pilot == "c" or self.signal("plugged", now) is None) else False
             return None
         return self.value(key, now)
+
+
+def remember_disconnection(observations, charger_id, snapshot):
+    """Keep the newest disconnection actually observed by Easee polling."""
+    observed_at = snapshot.checked_at
+    if snapshot.confirmed_disconnected(observed_at):
+        previous = observations.get(charger_id)
+        if previous is None or observed_at > previous:
+            observations[charger_id] = observed_at
 
 
 def read_snapshot(sources, lookup, get_state, device_id, now=None):
