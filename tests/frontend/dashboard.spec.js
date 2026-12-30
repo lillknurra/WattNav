@@ -135,7 +135,9 @@ test("uses the matching backend connection assessment independently of power and
     plan.attributes.goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === window.chargerConfig[3].charger_id
       ? { ...goal, connection_state: "connected", planned_kwh: null, plan_outcome: "no_allocation" } : goal);
     const power = window.hass.states[powerId];
+    const connectedId = window.chargerConfig[3].connected;
     window.updateHass({ [powerId]: { ...power, state: "unavailable" } });
+    window.updateHass({ [connectedId]: { ...window.hass.states[connectedId], state: "on" } });
     window.updateHass({ [planId]: { ...plan, attributes: { ...plan.attributes } } });
   }, { planId, powerId });
   await expect(card).toContainText("Anslutning: Inkopplad");
@@ -162,7 +164,7 @@ test("uses the matching backend connection assessment independently of power and
       } },
     });
   }, { planId, powerId });
-  await expect(card).toContainText("Anslutning: Inkopplad");
+  await expect(card).toContainText("Anslutning: Okänd");
   await expect(card.locator(".metric").first()).toContainText("Okänd");
 
   const assignmentId = await page.evaluate(() => window.chargerConfig[3].assignment);
@@ -189,7 +191,7 @@ test("blocks the prior plan connection while a real vehicle reassignment is pend
       [status]: { ...window.hass.states[status], state: "unavailable" },
     });
   }, { connected: config.connected, status: config.charger_status });
-  await expect(card).toContainText("Anslutning: Inkopplad");
+  await expect(card).toContainText("Anslutning: Okänd");
 
   await page.evaluate(() => { window.serviceDelay = 2000; });
   const pendingWrite = assignment.selectOption("Third vehicle");

@@ -9,7 +9,8 @@ package = types.ModuleType("wattnav_easee_tests")
 package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/wattnav/providers")]
 sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
-    SOURCE_KEYS, assignment_state, read_snapshot, validate_sources, vehicle_entries,
+    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot,
+    validate_sources, vehicle_entries,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -89,6 +90,83 @@ class EaseeTests(unittest.TestCase):
         d = self.snapshot()
         self.assertFalse(d.signal("plugged", NOW))
         self.assertFalse(d.signal("charging", NOW))
+
+    def test_shared_connection_assessment_uses_pilot_without_actual_power(self):
+        self.states[SOURCES["status"]] = state("awaiting_authorization")
+        self.states[SOURCES["pilot"]] = state("b")
+        self.states[SOURCES["power_kw"]] = state("unavailable", "kW")
+        snapshot = self.snapshot()
+        self.assertEqual(connection_assessment(snapshot, NOW), "connected")
+        self.assertIsNone(snapshot.signal("power_kw", NOW))
+
+    def test_continuity_is_scoped_to_charger_and_assignment_generation(self):
+        continuity = {"state": "connected", "charger_id": "charger-a",
+                      "assignment_id": "vehicle-a", "assignment_generation": 7,
+                      "current_assignment_id": "vehicle-a",
+                      "current_assignment_generation": 7}
+        self.assertEqual(connection_assessment(
+            None, NOW, charger_id="charger-a", assignment_id="vehicle-a",
+            assignment_generation=7, continuity=continuity), "connected")
+        invalid_continuity = {**continuity, "current_assignment_generation": 8}
+        self.assertEqual(connection_assessment(
+            None, NOW, charger_id="charger-a", assignment_id="vehicle-a",
+            assignment_generation=7, continuity=invalid_continuity), "unknown")
+        for charger_id, assignment_id, generation in (
+                ("charger-b", "vehicle-a", 7), ("charger-a", "vehicle-b", 7),
+                ("charger-a", "vehicle-a", 8)):
+            self.assertEqual(connection_assessment(
+                None, NOW, charger_id=charger_id, assignment_id=assignment_id,
+                assignment_generation=generation, continuity=continuity), "unknown")
+
+    def test_observed_disconnect_overrides_matching_continuity(self):
+        self.states[SOURCES["status"]] = state("disconnected")
+        self.states[SOURCES["pilot"]] = state("a")
+        continuity = {"state": "connected", "charger_id": "charger",
+                      "assignment_id": "vehicle", "assignment_generation": 2,
+                      "current_assignment_id": "vehicle",
+                      "current_assignment_generation": 2}
+        self.assertEqual(connection_assessment(
+            self.snapshot(), NOW, charger_id="charger", assignment_id="vehicle",
+            assignment_generation=2, continuity=continuity), "disconnected")
+        self.assertEqual(connection_assessment(
+            None, NOW, charger_id="charger", assignment_id="vehicle",
+            assignment_generation=2, continuity=continuity,
+            observed_disconnected=True), "disconnected")
+
+    def test_insufficient_raw_signal_without_matching_plan_is_unknown(self):
+        self.states[SOURCES["status"]] = state("awaiting_authorization")
+        self.states[SOURCES["pilot"]] = state("unknown")
+        snapshot = self.snapshot()
+        self.assertEqual(connection_assessment(snapshot, NOW), "unknown")
+
+    def test_interrupted_matching_plan_blocks_retained_connection(self):
+        continuity = {"state": None, "status": "connection_paused",
+                      "charger_id": "charger", "assignment_id": "vehicle",
+                      "assignment_generation": 1, "current_assignment_id": "vehicle",
+                      "current_assignment_generation": 1}
+        self.assertEqual(connection_assessment(
+            self.snapshot(), NOW, charger_id="charger", assignment_id="vehicle",
+            assignment_generation=1, continuity=continuity), "unknown")
+        self.assertEqual(connection_assessment(
+            self.snapshot(), NOW, charger_id="charger", assignment_id="vehicle",
+            assignment_generation=1, continuity={**continuity, "status": "measured"},
+            observed_interrupted=True), "unknown")
+
+    def test_pilotless_status_only_signal_preserves_binary_sensor_behavior(self):
+        sources = {key: value for key, value in SOURCES.items() if key != "pilot"}
+        self.states[SOURCES["status"]] = state("awaiting_authorization")
+        self.states[SOURCES["power_kw"]] = state("unavailable", "kW")
+        snapshot = self.snapshot(sources)
+        self.assertTrue(snapshot.signal("plugged", NOW))
+        self.assertEqual(connection_assessment(snapshot, NOW), "unknown")
+        self.assertEqual(connection_assessment(snapshot, NOW, allow_status_only=True), "connected")
+
+    def test_pilot_a_with_non_connection_status_preserves_off_binary_signal(self):
+        self.states[SOURCES["status"]] = state("error")
+        self.states[SOURCES["pilot"]] = state("a")
+        snapshot = self.snapshot()
+        self.assertFalse(snapshot.signal("plugged", NOW))
+        self.assertEqual(connection_assessment(snapshot, NOW), "disconnected")
 
     def test_fault_unknown_without_pilot(self):
         sources = {k: v for k, v in SOURCES.items() if k != "pilot"}

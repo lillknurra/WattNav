@@ -204,6 +204,46 @@ class ChargerSnapshot:
         return True
 
 
+def connection_assessment(snapshot, now=None, *, charger_id=None, assignment_id=None,
+                          assignment_generation=None, continuity=None,
+                          observed_disconnected=False, observed_interrupted=False,
+                          allow_retained=False, allow_status_only=False):
+    """Share a conservative plug assessment without using plan output as input.
+
+    Raw Easee disconnection always wins. A plan's previously accepted
+    continuity may fill a gap only when it is explicitly scoped to the same
+    charger and exact assignment revision. Planning callers omit continuity;
+    only presentation entities may supply it.
+    """
+    now = now or datetime.now(timezone.utc)
+    if observed_disconnected or (snapshot is not None and snapshot.confirmed_disconnected(now)):
+        return "disconnected"
+    if observed_interrupted:
+        return "unknown"
+    exact_continuity = (isinstance(continuity, dict)
+                        and continuity.get("charger_id") == charger_id
+                        and continuity.get("assignment_id") == assignment_id
+                        and continuity.get("assignment_generation") == assignment_generation
+                        and continuity.get("current_assignment_id") == assignment_id
+                        and continuity.get("current_assignment_generation") == assignment_generation)
+    if (exact_continuity and continuity.get("status") in {
+            "connection_paused", "connection_unconfirmed", "reconfirm_connection"}):
+        return "unknown"
+    if snapshot is not None:
+        status = snapshot.value("status", now)
+        if (snapshot.pilot_required and status in CONNECTED
+                and snapshot.signal("plugged", now) is True):
+            return "connected"
+        if (not snapshot.pilot_required and snapshot.signal("plugged", now) is True
+                and (allow_status_only or snapshot.signal("power_kw", now) is not None)):
+            return "connected"
+    if exact_continuity and continuity.get("state") == "connected":
+        return "connected"
+    if allow_retained and snapshot is not None and snapshot.confirmed_connection(now):
+        return "connected"
+    return "unknown"
+
+
 def remember_disconnection(observations, charger_id, snapshot):
     """Keep the newest disconnection actually observed by Easee polling."""
     observed_at = snapshot.checked_at

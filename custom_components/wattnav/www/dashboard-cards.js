@@ -755,26 +755,9 @@ class WattNavChargerCard extends WattNavCard {
     return { key: label, label: this.t(label), tone };
   }
 
-  connectionStatus(goal) {
+  connectionStatus() {
     const connected = this.state(this._config.connected)?.state;
-    const chargerStatus = this.state(this._config.charger_status)?.state;
-    if (connected === "off" || chargerStatus === "disconnected") return "unplugged";
-    if (this._assignmentPending) return "unknown";
-    const assignment = this.assignmentContext();
-    const assignmentMismatch = goal && (goal.assignmentMismatch
-      || (goal.assignment_id !== undefined && (assignment?.id !== goal.assignment_id
-        || Number(assignment?.generation ?? 0) !== Number(goal.assignment_generation ?? 0))));
-    if (assignmentMismatch) return "unknown";
-    if (goal && !goal.assignmentMismatch
-        && (goal.connection_state === "connected" || goal.connection_state === "disconnected")) {
-      return goal.connection_state === "connected" ? "plugged" : "unplugged";
-    }
-    if (goal?.assignmentMismatch) return "unknown";
-    if (goal && ["connection_paused", "connection_unconfirmed", "reconfirm_connection"].includes(goal.status)) return "unknown";
-    if (!goal || goal.connection_state == null) {
-      return connected === "on" ? "plugged" : "unknown";
-    }
-    return "unknown";
+    return connected === "on" ? "plugged" : connected === "off" ? "unplugged" : "unknown";
   }
 
   goal() {
@@ -813,7 +796,7 @@ class WattNavChargerCard extends WattNavCard {
     const targetDraft = this.draftValue(c.target, numeric(targetState) ?? "");
     const targetDraftNumber = numeric({ state: targetDraft });
     const goal = this.goal();
-    const connection = this.connectionStatus(goal);
+    const connection = this.connectionStatus();
     const confirmed = this.confirmed(goal);
     const assignment = assignmentState?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
     const strategyState = this.scopedState(c.strategy, context);

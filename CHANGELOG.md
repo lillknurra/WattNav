@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.14 - 2026-12-30 (experimental prerelease)
+
+- Share one conservative backend connection assessment between the dashboard
+  and the existing charger-connected binary sensor. Republish it after plan or
+  assignment changes and detach/rebind the planner listener on unload/reload.
+- Keep raw Easee observations as planning inputs and actual charging power as
+  a separate observation. Add regression coverage for lifecycle and uncertain
+  connection evidence; no physical control is introduced.
+
 ## 0.3.13 - 2026-12-30 (experimental prerelease)
 
 - Exclude the full simulated charging timeline from Home Assistant Recorder

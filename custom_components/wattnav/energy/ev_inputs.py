@@ -177,8 +177,9 @@ def charger_entries(entries):
 
 
 def connected(charger, now):
+    from ..providers.easee.model import connection_assessment
     snapshot = runtime_snapshot(charger)
-    return snapshot is not None and snapshot.confirmed_connection(now)
+    return connection_assessment(snapshot, now, allow_retained=True) == "connected"
 
 
 def goal_connection_reason(charger, now):
@@ -465,7 +466,8 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         detail.update(assignment_id=goal.get("assignment"),
                       assignment_generation=goal.get("assignment_generation", 0),
                       current_assignment_id=current_assignment,
-                      current_assignment_generation=current_generation)
+                      current_assignment_generation=current_generation,
+                      confirmed_at=confirmed.isoformat())
         status, _ = assignment_state(entries, charger, current_assignment, assignments)
         if (status not in {"known", "guest"} or current_assignment != goal["assignment"]
                 or goal.get("assignment_generation", 0) != current_generation):
@@ -538,7 +540,6 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 connection_interruptions.pop(charger_id, None)
         else:
             paused.discard(token)
-        detail["connection_state"] = "connected"
         age = now - confirmed
         # A reported vehicle SOC can support the same observed connection;
         # manual estimates and guest goals retain their shorter confirmation.
@@ -574,6 +575,7 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             invalidated.add(token)
             detail["status"] = "confirmation_expired"
             continue
+        detail["connection_state"] = "connected"
         charger_cap = charger.options.get("simulation_max_kw")
         if charger_cap is not None:
             try:

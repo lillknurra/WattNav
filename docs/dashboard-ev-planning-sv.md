@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.13, experimentell prerelease)
+# WattNav-dashboard (v0.3.14, experimentell prerelease)
 
-WattNav 0.3.13 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.14 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -79,6 +79,13 @@ motsäger varandra kan målet ligga kvar och vänta på aktuella Easee-värden. 
 **Ta bort mål** tar bara bort WattNavs lokala mål. Faktisk rapporterad
 laddning och simulerad plan hålls isär. Ingen fysisk start-, paus-, godkänn-
 eller stoppåtgärd finns.
+
+Från v0.3.14 läser kortet anslutningsbeskedet från den publicerade binärsensorn
+**Bil ansluten till laddbox**. Dashboarden och sensorn visar därmed samma
+backendbeslut. Planändringar och bilbyten räknas om även utan en ny
+Easee-observation; när planeringsposten avlastas eller laddas om tas den gamla
+lyssnaren bort och en ny ansluts. Faktisk laddeffekt kommer fortsatt från en
+separat observation och hålls åtskild från anslutningsbeskedet.
 
 Vid Home Assistant-uppdateringar behåller korten sitt DOM när deras beroende-
 entiteter inte ändrats. Under redigering bevaras utkast, fokus, markörposition,
@@ -219,7 +226,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.13: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.14: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

@@ -94,6 +94,8 @@ class AssignmentSelect(SelectEntity):
         for charger_id in changed:
             for entity in selectors.get(charger_id, ()):
                 entity.async_write_ha_state()
+            for entity in self.hass.data.setdefault(f"{DOMAIN}.charger_signal_entities", {}).get(charger_id, ()):
+                entity.async_write_ha_state()
             for entity in self.hass.data.setdefault(f"{DOMAIN}.assignment_soc_entities", {}).get(charger_id, ()):
                 entity.async_write_ha_state()
 

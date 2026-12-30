@@ -6,7 +6,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import PLATFORMS
+from .const import DOMAIN, PLATFORMS
 from .coordinator import EnergyCoordinator, StellantisCoordinator, EaseeCoordinator, EqualizerCoordinator, EVAdvisoryCoordinator
 from .energy.assignment_store import get_assignment_store
 from .dashboard import async_register_dashboard_command
@@ -14,7 +14,7 @@ from .frontend import register_dashboard_resource, unregister_dashboard_resource
 from .energy.frontend_services import async_register_frontend_services
 
 _STATIC_URL = "/wattnav"
-_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.13"
+_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.14"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -26,6 +26,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if entry.data.get("provider") == "ev_advisory":
+            for entities in hass.data.get(f"{DOMAIN}.charger_signal_entities", {}).values():
+                for entity in entities:
+                    entity._attach_plan_listener()
+                    entity.async_write_ha_state()
         register_dashboard_resource(hass, entry.entry_id, _DASHBOARD_JS, add_extra_js_url)
         for entities in hass.data.get("wattnav.control_entities", {}).values():
             for entity in entities:
@@ -39,6 +44,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        if entry.data.get("provider") == "ev_advisory":
+            for entities in hass.data.get(f"{DOMAIN}.charger_signal_entities", {}).values():
+                for entity in entities:
+                    entity._handle_plan_unloaded(entry.runtime_data)
         await entry.runtime_data.close()
         unregister_dashboard_resource(hass, entry.entry_id, _DASHBOARD_JS, remove_extra_js_url)
     return unloaded
