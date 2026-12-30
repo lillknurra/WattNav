@@ -191,7 +191,9 @@ def render(config):
         assignment_status = assignment_attributes.get("wattnav_assignment_status")
         assigned_vehicle = assignment_attributes.get("wattnav_assignment_id")
         assigned_name = assignment_state.get("state")
-        if assignment_state and assignment_status != "known":
+        # A profile is a vehicle, not a charger. Missing or non-known current
+        # assignment state must not create a speculative vehicle profile.
+        if assignment_status != "known" or not assigned_name:
             continue
         profile_key = assigned_vehicle or (f"name:{assigned_name}" if assigned_name else charger_id)
         profile = profile_by_vehicle.get(profile_key)
@@ -209,6 +211,14 @@ def render(config):
             for key in ("capacity", "max_power", "efficiency", "manual_soc", "save_profile"):
                 if key not in profile and key in values:
                     profile[key] = values[key]
+
+    # Guest/unknown is a useful profile context even when no charger is
+    # currently assigned to a guest vehicle. It is intentionally read-only.
+    advanced_sections.append({"type": "grid", "cards": [{
+        "type": "custom:wattnav-profile-card",
+        "title": "Gästbil / okänd" if language == "sv" else "Guest / unknown",
+        "profile_kind": "guest",
+    }]})
 
     lastvakt = config.get("lastvakt", {})
     if isinstance(lastvakt, dict):

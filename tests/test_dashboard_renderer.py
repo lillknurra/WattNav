@@ -157,18 +157,28 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertNotIn("custom:wattnav-lastvakt-card", str(dashboard["views"][0]))
 
     def test_vehicle_profiles_are_grouped_by_assignment_and_omit_reassignment_fields(self):
-        mapping = config(3)
+        mapping = config(4)
         mapping["states"] = {
             "select.test_assignment_1": {"state": "Car A", "attributes": {"wattnav_assignment_id": "car-a", "wattnav_assignment_status": "known"}},
             "select.test_assignment_2": {"state": "Car A", "attributes": {"wattnav_assignment_id": "car-a", "wattnav_assignment_status": "known"}},
             "select.test_assignment_3": {"state": "Car B", "attributes": {"wattnav_assignment_id": "car-b", "wattnav_assignment_status": "known"}},
+            "select.test_assignment_4": {"state": "Unassigned", "attributes": {"wattnav_assignment_id": "unassigned", "wattnav_assignment_status": "unassigned"}},
         }
         profiles = render_dashboard.dashboard_generator.render(mapping)["views"][2]["sections"]
-        self.assertEqual(len(profiles), 2)
+        self.assertEqual(len(profiles), 3)
         self.assertEqual(profiles[0]["cards"][0]["title"], "Car A")
         self.assertIn("assignment", profiles[0]["cards"][0])  # read-only profile scoping; no UI selector
         self.assertNotIn("target", profiles[0]["cards"][0])
         self.assertNotIn("charger_limit", profiles[0]["cards"][0])
+        self.assertEqual(profiles[1]["cards"][0]["title"], "Car B")
+        guest_profile = profiles[2]["cards"][0]
+        self.assertEqual(guest_profile["title"], "Gästbil / okänd")
+        self.assertEqual(guest_profile["profile_kind"], "guest")
+        self.assertNotIn("assignment", guest_profile)
+
+        no_assignments = render_dashboard.dashboard_generator.render(config(2))["views"][2]["sections"]
+        self.assertEqual(len(no_assignments), 1)
+        self.assertEqual(no_assignments[0]["cards"][0]["profile_kind"], "guest")
 
     def test_diagnostics_deduplicate_with_lastvakt_group_precedence(self):
         mapping = config(1)
