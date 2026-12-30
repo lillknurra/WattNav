@@ -6,6 +6,9 @@
   last valid value for display when the shared connection assessment remains
   connected and the configured Online source is current. Show missing status as
   unknown; keep explicit faults, offline and source loss as errors.
+  Do not present stale values as current while connection is unknown. A missing
+  or invalid selected status source, including a missing HA state, is source
+  loss; an existing source that reports `unknown` is not.
 - Keep actual charging power freshness and all planning/assignment decisions
   unchanged. Refresh the card on each new status report without reconfirmation.
 

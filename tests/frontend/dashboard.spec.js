@@ -205,6 +205,38 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
   await setStatus("awaiting_authorization", "stale", "off");
   await expect(card).toContainText("Urkopplad");
   await expect(card.locator(".pill.bad")).toHaveCount(0);
+
+  for (const [status, notCurrent] of [["awaiting_authorization", "Väntar på behörighet"], ["charging", "Aktiv laddning"], ["disconnected", "Urkopplad"]]) {
+    await setStatus(status, "stale", "unavailable");
+    await expect(card).toContainText("Status okänd");
+    await expect(card).not.toContainText(notCurrent);
+    await expect(card.locator(".pill.bad")).toHaveCount(0);
+  }
+
+  await setStatus("awaiting_authorization", "stale", "on");
+  await expect(card).toContainText("Senast rapporterat: Väntar på behörighet");
+});
+
+test("keeps missing Easee status source distinct from an existing source reporting unknown", async ({ page }) => {
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate((config) => window.updateHass({
+    [config.connected]: { ...window.hass.states[config.connected], state: "on" },
+    [config.charger_status]: { ...window.hass.states[config.charger_status], state: "unknown",
+      attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "missing" } },
+  }), config);
+  await expect(card).toContainText("Status okänd");
+  await expect(card.locator(".pill.bad")).toHaveCount(0);
+
+  for (const state of ["unavailable", undefined]) {
+    await page.evaluate(({ config, state }) => {
+      const updates = { [config.connected]: { ...window.hass.states[config.connected], state: "on" } };
+      if (state === undefined) delete window.hass.states[config.charger_status];
+      else updates[config.charger_status] = { ...window.hass.states[config.charger_status], state, attributes: {} };
+      window.updateHass(updates);
+    }, { config, state });
+    await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  }
 });
 
 test("shows offline as an error even when the previous Easee status was normal", async ({ page }) => {

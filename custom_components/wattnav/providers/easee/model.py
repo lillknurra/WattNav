@@ -159,7 +159,7 @@ class ChargerSnapshot:
         if self.online_required and self.value("online", now) is False:
             return "offline"
         if status is None:
-            if self.status_source_state == "unavailable":
+            if self.status_source_state in {"unavailable", "source_missing"}:
                 return "unavailable"
             return "missing"
         if status.value == "offline" or (self.online_required and self.value("online", now) is False):
@@ -298,13 +298,17 @@ def read_snapshot(sources, lookup, get_state, device_id, now=None):
     readings = {}
     status_source_state = None
     for key, entity_id in sources.items():
-        if valid_record(key, entity_id, lookup(entity_id), device_id):
-            state = get_state(entity_id)
-            if key == "status" and state is not None:
-                status_source_state = state.state
-            reading = normalize(key, state, now)
-            if reading is not None:
-                readings[key] = reading
+        record = lookup(entity_id)
+        if not valid_record(key, entity_id, record, device_id):
+            if key == "status":
+                status_source_state = "source_missing"
+            continue
+        state = get_state(entity_id)
+        if key == "status":
+            status_source_state = state.state if state is not None else "source_missing"
+        reading = normalize(key, state, now)
+        if reading is not None:
+            readings[key] = reading
     return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources,
                            status_source_state)
 

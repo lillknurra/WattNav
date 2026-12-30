@@ -756,6 +756,7 @@ class WattNavChargerCard extends WattNavCard {
     if (connected === "off" || (status === "disconnected" && statusQuality !== "stale")) return { key: "unplugged", label: this.t("unplugged"), tone: "muted" };
     if (connected === "on" && statusQuality === "missing") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
     if (statusQuality === "offline" || statusQuality === "unavailable") return { key: "error", label: this.t("error"), tone: "bad" };
+    if (statusQuality === "stale" && connected !== "on") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
     if (connected === "on" && statusQuality === "stale" && status && status !== "unavailable"
       && status !== "offline" && !status.startsWith("error")) {
       const [label] = STATUS[status] || (charging ? ["charging"] : ["ready"]);
