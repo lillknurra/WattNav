@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.20 - 2026-12-30 (experimental prerelease)
+
+- Clarify guest charging goals: enter remaining energy or time rather than
+  assuming battery capacity or SOC, and require a verified connection before
+  manual confirmation. A later connection does not confirm the goal.
+- Keep all charging plans local simulations; no physical device control is
+  included.
+
 ## 0.3.19 - 2026-12-30 (experimental prerelease)
 
 - Keep Lastvakt phase bars on a fixed 25 A scale so the visual scale does not
