@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.18 - 2026-12-30 (experimental prerelease)
+
+- Always show a read-only guest/unknown vehicle profile and create editable
+  profiles only for vehicles with a confirmed known assignment.
+- Clarify that phase bars are relative when no current limit is reported, and
+  remove redundant assignment and connection reconfirmation notes from charger
+  cards while retaining the pending reassignment note.
+- Keep dashboard planning local and simulated; no physical device control or
+  Home Assistant installation update is included.
+
 ## 0.3.17 - 2026-12-30 (experimental prerelease candidate)
 
 - Simplify the dashboard overview and place Lastvakt observations in the same
