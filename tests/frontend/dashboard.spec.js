@@ -85,11 +85,11 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(cards.nth(1)).toContainText("Energi");
   await expect(cards.nth(2)).toContainText("Väntar på schemalagd laddning");
   await expect(cards.nth(3)).toContainText("Aktiv laddning");
-  await expect(cards.nth(3)).toContainText("Faktisk laddeffekt");
+  await expect(cards.nth(3).locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
   await expect(cards.nth(3)).toContainText("Anslutning: Inkopplad");
   await expect(cards.nth(3)).toContainText("6,72 kW");
   await expect(cards.nth(3)).toContainText("65 %");
-  await expect(cards.nth(3)).toContainText("Planerad AC-energi");
+  await expect(cards.nth(3).locator(".plan-summary span").nth(2)).toHaveAttribute("title", "Planerad AC-energi");
   await expect(cards.nth(4)).toContainText("Pausad");
   await expect(cards.nth(4)).toContainText("Ingen genomförbar plan");
   await expect(cards.nth(5)).toContainText("Målet uppnått enligt tillförlitlig SOC");
@@ -116,8 +116,8 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   expect(await marker.evaluate((node) => getComputedStyle(node).left)).not.toBe("0px");
   const assignment = cards.nth(2).locator("select.assignment");
   await expect(assignment).toContainText("Vehicle — exceptionally long registered name for readability checks");
-  await expect(page.locator("wattnav-profile-card")).toContainText("100 kW är en simuleringsgräns");
-  await expect(page.locator("wattnav-profile-card input[data-number=\"number.wattnav_garage_f_charger_limit\"]")).toHaveValue("100");
+  await expect(page.locator("wattnav-profile-card").locator("select.assignment")).toHaveCount(0);
+  await expect(page.locator("wattnav-profile-card input[data-number=\"number.wattnav_garage_f_charger_limit\"]")).toHaveCount(0);
   await mkdir(screenshotDir, { recursive: true });
   await page.screenshot({ path: `${screenshotDir}/states-1280-light.png`, fullPage: true, animations: "disabled", caret: "hide" });
   await page.screenshot({ path: `${screenshotDir}/states-1280-light-viewport.png`, animations: "disabled", caret: "hide" });
@@ -522,16 +522,11 @@ test("profile fields stay hidden until each independently updated entity matches
   await expect(profile).toContainText("Spara fordonsprofil");
 });
 
-test("profile reassignment immediately suppresses vehicle fields and blocks save", async ({ page }) => {
-  await page.evaluate(() => { window.serviceDelay = 300; });
+test("vehicle profile has no assignment selector or charger simulation cap and stacks fields", async ({ page }) => {
   const profile = page.locator("wattnav-profile-card");
-  const selector = profile.locator("select.assignment");
-  const request = selector.selectOption("Third vehicle");
-  await expect(profile.locator('input[data-number="number.wattnav_garage_f_capacity"]')).toHaveCount(0);
-  await expect(profile).toContainText("Byter fordon");
-  await expect(profile.locator('input[data-number="number.wattnav_garage_f_charger_limit"]')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
-  await request;
+  await expect(profile.locator("select.assignment")).toHaveCount(0);
+  await expect(profile.locator('input[data-number="number.wattnav_garage_f_charger_limit"]')).toHaveCount(0);
+  expect(await profile.locator(".form").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
 test("dropdown target draft updates marker and accessible value before delayed service acknowledgement", async ({ page }) => {
@@ -662,12 +657,12 @@ test("failed and timed-out assignments recover without stale vehicle fields whil
   await selector.selectOption("Second vehicle");
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
   await expect(card.locator(".battery")).toBeVisible();
-  await expect(card).toContainText("Faktisk laddeffekt");
+  await expect(card.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
   await page.evaluate(() => { window.hass.callService = async () => new Promise((resolve) => { window.resolveLateAssignment = resolve; }); });
   const pending = selector.selectOption("Third vehicle");
   await expect(card.locator(".battery")).toHaveCount(0);
   await expect(card).toContainText("Väntar på schemalagd laddning");
-  await expect(card).toContainText("Faktisk laddeffekt");
+  await expect(card.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
   await page.clock.fastForward(15000);
   await expect(card.locator(".battery")).toBeVisible();
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
@@ -704,8 +699,8 @@ test("hides vehicle data on both boxes of an externally reported assignment swap
   }));
   await expect(first.locator(".battery")).toHaveCount(0);
   await expect(second.locator(".battery")).toHaveCount(0);
-  await expect(first).toContainText("Faktisk laddeffekt");
-  await expect(second).toContainText("Faktisk laddeffekt");
+  await expect(first.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
+  await expect(second.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
 });
 
 test("groups diagnostics, localizes technical states, and keeps quarter details out of diagnostics", async ({ page }) => {
@@ -726,16 +721,14 @@ test("groups diagnostics, localizes technical states, and keeps quarter details 
 });
 
 test("scales phase bars only to a valid reported limit and leaves unknown phase values unknown", async ({ page }) => {
-  const lastvakt = page.locator("wattnav-lastvakt-card");
-  await expect(lastvakt).toContainText("det är inte tillgänglig laddkapacitet");
-  expect(await lastvakt.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("65.2%");
+  const overview = page.locator("wattnav-overview-card");
+  expect(await overview.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("65.2%");
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "unavailable", attributes: { unit_of_measurement: "A" } },
     "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "unavailable", attributes: { unit_of_measurement: "A" } },
   }));
-  await expect(lastvakt).toContainText("Referens för fasstaplar saknas");
-  await expect(lastvakt.locator(".phase").nth(1)).toContainText("Okänd");
-  expect(await lastvakt.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
+  await expect(overview.locator(".phase").nth(1)).toContainText("Okänd");
+  expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
 });
 
 test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 px", async ({ page }) => {

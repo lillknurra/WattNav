@@ -12,7 +12,7 @@
     [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--primary-background-color:#121916;--text-primary-color:#10201c}
     *{box-sizing:border-box}body{margin:0;background:var(--primary-background-color,#f3f6f4);color:var(--primary-text-color)}header.page{padding:18px 20px;max-width:1840px;margin:auto}h1{font-size:1.35rem;margin:0}.overview{max-width:1800px;margin:0 auto 16px;padding:0 16px}.charger-grid{max-width:1800px;margin:auto;padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.secondary{max-width:1800px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr;gap:14px}.icon-checks{display:flex;align-items:center;gap:12px;padding:8px 0}.icon-checks svg{color:var(--primary-color)}@media(max-width:1023px){.charger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.charger-grid{grid-template-columns:minmax(0,1fr);padding:0 10px}.overview,.secondary{padding:0 10px}header.page{padding:14px 12px}}
   </style>
-  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.16"></script>
+  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.17"></script>
 </head>
 <body data-theme="light">
   <header class="page"><h1>WattNav</h1><p>Visual regression fixture · synthetic Home Assistant state</p><div id="icons" class="icon-checks" aria-label="WattNav compass icon sizes"></div></header>
@@ -152,7 +152,7 @@
       window.renderCards();
     };
     const card = (tag, config, parent) => { const element = document.createElement(tag); element.setConfig(config); element.hass = window.hass; parent.append(element); return element; };
-    card("wattnav-overview-card", { planning: { status: id("sensor", "status"), network_import: id("sensor", "network_import"), actual_ev_power: id("sensor", "actual_ev_power"), coverage: id("sensor", "coverage"), budget: id("number", "budget"), horizon: id("select", "horizon") } }, document.querySelector("#overview"));
+    card("wattnav-overview-card", { planning: { status: id("sensor", "status"), network_import: id("sensor", "network_import"), actual_ev_power: id("sensor", "actual_ev_power"), coverage: id("sensor", "coverage"), budget: id("number", "budget"), horizon: id("select", "horizon") }, lastvakt: { current_l1: id("sensor", "load_l1"), current_l2: id("sensor", "load_l2"), current_l3: id("sensor", "load_l3"), import_kw: id("sensor", "load_import"), export_kw: id("sensor", "load_export"), max_current_a: id("sensor", "load_limit") } }, document.querySelector("#overview"));
     chargerConfig.forEach((config) => card("wattnav-charger-card", config, document.querySelector("#chargers")));
     card("wattnav-planner-card", { plan: planId, budget: id("number", "budget"), horizon: id("select", "horizon"), assignments: chargerConfig.map(({ charger_id, assignment }) => ({ charger_id, entity: assignment })) }, document.querySelector("#planner"));
     card("wattnav-profile-card", { ...chargerConfig[5], save_profile: id("button", "garage_f_save_profile") }, document.querySelector("#profiles"));
@@ -163,7 +163,6 @@
     add(id("sensor", "load_export"), "0", { unit_of_measurement: "kW" });
     add(id("sensor", "load_limit"), "25", { unit_of_measurement: "A" });
     add(id("sensor", "load_quality"), "observed");
-    card("wattnav-lastvakt-card", { current_l1: id("sensor", "load_l1"), current_l2: id("sensor", "load_l2"), current_l3: id("sensor", "load_l3"), import_kw: id("sensor", "load_import"), export_kw: id("sensor", "load_export"), max_current_a: id("sensor", "load_limit"), source_quality: id("sensor", "load_quality") }, document.querySelector("#load"));
     card("wattnav-diagnostics-card", { items: [
       { entity: chargerConfig[3].assigned_soc, name: "Garage D · Battery", group: "vehicles" },
       { entity: chargerConfig[3].charger_status, name: "Garage D · Charger status", group: "boxes" },
@@ -174,6 +173,7 @@
     document.querySelector("#icons").innerHTML = [16, 24, 48].map((size) => `<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" role="img" aria-label="WattNav compass ${size}px"><path d="${icon.path}" fill="currentColor"/></svg>`).join("");
     window.chargerConfig = chargerConfig;
     window.renderCards = () => document.querySelectorAll("wattnav-overview-card,wattnav-charger-card,wattnav-planner-card,wattnav-profile-card,wattnav-lastvakt-card,wattnav-diagnostics-card").forEach((element) => { element.hass = window.hass; });
+    window.renderCards();
     window.showThreeChargerView = () => {
       const all = [...document.querySelectorAll("wattnav-charger-card")];
       const showcase = [

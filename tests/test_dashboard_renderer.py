@@ -77,7 +77,8 @@ class DashboardRendererTests(unittest.TestCase):
         serialized = json.dumps(dashboard, ensure_ascii=False)
         self.assertIn("datetime.test_deadline_1", serialized)
         self.assertIn("guest_mode", serialized)
-        self.assertIn("custom:wattnav-lastvakt-card", str(render_dashboard.render({**config(1), "lastvakt": {"import_kw": {"entity": "sensor.import", "name": "Import"}}})))
+        rendered_load = render_dashboard.render({**config(1), "lastvakt": {"import_kw": {"entity": "sensor.import", "name": "Import"}}})
+        self.assertIn("sensor.import", str(rendered_load["views"][0]["sections"][0]))
         self.assertIs(render_dashboard.render, render_dashboard.dashboard_generator.render)
         card_types = {item.get("type") for item in walk(dashboard)}
         self.assertIn("custom:wattnav-overview-card", card_types)
@@ -144,7 +145,7 @@ class DashboardRendererTests(unittest.TestCase):
             {"entity": "sensor.test_quality", "name": "Source quality", "group": "vehicles"}
         ]
         dashboard = render_dashboard.dashboard_generator.render(mapping)
-        self.assertIn("custom:wattnav-lastvakt-card", str(dashboard["views"][0]))
+        self.assertIn("sensor.test_l1", str(dashboard["views"][0]["sections"][0]))
         self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
         self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
         diagnostic_card = dashboard["views"][3]["sections"][0]["cards"][0]
@@ -153,6 +154,21 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertIn("vehicles", groups)
         self.assertIn("load", groups)
         self.assertIn("custom:wattnav-diagnostics-card", str(dashboard["views"][3]))
+        self.assertNotIn("custom:wattnav-lastvakt-card", str(dashboard["views"][0]))
+
+    def test_vehicle_profiles_are_grouped_by_assignment_and_omit_reassignment_fields(self):
+        mapping = config(3)
+        mapping["states"] = {
+            "select.test_assignment_1": {"state": "Car A", "attributes": {"wattnav_assignment_id": "car-a", "wattnav_assignment_status": "known"}},
+            "select.test_assignment_2": {"state": "Car A", "attributes": {"wattnav_assignment_id": "car-a", "wattnav_assignment_status": "known"}},
+            "select.test_assignment_3": {"state": "Car B", "attributes": {"wattnav_assignment_id": "car-b", "wattnav_assignment_status": "known"}},
+        }
+        profiles = render_dashboard.dashboard_generator.render(mapping)["views"][2]["sections"]
+        self.assertEqual(len(profiles), 2)
+        self.assertEqual(profiles[0]["cards"][0]["title"], "Car A")
+        self.assertIn("assignment", profiles[0]["cards"][0])  # read-only profile scoping; no UI selector
+        self.assertNotIn("target", profiles[0]["cards"][0])
+        self.assertNotIn("charger_limit", profiles[0]["cards"][0])
 
     def test_diagnostics_deduplicate_with_lastvakt_group_precedence(self):
         mapping = config(1)

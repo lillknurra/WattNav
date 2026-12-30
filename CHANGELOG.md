@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.17 - 2026-12-30 (experimental prerelease candidate)
+
+- Simplify the dashboard overview and place Lastvakt observations in the same
+  full-width information card. Move explanatory copy to focusable/hover help,
+  reduce redundant metric labels and enlarge the simulated timeline.
+- Group vehicle profiles by current known vehicle assignment, stack profile
+  fields vertically, and remove assignment and charger simulation-cap controls
+  from the profile view. Keep assignment on the main view and retain the local,
+  simulation-only behavior of all planning controls.
+
 ## 0.3.16 - 2026-12-30 (experimental prerelease)
 
 - Prefer current Easee connection evidence over a retained plan connection when
