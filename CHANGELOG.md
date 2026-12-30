@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.21 - 2026-12-31 (experimental prerelease)
+
+- Keep guest charge-goal controls available when known-vehicle-only target
+  state is absent, and explain when required guest controls are missing or
+  out of sync. Finish-by goals require their deadline control; known-vehicle
+  readiness behavior is unchanged.
+- Keep charging plans local simulations; no physical device control is
+  included.
+
 ## 0.3.20 - 2026-12-30 (experimental prerelease)
 
 - Clarify guest charging goals: enter remaining energy or time rather than
