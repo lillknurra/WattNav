@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.15 - 2026-12-30 (experimental prerelease)
+
+- Keep an aged Easee status distinct from a current status, while retaining its
+  last valid value for display when the shared connection assessment remains
+  connected and the configured Online source is current. Show missing status as
+  unknown; keep explicit faults, offline and source loss as errors.
+- Keep actual charging power freshness and all planning/assignment decisions
+  unchanged. Refresh the card on each new status report without reconfirmation.
+
 ## 0.3.14 - 2026-12-30 (experimental prerelease)
 
 - Share one conservative backend connection assessment between the dashboard

@@ -124,6 +124,89 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
+test("keeps two connected chargers readable when only their Easee status and pilot age", async ({ page }) => {
+  const configs = await page.evaluate(() => [window.chargerConfig[3], window.chargerConfig[5]]);
+  const cards = page.locator("wattnav-charger-card");
+  await page.evaluate((configs) => {
+    const updates = {};
+    for (const config of configs) {
+      updates[config.connected] = { ...window.hass.states[config.connected], state: "on" };
+      updates[config.charger_status] = { ...window.hass.states[config.charger_status], state: "unavailable" };
+      updates[config.charger_power] = { ...window.hass.states[config.charger_power], state: "unavailable" };
+    }
+    window.updateHass(updates);
+  }, configs);
+  // This is the regression reproduction: connection assessment is still valid,
+  // but an aged-out status currently renders as a red unavailable error.
+  await expect(cards.nth(3).locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  await expect(cards.nth(5).locator(".pill.bad")).toContainText("Fel / otillgänglig");
+
+  const confirmationsBefore = await page.evaluate(() => window.serviceEvents.filter((event) => event.service === "press").length);
+  await page.evaluate((configs) => {
+    const updates = {};
+    for (const config of configs) {
+      const old = "2027-03-27T21:45:00Z";
+      updates[config.charger_status] = { ...window.hass.states[config.charger_status],
+        state: "awaiting_authorization", last_updated: old, last_reported: old,
+        attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "stale", observed_at: old } };
+      updates[config.pilot] = { ...window.hass.states[config.pilot], state: "b", last_updated: old, last_reported: old };
+      updates[config.online] = { ...window.hass.states[config.online], state: "on",
+        last_updated: "2027-03-28T00:00:00Z", last_reported: "2027-03-28T00:00:00Z" };
+    }
+    window.updateHass(updates);
+  }, configs);
+  for (const index of [3, 5]) {
+    await expect(cards.nth(index)).toContainText("Anslutning: Inkopplad");
+    await expect(cards.nth(index)).toContainText("Senast rapporterat: Väntar på behörighet");
+    await expect(cards.nth(index).locator(".pill.bad")).toHaveCount(0);
+    await expect(cards.nth(index).locator(".metric").first()).toContainText("Okänd");
+  }
+
+  await page.evaluate((config) => window.updateHass({ [config.charger_status]: {
+    ...window.hass.states[config.charger_status], state: "charging",
+    last_updated: "2027-03-28T00:01:00Z", last_reported: "2027-03-28T00:01:00Z",
+    attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "observed" },
+  } }), configs[0]);
+  await expect(cards.nth(3)).toContainText("Aktiv laddning");
+  await expect(cards.nth(3)).not.toContainText("Senast rapporterat");
+  await expect(cards.nth(5)).toContainText("Senast rapporterat: Väntar på behörighet");
+
+  await page.evaluate((config) => window.updateHass({ [config.charger_status]: {
+    ...window.hass.states[config.charger_status], state: "awaiting_scheduled_start",
+    last_updated: "2027-03-28T00:02:00Z", last_reported: "2027-03-28T00:02:00Z",
+    attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "observed" },
+  } }), configs[1]);
+  await expect(cards.nth(5)).toContainText("Väntar på schemalagd laddning");
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.service === "press").length)).toBe(confirmationsBefore);
+});
+
+test("distinguishes unknown status, explicit faults, offline, source loss and unplugged", async ({ page }) => {
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  const card = page.locator("wattnav-charger-card").nth(3);
+  const setStatus = async (value, quality, connection = "on") => page.evaluate(({ config, value, quality, connection }) => {
+    window.updateHass({
+      [config.connected]: { ...window.hass.states[config.connected], state: connection },
+      [config.charger_status]: { ...window.hass.states[config.charger_status], state: value,
+        attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: quality } },
+    });
+  }, { config, value, quality, connection });
+
+  await setStatus("unknown", "missing");
+  await expect(card).toContainText("Status okänd");
+  await expect(card.locator(".pill.bad")).toHaveCount(0);
+
+  await setStatus("error_overcurrent", "stale");
+  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  await setStatus("offline", "offline", "unavailable");
+  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  await setStatus("unavailable", "unavailable");
+  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+
+  await setStatus("awaiting_authorization", "stale", "off");
+  await expect(card).toContainText("Urkopplad");
+  await expect(card.locator(".pill.bad")).toHaveCount(0);
+});
+
 test("uses the matching backend connection assessment independently of power and planned quarters", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   const planId = await page.evaluate(() => window.chargerConfig[3].plan);

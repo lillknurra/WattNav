@@ -206,6 +206,25 @@ class EaseeTests(unittest.TestCase):
         self.states[SOURCES["status"]] = state("awaiting_start", age=11)
         self.assertEqual(self.snapshot().quality(NOW), "unavailable")
 
+    def test_status_quality_separates_age_from_missing_and_source_loss(self):
+        self.states[SOURCES["status"]] = state("awaiting_authorization", age=135)
+        self.states[SOURCES["pilot"]] = state("b", age=135)
+        self.states[SOURCES["online"]] = state("on")
+        stale = self.snapshot()
+        self.assertEqual(stale.status_quality(NOW), "stale")
+        self.assertEqual(stale.readings["status"].value, "awaiting_authorization")
+        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "unavailable")
+
+        self.states[SOURCES["status"]] = state("unknown")
+        self.assertEqual(self.snapshot().status_quality(NOW), "missing")
+        self.states[SOURCES["status"]] = state("unavailable")
+        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+        self.states[SOURCES["online"]] = state("off")
+        self.assertEqual(self.snapshot().status_quality(NOW), "offline")
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("error")
+        self.assertEqual(self.snapshot().status_quality(NOW), "observed")
+
     def test_bad_values_and_optional_sources(self):
         for value, unit in [("nan", "kW"), ("-1", "kW"), ("1", "A"), ("101", "kW")]:
             self.states[SOURCES["power_kw"]] = state(value, unit)

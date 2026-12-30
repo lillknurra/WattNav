@@ -1,7 +1,7 @@
-# WattNav — installation (v0.3.14, experimentell prerelease)
+# WattNav — installation (v0.3.15, experimentell prerelease)
 
-Den här installationsguiden beskriver den experimentella v0.3.14-kandidaten.
-Välj den publicerade taggen 0.3.14 när den finns i Marketplace.
+Den här installationsguiden beskriver den experimentella v0.3.15-kandidaten.
+Välj den publicerade taggen 0.3.15 när den finns i Marketplace.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -15,10 +15,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.3.14 har publicerats väljer du taggen 0.3.14, inte ett
+slå på reglaget. När v0.3.15 har publicerats väljer du taggen 0.3.15, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.3.14.
+installerad och senaste version båda visar 0.3.15.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Manuell installation (reservväg)
@@ -73,7 +73,11 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
 
 WattNav läser HA:s cachade tillstånd var 30:e sekund, utan att skicka kommandon
 eller uppdateringsbegäran till Easee. Faktisk effekt blir okänd när rapporten
-är äldre än tio minuter. Med valt Pilotläge kan en redan bekräftad simulerad
+är äldre än tio minuter. Kortets **Status** visar aktuell status separat
+från **Senast rapporterat: …** när ett giltigt statusvärde åldrats men den
+gemensamma anslutningsbedömningen fortfarande är inkopplad. Utan tidigare
+giltigt värde visas **Status okänd**. Faktisk effekt kan alltså vara okänd
+samtidigt som anslutningen är inkopplad. Med valt Pilotläge kan en redan bekräftad simulerad
 plan fortsätta så länge pilot och status visar en obruten anslutning. Online
 visar boxens tillgänglighet. Vid bortfall eller motstridiga signaler gäller
 [reglerna för paus och återupptagning](ev-advisory-sv.md#easee-anslutning-och-paus).
@@ -274,7 +278,7 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (experimentell v0.3.14)
+## Simulerad laddplanering (experimentell v0.3.15)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin

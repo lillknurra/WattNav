@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.14, experimentell prerelease)
+# WattNav-dashboard (v0.3.15, experimentell prerelease)
 
-WattNav 0.3.14 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.15 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -70,8 +70,12 @@ förenlig status fortsätta bära ett bekräftat mål under en obruten anslutnin
 Kortet visar **Anslutning: Inkopplad** när WattNav fortfarande bedömer
 anslutningen som giltig för den aktuella tilldelningen. Det gäller även om
 planen saknar tilldelade laddkvartar eller **Faktisk laddeffekt** visas som
-**Okänd** på grund av en gammal effektobservation. En rapporterad urkoppling
-visas direkt som **Urkopplad**. Under **Byter fordon …** visas **Okänd** för
+**Okänd** på grund av en gammal effektobservation. En status som har åldrats
+visas separat som **Senast rapporterat: …**; saknat tidigare statusvärde visas
+som **Status okänd**. En ny giltig statusrapport uppdaterar kortet automatiskt.
+Detta ändrar inte färskhetskraven för faktisk effekt eller planering. Ett
+uttryckligt fel, offline eller konstaterat källbortfall är fortfarande rött.
+En rapporterad urkoppling visas direkt som **Urkopplad**. Under **Byter fordon …** visas **Okänd** för
 anslutningen medan kortet väntar på bekräftelsen av bilbytet, om ingen
 urkoppling rapporteras. När anslutningsunderlaget faller bort eller signalerna
 motsäger varandra kan målet ligga kvar och vänta på aktuella Easee-värden. Se
@@ -226,7 +230,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.14: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.15: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
