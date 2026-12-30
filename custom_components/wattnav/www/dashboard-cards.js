@@ -2,6 +2,7 @@
 const TEXT = {
   sv: {
     status: "Status", connected: "Anslutning", power: "Faktisk laddeffekt",
+    lastReported: "Senast rapporterat", statusUnknown: "Status okänd",
     current: "Rapporterad laddström", session: "Sessionsenergi", battery: "Batteri",
     target: "Mål", strategy: "Strategi", deadline: "Klar senast", confirm: "Bekräfta laddmål",
     edit: "Ändra mål", remove: "Ta bort mål", cancel: "Stäng", confirmed: "Laddmål bekräftat",
@@ -63,6 +64,7 @@ const TEXT = {
   },
   en: {
     status: "Status", connected: "Connection", power: "Actual charging power",
+    lastReported: "Last reported", statusUnknown: "Status unknown",
     current: "Reported charging current", session: "Session energy", battery: "Battery",
     target: "Target", strategy: "Strategy", deadline: "Ready by", confirm: "Confirm charge goal",
     edit: "Edit goal", remove: "Remove goal", cancel: "Close", confirmed: "Charge goal confirmed",
@@ -746,10 +748,22 @@ class WattNavOverviewCard extends WattNavCard {
 
 class WattNavChargerCard extends WattNavCard {
   physicalStatus() {
-    const status = this.state(this._config.charger_status)?.state;
+    const statusState = this.state(this._config.charger_status);
+    const status = statusState?.state;
     const connected = this.state(this._config.connected)?.state;
+    const statusQuality = statusState?.attributes?.data_quality;
     const charging = connected === "on" && status === "charging";
-    if (connected === "off" || status === "disconnected") return { key: "unplugged", label: this.t("unplugged"), tone: "muted" };
+    if (connected === "off" || (status === "disconnected" && statusQuality !== "stale")) return { key: "unplugged", label: this.t("unplugged"), tone: "muted" };
+    if (connected === "on" && statusQuality === "missing") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
+    if (statusQuality === "offline" || statusQuality === "unavailable") return { key: "error", label: this.t("error"), tone: "bad" };
+    if (typeof status === "string" && status.startsWith("error")) return { key: "error", label: this.t("error"), tone: "bad" };
+    if (statusQuality === "stale" && connected !== "on") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
+    if (connected === "on" && statusQuality === "stale" && status && status !== "unavailable"
+      && status !== "offline" && !status.startsWith("error")) {
+      const [label] = STATUS[status] || (charging ? ["charging"] : ["ready"]);
+      return { key: "last-reported", label: `${this.t("lastReported")}: ${this.t(label)}`, tone: "info" };
+    }
+    if (typeof status === "string" && status.startsWith("error")) return { key: "error", label: this.t("error"), tone: "bad" };
     if (status === "unavailable" || status === "unknown" || !status) return { key: "error", label: this.t("error"), tone: "bad" };
     const [label, tone] = STATUS[status] || (charging ? ["charging", "good"] : ["ready", "info"]);
     return { key: label, label: this.t(label), tone };

@@ -1,5 +1,6 @@
 """Published Easee connection entity updates from planner-only changes."""
 import importlib.util
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import types
@@ -116,6 +117,39 @@ class PlanCoordinator:
 
 
 class ConnectionEntityTests(unittest.IsolatedAsyncioTestCase):
+    def make_status_sensor(self, status, quality):
+        hass = types.SimpleNamespace(data={})
+        entry = types.SimpleNamespace(entry_id="charger-a", unique_id="charger-a",
+                                      data={"nickname": "Synthetic"})
+        reading = (types.SimpleNamespace(value=status,
+                                         observed_at=datetime(2027, 1, 1, tzinfo=timezone.utc))
+                   if status is not None else None)
+        data = types.SimpleNamespace(readings={"status": reading} if reading else {},
+                                     status_quality=lambda: quality)
+        coordinator = types.SimpleNamespace(entry=entry, data=data, hass=hass)
+        return load_module(hass).ChargerSensor(coordinator, "status")
+
+    async def test_offline_quality_overrides_a_retained_normal_status(self):
+        sensor = self.make_status_sensor("awaiting_authorization", "offline")
+        self.assertEqual(sensor.native_value, "offline")
+        self.assertTrue(sensor.available)
+        self.assertEqual(sensor.extra_state_attributes["data_quality"], "offline")
+
+    async def test_missing_status_is_published_as_unknown_with_attributes(self):
+        sensor = self.make_status_sensor(None, "missing")
+        published_state = ({"state": sensor.native_value,
+                            "attributes": sensor.extra_state_attributes}
+                           if sensor.available else None)
+        self.assertIsNotNone(published_state)
+        self.assertEqual(published_state["state"], "unknown")
+        self.assertEqual(published_state["attributes"]["data_quality"], "missing")
+        self.assertIn("unknown", sensor._attr_options)
+
+    async def test_confirmed_source_loss_remains_unavailable(self):
+        sensor = self.make_status_sensor(None, "unavailable")
+        self.assertIsNone(sensor.native_value)
+        self.assertFalse(sensor.available)
+
     async def test_plan_only_update_publishes_connection_and_expired_goal_publishes_unknown(self):
         assignment = types.SimpleNamespace(vehicle_id="vehicle-a", generation=3)
         hass = types.SimpleNamespace(data={}, assignment_store=types.SimpleNamespace(

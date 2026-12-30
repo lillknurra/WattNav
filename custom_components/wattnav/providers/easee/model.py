@@ -103,6 +103,7 @@ class ChargerSnapshot:
     checked_at: datetime
     online_required: bool
     pilot_required: bool
+    status_source_state: str | None = None
 
     def value(self, key, now=None):
         now = now or datetime.now(timezone.utc)
@@ -150,6 +151,24 @@ class ChargerSnapshot:
         if self.value("status", now) == "offline" or self.value("online", now) is False:
             return "offline"
         return "observed" if self.usable(now) else "unavailable"
+
+    def status_quality(self, now=None):
+        """Describe status freshness separately from the retained status value."""
+        now = now or datetime.now(timezone.utc)
+        status = self.readings.get("status")
+        if self.online_required and self.value("online", now) is False:
+            return "offline"
+        if status is None:
+            if self.status_source_state in {"unavailable", "source_missing"}:
+                return "unavailable"
+            return "missing"
+        if status.value == "offline" or (self.online_required and self.value("online", now) is False):
+            return "offline"
+        if status.current(now):
+            return "observed" if not self.online_required or self.value("online", now) is True else "unavailable"
+        if status.expired(now):
+            return "stale" if not self.online_required or self.value("online", now) is True else "unavailable"
+        return "unavailable"
 
     def signal(self, key, now=None):
         now = now or datetime.now(timezone.utc)
@@ -277,12 +296,21 @@ def remember_connection_interruption(observations, charger_id, snapshot):
 def read_snapshot(sources, lookup, get_state, device_id, now=None):
     now = now or datetime.now(timezone.utc)
     readings = {}
+    status_source_state = None
     for key, entity_id in sources.items():
-        if valid_record(key, entity_id, lookup(entity_id), device_id):
-            reading = normalize(key, get_state(entity_id), now)
-            if reading is not None:
-                readings[key] = reading
-    return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources)
+        record = lookup(entity_id)
+        if not valid_record(key, entity_id, record, device_id):
+            if key == "status":
+                status_source_state = "source_missing"
+            continue
+        state = get_state(entity_id)
+        if key == "status":
+            status_source_state = state.state if state is not None else "source_missing"
+        reading = normalize(key, state, now)
+        if reading is not None:
+            readings[key] = reading
+    return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources,
+                           status_source_state)
 
 
 def vehicle_entries(entries):

@@ -39,6 +39,13 @@ class ChargerEntity(CoordinatorEntity):
         d = self.coordinator.data
         if d is None:
             return {}
+        if self.key == "status":
+            reading = d.readings.get("status")
+            return {
+                "data_quality": d.status_quality(),
+                "observed_at": reading.observed_at.isoformat() if reading else None,
+                "timestamp_source": "ha_observation",
+            }
         # For derived signals show all relevant observation times, never device times.
         keys = ("status", "pilot", "online") if self.key in {"plugged", "charging"} else (self.key, "status", "online")
         return {"ha_observed_at": {k: d.readings[k].observed_at.isoformat()
@@ -63,7 +70,7 @@ class ChargerSensor(ChargerEntity, SensorEntity):
         elif key in {"status", "assignment", "source_quality"}:
             self._attr_device_class = SensorDeviceClass.ENUM
             self._attr_options = {
-                "status": sorted(STATUS_VALUES),
+                "status": sorted(STATUS_VALUES | {"unknown"}),
                 "assignment": ["unassigned", "guest", "known", "conflict", "missing_vehicle"],
                 "source_quality": ["observed", "unavailable", "offline"],
             }[key]
@@ -85,7 +92,13 @@ class ChargerSensor(ChargerEntity, SensorEntity):
         if self.key == "source_quality":
             return d.quality()
         if self.key == "status":
-            return d.value("status") if d.usable() or d.value("status") == "offline" else None
+            reading = d.readings.get("status")
+            quality = d.status_quality()
+            if quality == "offline":
+                return "offline"
+            if quality == "missing":
+                return "unknown"
+            return reading.value if reading and quality in {"observed", "stale"} else None
         return d.signal(self.key)
 
     @property

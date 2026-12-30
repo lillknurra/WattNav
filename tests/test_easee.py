@@ -206,6 +206,49 @@ class EaseeTests(unittest.TestCase):
         self.states[SOURCES["status"]] = state("awaiting_start", age=11)
         self.assertEqual(self.snapshot().quality(NOW), "unavailable")
 
+    def test_status_quality_separates_age_from_missing_and_source_loss(self):
+        self.states[SOURCES["status"]] = state("awaiting_authorization", age=135)
+        self.states[SOURCES["pilot"]] = state("b", age=135)
+        self.states[SOURCES["online"]] = state("on")
+        stale = self.snapshot()
+        self.assertEqual(stale.status_quality(NOW), "stale")
+        self.assertEqual(stale.readings["status"].value, "awaiting_authorization")
+        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "unavailable")
+
+        self.states[SOURCES["online"]] = state("off")
+        offline = self.snapshot()
+        self.assertEqual(offline.readings["status"].value, "awaiting_authorization")
+        self.assertEqual(offline.status_quality(NOW), "offline")
+
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("unknown")
+        self.assertEqual(self.snapshot().status_quality(NOW), "missing")
+        without_online = {key: value for key, value in SOURCES.items() if key != "online"}
+        self.assertEqual(self.snapshot(without_online).status_quality(NOW), "missing")
+        self.states[SOURCES["status"]] = state("unavailable")
+        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+        self.states[SOURCES["online"]] = state("off")
+        self.assertEqual(self.snapshot().status_quality(NOW), "offline")
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("error")
+        self.assertEqual(self.snapshot().status_quality(NOW), "observed")
+
+    def test_missing_status_registry_or_ha_state_is_source_loss_but_unknown_is_missing(self):
+        self.states[SOURCES["status"]] = state("unknown")
+        self.assertEqual(self.snapshot().status_quality(NOW), "missing")
+
+        self.records.pop(SOURCES["status"])
+        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+
+        self.records[SOURCES["status"]] = types.SimpleNamespace(
+            platform="easee", device_id="charger", translation_key="easee_status")
+        self.states.pop(SOURCES["status"])
+        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+
+    def test_invalid_status_registry_record_is_source_loss(self):
+        self.records[SOURCES["status"]].translation_key = "not_easee_status"
+        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+
     def test_bad_values_and_optional_sources(self):
         for value, unit in [("nan", "kW"), ("-1", "kW"), ("1", "A"), ("101", "kW")]:
             self.states[SOURCES["power_kw"]] = state(value, unit)
