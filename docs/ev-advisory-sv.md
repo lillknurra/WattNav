@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.15, experimentell)
+# Simulerad laddplan (0.3.16, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen

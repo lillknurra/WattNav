@@ -172,7 +172,6 @@ class ConnectionEntityTests(unittest.IsolatedAsyncioTestCase):
         plan.publish([matched])
         self.assertEqual(entity.state_writes, initial_writes + 1)
         self.assertTrue(entity.is_on)
-
         assignment.generation = 4
         entity.async_write_ha_state()
         self.assertIsNone(entity.is_on)
@@ -180,6 +179,29 @@ class ConnectionEntityTests(unittest.IsolatedAsyncioTestCase):
         plan.publish([expired])
         self.assertIsNone(entity.is_on)
         await entity.async_will_remove_from_hass()
+
+    async def test_fresh_live_connection_overrides_stale_plan_disconnection(self):
+        assignment = types.SimpleNamespace(vehicle_id="vehicle-a", generation=3)
+        hass = types.SimpleNamespace(data={}, assignment_store=types.SimpleNamespace(
+            assignment=lambda _: assignment), config_entries=None)
+        plan = PlanCoordinator()
+        charger_entry = types.SimpleNamespace(entry_id="charger-a", unique_id="charger-a",
+                                              data={"nickname": "Synthetic"})
+        plan_entry = types.SimpleNamespace(data={"provider": "ev_advisory"}, runtime_data=plan)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda _: [charger_entry, plan_entry])
+        snapshot = types.SimpleNamespace(
+            pilot_required=True,
+            confirmed_disconnected=lambda now=None: False,
+            signal=lambda key, now=None: True if key == "plugged" else None,
+            value=lambda key, now=None: "awaiting_start" if key == "status" else None,
+        )
+        charger_coordinator = types.SimpleNamespace(entry=charger_entry, data=snapshot, hass=hass)
+        entity = load_module(hass).ChargerSignal(charger_coordinator, "plugged")
+        plan.publish([{"charger_id": "charger-a", "connection_state": "disconnected",
+                       "assignment_id": "vehicle-a", "assignment_generation": 3,
+                       "current_assignment_id": "vehicle-a", "current_assignment_generation": 3}])
+
+        self.assertTrue(entity.is_on)
 
     async def test_unloading_plan_recalculates_from_remaining_evidence_and_rebinds(self):
         assignment = types.SimpleNamespace(vehicle_id="vehicle-a", generation=3)
