@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.19, experimentell prerelease)
+# WattNav-dashboard (v0.3.20, experimentell prerelease)
 
-WattNav 0.3.19 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.20 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -60,6 +60,14 @@ bilväljare, faktisk status/anslutning/effekt, SOC med datakvalitet och
 målmarkering samt WattNav-lokala planinställningar sammanhängande. Aktuell
 laddström visas bara om en korrekt WattNav-källa finns; sessionsenergi visas när
 den valts och är tillgänglig. Manuell bilmatchning är inte fysisk identifiering.
+
+För **Gästbil / okänd** finns ingen fordonsprofil med batterikapacitet eller SOC.
+I laddboxkortet anger ägaren i stället återstående energi i kWh eller återstående
+tid vid vald maxeffekt. Fälten kan förberedas även när bilen är urkopplad, men
+bekräftelse är avstängd tills anslutningen visas som **Inkopplad**; **Okänd**
+anslutning förklaras separat. En senare anslutning bekräftar aldrig målet
+automatiskt. Gästbilens behov är en manuell uppskattning och behöver anges på
+nytt vid nästa bekräftelse efter faktisk laddning.
 
 Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
 inte en deadline; strategier med deadline visar färdigtid. Bekräftat mål visar
@@ -234,7 +242,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.19: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.20: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

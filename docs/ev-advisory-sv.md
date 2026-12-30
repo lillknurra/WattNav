@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.19, experimentell)
+# Simulerad laddplan (0.3.20, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -100,8 +100,13 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    uppskattning. En äldre VW-gräns behandlas konservativt; mål
    över rapporterad gräns avvisas, bilen ändras aldrig. Bekräfta först när
    bilen är ansluten och uppgifterna stämmer.
-5. Okänd bil: ange återstående AC-energi i kWh eller motsvarande antal
-   timmar vid den angivna maxeffekten. Ingen förmodad SOC eller kapacitet.
+5. Gästbil/okänd bil: ingen batterikapacitet eller SOC ska anges. På
+   laddboxkortet väljer du **Återstående energi** och anger kWh, eller väljer
+   **Återstående tid** och anger timmar vid angiven maxeffekt. Behovsfälten kan
+   fyllas i även när bilen inte är inkopplad, men **Bekräfta laddmål** är
+   avstängt tills anslutningen uttryckligen visas som **Inkopplad**. Om
+   anslutningen är **Okänd** visas det separat. När den blir inkopplad skapas
+   eller bekräftas inget mål automatiskt; tryck själv på bekräftelseknappen.
 6. För obligatoriskt mål välj lokalt datum och klockslag i datum-/tidsväljaren.
    Tvetydiga eller ogiltiga tider vid sommartidsomställning avvisas. Utelämna
    avresetid för flexibelt mål över vald horisont. Endast hela kvartstider

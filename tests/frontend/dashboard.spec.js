@@ -82,7 +82,7 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(cards.nth(0)).toContainText("Urkopplad");
   await expect(cards.nth(1)).toContainText("Väntar på behörighet");
   await expect(cards.nth(1).locator(".battery")).toHaveCount(0);
-  await expect(cards.nth(1)).toContainText("Energi");
+  await expect(cards.nth(1)).toContainText("Återstående energi");
   await expect(cards.nth(2)).toContainText("Väntar på schemalagd laddning");
   await expect(cards.nth(3)).toContainText("Aktiv laddning");
   await expect(cards.nth(3).locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
@@ -540,6 +540,47 @@ test("always renders a read-only guest or unknown vehicle profile", async ({ pag
   await expect(guest).toContainText("Gästbil / okänd");
   await expect(guest).toContainText("Ingen batterinivå eller kapacitet antas för gästbilen.");
   await expect(guest.locator("select, input, button")).toHaveCount(0);
+});
+
+test("explains guest planning without battery capacity and offers remaining energy or time", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  await expect(guest).toContainText("Gästbilens behov");
+  await expect(guest).toContainText("Ingen batterikapacitet eller SOC antas");
+  const amount = guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]');
+  await expect(amount).toHaveValue("15");
+  await expect(amount).toHaveAttribute("max", "250");
+  await expect(guest.locator('input[data-number="number.wattnav_garage_b_capacity"]')).toHaveCount(0);
+  const mode = guest.locator('select[data-select="select.wattnav_garage_b_guest_mode"]');
+  await expect(mode.locator("option")).toHaveText(["Återstående energi", "Återstående tid"]);
+  await mode.selectOption("duration");
+  await expect(guest).toContainText("Återstående behov (h)");
+  await expect(amount).toHaveAttribute("max", "48");
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+});
+
+test("guest goal confirmation is disabled for unplugged or unknown connection and never automatic", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  const connected = "binary_sensor.wattnav_garage_b_plugged";
+  const confirm = guest.locator('[data-action="confirm"]');
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { ...window.hass.states[entity], state: "off" },
+  }), connected);
+  await expect(confirm).toBeDisabled();
+  await expect(guest).toContainText("Anslut bilen till laddboxen innan du bekräftar laddmålet.");
+  await confirm.click({ force: true });
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { ...window.hass.states[entity], state: "unavailable" },
+  }), connected);
+  await expect(confirm).toBeDisabled();
+  await expect(guest).toContainText("Anslutningen är okänd.");
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { ...window.hass.states[entity], state: "on" },
+  }), connected);
+  await expect(confirm).toBeEnabled();
+  await expect(guest).not.toContainText("Anslutningen är okänd.");
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
 });
 
 test("does not show a vehicle-transition note for the guest or unknown charger", async ({ page }) => {
