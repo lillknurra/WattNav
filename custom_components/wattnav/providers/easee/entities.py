@@ -129,6 +129,17 @@ class ChargerSignal(ChargerEntity, BinarySensorEntity):
         if self.key != "plugged":
             return d.signal(self.key) if d else None
 
+        # A previously confirmed plan is only a display continuity aid. It
+        # must not suppress a new live charger observation when a cable is
+        # plugged in after the last plan confirmation. Prefer current source
+        # evidence (including an explicit disconnection) before consulting the
+        # plan's retained connection state.
+        if d is not None:
+            live_state = connection_assessment(
+                d, allow_status_only=True)
+            if live_state != "unknown":
+                return True if live_state == "connected" else False
+
         # The plan may preserve an already-confirmed connection through an
         # observation gap. Use that result only for the same charger and the
         # exact current assignment revision. Planning itself consumes only the

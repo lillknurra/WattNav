@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.16 - 2026-12-30 (experimental prerelease)
+
+- Prefer current Easee connection evidence over a retained plan connection when
+  displaying whether a vehicle is plugged in. This lets a newly connected car
+  appear without waiting for a later plan confirmation, while preserving the
+  plan fallback only when live connection evidence is unknown.
+- Keep observations read-only; charging plans and physical charger control are
+  unchanged.
+
 ## 0.3.15 - 2026-12-30 (experimental prerelease)
 
 - Keep an aged Easee status distinct from a current status, while retaining its
