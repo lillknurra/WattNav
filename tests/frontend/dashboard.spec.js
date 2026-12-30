@@ -207,6 +207,31 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
   await expect(card.locator(".pill.bad")).toHaveCount(0);
 });
 
+test("shows offline as an error even when the previous Easee status was normal", async ({ page }) => {
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate((config) => window.updateHass({
+    [config.online]: { ...window.hass.states[config.online], state: "on" },
+    [config.connected]: { ...window.hass.states[config.connected], state: "on" },
+    [config.charger_status]: { ...window.hass.states[config.charger_status], state: "awaiting_authorization",
+      attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "observed" } },
+  }), config);
+  await expect(card).toContainText("Anslutning: Inkopplad");
+  await expect(card).toContainText("Väntar på behörighet");
+
+  await page.evaluate((config) => window.updateHass({
+    [config.online]: { ...window.hass.states[config.online], state: "off" },
+    [config.charger_status]: { ...window.hass.states[config.charger_status], state: "offline",
+      attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "offline" } },
+  }), config);
+  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+
+  await page.evaluate((config) => window.updateHass({
+    [config.connected]: { ...window.hass.states[config.connected], state: "off" },
+  }), config);
+  await expect(card).toContainText("Urkopplad");
+});
+
 test("uses the matching backend connection assessment independently of power and planned quarters", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   const planId = await page.evaluate(() => window.chargerConfig[3].plan);

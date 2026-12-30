@@ -70,7 +70,7 @@ class ChargerSensor(ChargerEntity, SensorEntity):
         elif key in {"status", "assignment", "source_quality"}:
             self._attr_device_class = SensorDeviceClass.ENUM
             self._attr_options = {
-                "status": sorted(STATUS_VALUES),
+                "status": sorted(STATUS_VALUES | {"unknown"}),
                 "assignment": ["unassigned", "guest", "known", "conflict", "missing_vehicle"],
                 "source_quality": ["observed", "unavailable", "offline"],
             }[key]
@@ -93,7 +93,12 @@ class ChargerSensor(ChargerEntity, SensorEntity):
             return d.quality()
         if self.key == "status":
             reading = d.readings.get("status")
-            return reading.value if reading and d.status_quality() in {"observed", "stale", "offline"} else None
+            quality = d.status_quality()
+            if quality == "offline":
+                return "offline"
+            if quality == "missing":
+                return "unknown"
+            return reading.value if reading and quality in {"observed", "stale"} else None
         return d.signal(self.key)
 
     @property

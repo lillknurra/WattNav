@@ -215,8 +215,16 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(stale.readings["status"].value, "awaiting_authorization")
         self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "unavailable")
 
+        self.states[SOURCES["online"]] = state("off")
+        offline = self.snapshot()
+        self.assertEqual(offline.readings["status"].value, "awaiting_authorization")
+        self.assertEqual(offline.status_quality(NOW), "offline")
+
+        self.states[SOURCES["online"]] = state("on")
         self.states[SOURCES["status"]] = state("unknown")
         self.assertEqual(self.snapshot().status_quality(NOW), "missing")
+        without_online = {key: value for key, value in SOURCES.items() if key != "online"}
+        self.assertEqual(self.snapshot(without_online).status_quality(NOW), "missing")
         self.states[SOURCES["status"]] = state("unavailable")
         self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
         self.states[SOURCES["online"]] = state("off")
