@@ -1428,6 +1428,29 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(satisfied_without_prices["plan_outcome"], "already_satisfied")
         self.assertEqual(satisfied_without_prices["planned_kwh"], 0)
 
+    def test_authorization_waiting_goal_stays_connected_without_actual_power(self):
+        c = charger("A", "guest")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        c.runtime_data.data.readings["status"] = Observation("awaiting_authorization", NOW)
+        c.runtime_data.data.readings["pilot"] = Observation("b", NOW)
+        c.runtime_data.data.readings["power_kw"] = Observation(None, NOW)
+        result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
+        detail = display_attributes(result)["goal_summary"][0]
+        self.assertEqual(detail["connection_state"], "connected")
+        self.assertIsNone(actual_ev_power([c], NOW)["power_kw"])
+
+    def test_expired_goal_does_not_publish_connection_continuity(self):
+        c = charger("A", "guest")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        goal["confirmed_at"] = (NOW - timedelta(hours=1)).isoformat()
+        c.runtime_data.data.readings["status"] = Observation("awaiting_authorization", NOW)
+        c.runtime_data.data.readings["pilot"] = Observation("b", NOW)
+        c.runtime_data.data.readings["power_kw"] = Observation(None, NOW)
+        result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
+        detail = display_attributes(result)["goals"][0]
+        self.assertEqual(detail["status"], "confirmation_expired")
+        self.assertNotEqual(detail.get("connection_state"), "connected")
+
     def test_equalizer_context_never_changes_budget(self):
         from offline_ev_advisory.providers.equalizer.model import EqualizerSnapshot
         c = charger("A")

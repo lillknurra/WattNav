@@ -1,4 +1,5 @@
 """Charger device sensors, separate from vehicle telemetry and identity."""
+from datetime import datetime
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfPower, UnitOfElectricCurrent
@@ -8,7 +9,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from ...const import DOMAIN
 from ...energy.assignment_store import get_assignment_store
-from .model import STATUS_VALUES, assignment_state
+from .model import STATUS_VALUES, assignment_state, connection_assessment
 
 
 class ChargerEntity(CoordinatorEntity):
@@ -105,15 +106,120 @@ class ChargerSignal(ChargerEntity, BinarySensorEntity):
             "plugged": BinarySensorDeviceClass.PLUG,
             "charging": BinarySensorDeviceClass.BATTERY_CHARGING,
         }[key]
+        self._plan_coordinator = None
+        self._plan_remove = None
+        self._unloaded_plan_coordinator = None
 
     @property
     def is_on(self):
         d = self.coordinator.data
-        return d.signal(self.key) if d else None
+        if self.key != "plugged":
+            return d.signal(self.key) if d else None
+
+        # The plan may preserve an already-confirmed connection through an
+        # observation gap. Use that result only for the same charger and the
+        # exact current assignment revision. Planning itself consumes only the
+        # raw snapshot, so this presentation fallback cannot feed back into it.
+        charger_id = self.coordinator.entry.entry_id
+        assignment = get_assignment_store(self.hass).assignment(charger_id)
+        continuity = None
+        disconnect_observed = False
+        interruption_observed = False
+        disconnect_at = self.hass.data.get("wattnav_easee_disconnect_observations", {}).get(charger_id)
+        interruption = self.hass.data.get("wattnav_easee_connection_interruptions", {}).get(charger_id)
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        for entry in entries:
+            if entry.data.get("provider") != "ev_advisory":
+                continue
+            plan_coordinator = getattr(entry, "runtime_data", None)
+            if plan_coordinator is self._unloaded_plan_coordinator:
+                continue
+            if getattr(plan_coordinator, "last_update_success", False) is not True:
+                continue
+            plan = getattr(plan_coordinator, "data", None)
+            for detail in getattr(plan, "details", ()) if plan is not None else ():
+                if detail.get("charger_id") != charger_id:
+                    continue
+                continuity = {**detail, "state": detail.get("connection_state")}
+                confirmed_at = detail.get("confirmed_at")
+                if disconnect_at is not None and isinstance(confirmed_at, str):
+                    try:
+                        disconnect_observed = disconnect_at > datetime.fromisoformat(
+                            confirmed_at.replace("Z", "+00:00"))
+                    except ValueError:
+                        disconnect_observed = True
+                if isinstance(interruption, dict) and isinstance(confirmed_at, str):
+                    try:
+                        interruption_observed = interruption["at"] > datetime.fromisoformat(
+                            confirmed_at.replace("Z", "+00:00"))
+                    except (KeyError, TypeError, ValueError):
+                        interruption_observed = True
+                break
+            if continuity is not None:
+                break
+
+        state = connection_assessment(
+            d, charger_id=charger_id, assignment_id=assignment.vehicle_id,
+            assignment_generation=assignment.generation, continuity=continuity,
+            observed_disconnected=disconnect_observed,
+            observed_interrupted=interruption_observed,
+            allow_status_only=continuity is None)
+        return True if state == "connected" else False if state == "disconnected" else None
 
     @property
     def available(self):
         return super().available and self.is_on is not None
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        if self.key == "plugged":
+            self.hass.data.setdefault(f"{DOMAIN}.charger_signal_entities", {}).setdefault(
+                self.coordinator.entry.entry_id, []).append(self)
+            self._attach_plan_listener()
+
+    async def async_will_remove_from_hass(self):
+        entities = self.hass.data.get(f"{DOMAIN}.charger_signal_entities", {}).get(
+            self.coordinator.entry.entry_id, [])
+        if self in entities:
+            entities.remove(self)
+        if self._plan_remove:
+            self._plan_remove()
+            self._plan_remove = None
+            self._plan_coordinator = None
+        await super().async_will_remove_from_hass()
+
+    def _attach_plan_listener(self):
+        plan_coordinator = next((
+            getattr(entry, "runtime_data", None)
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if entry.data.get("provider") == "ev_advisory"
+            and getattr(entry, "runtime_data", None) is not None
+        ), None)
+        if plan_coordinator is self._unloaded_plan_coordinator:
+            plan_coordinator = None
+        if plan_coordinator is self._plan_coordinator:
+            return
+        if plan_coordinator is not self._unloaded_plan_coordinator:
+            self._unloaded_plan_coordinator = None
+        if self._plan_remove:
+            self._plan_remove()
+            self._plan_remove = None
+        self._plan_coordinator = plan_coordinator
+        if plan_coordinator is not None:
+            self._plan_remove = plan_coordinator.async_add_listener(self._handle_plan_update)
+
+    def _handle_plan_update(self):
+        self.async_write_ha_state()
+
+    def _handle_plan_unloaded(self, plan_coordinator):
+        if plan_coordinator is not self._plan_coordinator:
+            return
+        if self._plan_remove:
+            self._plan_remove()
+        self._plan_remove = None
+        self._plan_coordinator = None
+        self._unloaded_plan_coordinator = plan_coordinator
+        self.async_write_ha_state()
 
 
 class AssignedVehicleSoc(ChargerEntity, SensorEntity):

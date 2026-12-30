@@ -166,6 +166,16 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         await self.store.async_assign("a", "one")
         await self.store.async_assign("b", "two")
         entities = await self.entities()
+        class PublishedSignal:
+            state_writes = 0
+
+            def async_write_ha_state(self):
+                self.state_writes += 1
+
+        signals = {key: PublishedSignal() for key in ("a", "b")}
+        self.hass.data["wattnav.charger_signal_entities"] = {
+            key: [signal] for key, signal in signals.items()
+        }
         before = {key: item.state_writes for key, item in entities.items()}
 
         await entities["a"].async_select_option("Two")
@@ -177,6 +187,7 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entities["a"].state_writes, before["a"] + 1)
         self.assertEqual(entities["b"].state_writes, before["b"] + 1)
         self.assertEqual(entities["c"].state_writes, before["c"])
+        self.assertEqual((signals["a"].state_writes, signals["b"].state_writes), (1, 1))
 
     async def test_assignment_metadata_exposes_stable_identity_and_generation(self):
         self.entries.append(car("one", "Same display name"))
