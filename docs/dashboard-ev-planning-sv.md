@@ -124,11 +124,14 @@ kostnad, tid eller energi hittas på när backend saknar underlag. Planperioder 
 laddboxkortet och i planeringsgrafen är alltid simulerade; endast tillförlitligt
 rapporterad SOC kan visa att målet redan är uppnått.
 
-Planeringsvyn visar kvartpriser och simulerade fordonsperioder. Den använder
-planens befintliga prisdata och visar saknade priser som luckor, även när priset
-är negativt. Tider visas i HA:s konfigurerade tidszon; sekundär kvartstabell
-redovisar exakta lokala start- och sluttider. Grafen skiljer fordon med text
-utöver färg. Fordonsprofiler är separata från laddboxens simulerade gräns.
+Planeringsgrafens prisstaplar visar priset i öre/kWh för varje 15-minuterskvart;
+markeringarna på raderna under grafen visar simulerade laddperioder för
+respektive fordon. Streckade markeringar betyder att prisdata saknas, inte att
+priset är noll. Tidsaxeln följer Home Assistants konfigurerade tidszon och
+kvartstabellen visar exakta lokala start- och sluttider. Grafen skiljer fordon
+med text utöver färg. Den visar varken faktisk laddeffekt eller Lastvaktens
+lediga kapacitet, och planperioderna är inte laddkommandon. Fordonsprofiler är
+separata från laddboxens simulerade gräns.
 Lastvaktens L1/L2/L3, import och export är observationer. Fasstaplarna använder
 alltid en fast visningsskala på 25 A, så deras längd jämförs på samma sätt som
 ett vanligt `bar-card` med `max: 25`; den rapporterade maxströmmen kan inte
