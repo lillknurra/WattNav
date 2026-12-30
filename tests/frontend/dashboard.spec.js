@@ -213,6 +213,9 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
     await expect(card.locator(".pill.bad")).toHaveCount(0);
   }
 
+  await setStatus("error_overcurrent", "stale", "unavailable");
+  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+
   await setStatus("awaiting_authorization", "stale", "on");
   await expect(card).toContainText("Senast rapporterat: Väntar på behörighet");
 });
