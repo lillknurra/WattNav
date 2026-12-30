@@ -121,8 +121,12 @@ planens befintliga prisdata och visar saknade priser som luckor, även när pris
 är negativt. Tider visas i HA:s konfigurerade tidszon; sekundär kvartstabell
 redovisar exakta lokala start- och sluttider. Grafen skiljer fordon med text
 utöver färg. Fordonsprofiler är separata från laddboxens simulerade gräns.
-Lastvaktens L1/L2/L3, import och export är observationer; rapporterad maxström är
-inte tillgänglig laddström. Okända värden visas inte som noll.
+Lastvaktens L1/L2/L3, import och export är observationer. Fasstaplarna använder
+alltid en fast visningsskala på 25 A, så deras längd jämförs på samma sätt som
+ett vanligt `bar-card` med `max: 25`; den rapporterade maxströmmen kan inte
+ändra skalan. Stapelskalan är endast visuell och säger inget om tillgänglig
+laddström eller ledig kapacitet. En eventuell rapporterad maxström visas
+separat. Okända/inaktuella fasvärden visas som okända och inte som noll.
 
 De genererade Sections-vyerna reserverar tre vykolumner för översikt, planering
 och diagnostik. Home Assistant ger varje vykolumn 12 interna rutnätskolumner,

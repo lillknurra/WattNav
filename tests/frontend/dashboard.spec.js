@@ -743,15 +743,26 @@ test("groups diagnostics, localizes technical states, and keeps quarter details 
   await expect(diagnostics).not.toContainText("energy_kwh_by_ev");
 });
 
-test("scales phase bars to reported limits or relative values and leaves unknown phase values unknown", async ({ page }) => {
+test("keeps phase bars on a fixed 25 A scale when phase values or reported limits change", async ({ page }) => {
   const overview = page.locator("wattnav-overview-card");
   expect(await overview.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("65.2%");
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "unavailable", attributes: { unit_of_measurement: "A" } },
+    "sensor.wattnav_load_l1": { entity_id: "sensor.wattnav_load_l1", state: "1.3", attributes: { unit_of_measurement: "A" } },
+    "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "3.4", attributes: { unit_of_measurement: "A" } },
+    "sensor.wattnav_load_l3": { entity_id: "sensor.wattnav_load_l3", state: "1.7", attributes: { unit_of_measurement: "A" } },
   }));
-  expect(await overview.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("100%");
-  expect(Number((await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).replace("%", ""))).toBeCloseTo(44.2, 1);
-  await expect(overview).toContainText("Ingen strömgräns rapporterad; staplarna visar relativ nivå mellan faserna.");
+  expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
+  expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("13.6%");
+  expect(await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).toBe("6.8%");
+  await expect(overview.locator(".phase .track").nth(0)).toHaveAttribute("aria-label", "L1: 1,3 A / 25 A");
+  await page.evaluate(() => window.updateHass({
+    "sensor.wattnav_load_l3": { entity_id: "sensor.wattnav_load_l3", state: "5.7", attributes: { unit_of_measurement: "A" } },
+    "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "32", attributes: { unit_of_measurement: "A" } },
+  }));
+  expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
+  expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("13.6%");
+  expect(await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).toBe("22.8%");
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "unavailable", attributes: { unit_of_measurement: "A" } },
   }));
