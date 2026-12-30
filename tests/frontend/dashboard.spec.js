@@ -368,8 +368,18 @@ test("keeps vehicle data visible after a hard reload when the strategy does not 
 });
 
 test("renders negative prices and unknown-price gaps with local quarter interval table", async ({ page }) => {
+  const planner = page.locator("wattnav-planner-card");
   const chart = page.locator("wattnav-planner-card svg.chart");
   await expect(chart).toBeVisible();
+  await expect(chart).toHaveAttribute("aria-describedby", "chart-description");
+  const legend = planner.locator('[role="group"][aria-label="Teckenförklaring"]');
+  await expect(legend).toContainText("Stapelhöjd = pris per 15 min (öre/kWh)");
+  await expect(legend).toContainText("Fordonsrader = simulerade laddkvartar");
+  await expect(legend).toContainText("Streck = pris saknas");
+  const description = planner.locator("#chart-description");
+  await expect(description).toContainText("inte faktisk laddeffekt");
+  await expect(description).toContainText("Lastvaktens lediga kapacitet");
+  await expect(description).toContainText("Europe/Stockholm");
   expect(await chart.locator("line.slot-gap").count()).toBe(2);
   const zero = Number(await chart.locator("line.axis").getAttribute("y1"));
   expect(await chart.locator("text.chart-label").allTextContents()).toContain("0");
@@ -383,12 +393,27 @@ test("renders negative prices and unknown-price gaps with local quarter interval
   const bars = chart.locator("rect.price-bar");
   const negative = bars.nth(6);
   expect(Number(await negative.getAttribute("y")) + Number(await negative.getAttribute("height"))).toBeGreaterThan(zero);
-  await expect(page.locator("wattnav-planner-card")).toContainText("Spotpris");
-  await expect(page.locator("wattnav-planner-card table")).toContainText("15,00 öre/kWh");
-  await page.locator("wattnav-planner-card summary").click();
-  await expect(page.locator("wattnav-planner-card table")).toContainText("–");
-  await expect(page.locator("wattnav-planner-card table")).toContainText("CET");
-  await expect(page.locator("wattnav-planner-card table")).toContainText("2027-03-28 01:45 CET – 2027-03-28 03:00 CEST");
+  await expect(planner).toContainText("Spotpris");
+  await expect(planner.locator("table")).toContainText("15,00 öre/kWh");
+  await planner.locator("summary").click();
+  await expect(planner.locator("table")).toContainText("–");
+  await expect(planner.locator("table")).toContainText("CET");
+  await expect(planner.locator("table")).toContainText("2027-03-28 01:45 CET – 2027-03-28 03:00 CEST");
+});
+
+test("localizes the chart legend and accessible explanation in English", async ({ page }) => {
+  await page.evaluate(() => {
+    window.hass = { ...window.hass, locale: { language: "en" } };
+    window.renderCards();
+  });
+  const planner = page.locator("wattnav-planner-card");
+  const chart = planner.locator("svg.chart");
+  await expect(planner.locator('[role="group"][aria-label="Chart legend"]')).toContainText("Bar height = price per 15 min (öre/kWh)");
+  await expect(planner.locator('[role="group"][aria-label="Chart legend"]')).toContainText("Vehicle lanes = simulated charging quarters");
+  await expect(planner.locator('[role="group"][aria-label="Chart legend"]')).toContainText("Dashed line = price missing");
+  await expect(planner.locator("#chart-description")).toContainText("not actual charging power");
+  await expect(planner.locator("#chart-description")).toContainText("Europe/Stockholm");
+  await expect(chart).toHaveAttribute("aria-describedby", "chart-description");
 });
 
 test("uses the generated Home Assistant layout contract for planner and diagnostic breadth", async ({ page }) => {
