@@ -11,7 +11,7 @@ const TEXT = {
     finish: "Beräknad färdigtid", quality: "Datakvalitet", fresh: "Aktuell",
     estimate: "Manuellt uppskattad", unknown: "Okänd", stale: "Inaktuell",
     ambiguous: "Tvetydig", invalid: "Ogiltig mättid", none: "Ej tilldelad",
-    vehicle: "Välj fordon", guest: "Gästbil / okänd", import: "Nätimport",
+    vehicle: "Välj fordon", guest: "Gästbil / okänd", guestProfileNote: "Ingen batterinivå eller kapacitet antas för gästbilen.", import: "Nätimport",
     evPower: "Faktisk total laddeffekt", coverage: "Pristäckning", cap: "Simulerad effektgräns",
     horizon: "Planeringshorisont", error: "Fel / otillgänglig", unplugged: "Urkopplad",
     priceCoverage: "Tillgängliga kvartpriser",
@@ -33,7 +33,8 @@ const TEXT = {
     groupPlanning: "Planering och elpriser", groupLoad: "Lastvakt", groupBoxes: "Laddboxar", groupVehicles: "Tilldelade fordon och SOC",
     technicalDetails: "Tekniska detaljer",
     phaseScale: "Staplarna jämförs med rapporterad maxström; det är inte tillgänglig laddkapacitet.",
-    phaseScaleMissing: "Referens för fasstaplar saknas; mätvärden visas som de rapporteras.",
+    phaseScaleMissing: "Ingen strömgräns rapporterad; staplarna visar relativ nivå mellan faserna.",
+    relativePhaseScale: "relativ fasnivå",
     planOnly: "Planvärden är simulerade; faktisk laddning visas separat.",
     planMissing: "Planering saknas", pricesMissing: "Användbara elpriser saknas",
     socMissing: "SOC saknas eller är otillgänglig", capacityMissing: "Batterikapacitet saknas",
@@ -73,7 +74,7 @@ const TEXT = {
     finish: "Estimated finish", quality: "Data quality", fresh: "Current",
     estimate: "Manual estimate", unknown: "Unknown", stale: "Stale",
     ambiguous: "Ambiguous", invalid: "Invalid measurement time", none: "Unassigned",
-    vehicle: "Choose vehicle", guest: "Guest / unknown", import: "Grid import",
+    vehicle: "Choose vehicle", guest: "Guest / unknown", guestProfileNote: "No battery level or capacity is assumed for the guest vehicle.", import: "Grid import",
     evPower: "Actual total charging power", coverage: "Price coverage", cap: "Simulated power limit",
     horizon: "Planning horizon", error: "Error / unavailable", unplugged: "Unplugged",
     priceCoverage: "Available quarter prices",
@@ -95,7 +96,8 @@ const TEXT = {
     groupPlanning: "Planning and electricity prices", groupLoad: "Load monitor", groupBoxes: "Charging boxes", groupVehicles: "Assigned vehicles and SOC",
     technicalDetails: "Technical details",
     phaseScale: "Bars are relative to reported maximum current; this is not available charging capacity.",
-    phaseScaleMissing: "No phase-bar reference is available; measurements are shown as reported.",
+    phaseScaleMissing: "No current limit is reported; bars show relative levels between phases.",
+    relativePhaseScale: "relative phase level",
     planOnly: "Plan values are simulated; actual charging is shown separately.",
     planMissing: "Planning unavailable", pricesMissing: "No usable electricity prices",
     socMissing: "SOC missing or unavailable", capacityMissing: "Battery capacity unavailable",
@@ -748,13 +750,20 @@ class WattNavOverviewCard extends WattNavCard {
     const phaseRows = [["L1", load.current_l1], ["L2", load.current_l2], ["L3", load.current_l3]]
       .filter(([, entity]) => entity);
     const limit = numeric(this.state(load.max_current_a));
+    const phaseMagnitudes = phaseRows.map(([, entity]) => numeric(this.state(entity)))
+      .filter((value) => value !== null).map(Math.abs);
+    const relativeLimit = phaseMagnitudes.length ? Math.max(...phaseMagnitudes) : null;
+    const phaseReference = limit !== null && limit > 0 && limit <= 100 ? limit : relativeLimit;
     const phaseSummary = phaseRows.map(([label, entity]) => {
       const current = numeric(this.state(entity));
-      const width = current !== null && limit !== null && limit > 0 && limit <= 100
-        ? Math.min(100, Math.abs(current) / limit * 100) : 0;
-      return `<div class="phase"><span>${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(entity, 1))}</strong></div>`;
+      const ratio = current !== null && phaseReference ? Math.abs(current) / phaseReference : 0;
+      const width = current === null ? 0 : Math.min(100, Math.max(current === 0 ? 0 : 3, ratio * 100));
+      const scale = limit !== null && limit > 0 && limit <= 100 ? "" : ` · ${this.t("relativePhaseScale")}`;
+      return `<div class="phase"><span>${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(entity, 1))}</strong></div>`;
     }).join("");
-    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><strong>${this.t("load")}</strong>${phaseSummary}<div class="load-metrics">${loadRows.map(([label, entity, precision]) => `<span><b title="${this.t(label)}">${escapeText(this.value(entity, precision))}</b></span>`).join("")}${load.max_current_a ? `<span><b title="${this.t("reportedLimit")}">${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}</div></section>` : "";
+    const relativeNote = phaseRows.length && !(limit !== null && limit > 0 && limit <= 100)
+      ? `<span class="tiny muted">${this.t("phaseScaleMissing")}</span>` : "";
+    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><strong>${this.t("load")}</strong>${phaseSummary}${relativeNote}<div class="load-metrics">${loadRows.map(([label, entity, precision]) => `<span><b title="${this.t(label)}">${escapeText(this.value(entity, precision))}</b></span>`).join("")}${load.max_current_a ? `<span><b title="${this.t("reportedLimit")}">${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}</div></section>` : "";
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack overview-wide" aria-label="WattNav energy overview"><div class="metrics">${rows.map(([label, entity, precision]) => `<div class="metric"><strong title="${this.t(label)}">${escapeText(label === "planStatus" ? this.planStatus(this.state(entity)?.state) : `${this.value(entity, precision)}${label === "horizon" ? " h" : ""}`)}</strong></div>`).join("")}</div>${loadCard}</section>`;
   }
 }
@@ -839,7 +848,6 @@ class WattNavChargerCard extends WattNavCard {
     const reliable = quality.key === "fresh";
     const achieved = soc !== null && target !== null && soc >= target;
     const actualPower = this.value(c.charger_power, 2);
-    const planState = this.state(c.plan)?.state;
     const planAttrs = this.state(c.plan)?.attributes || {};
     const summary = currentGoal?.summary || null;
     const currentSocBasis = summary?.soc_basis ?? currentGoal?.soc_basis;
@@ -868,7 +876,12 @@ class WattNavChargerCard extends WattNavCard {
       }[detailedReason ? goalStatus : ""]
         || (planAttrs.usable_price_slots === 0 && planAttrs.missing_price_slots > 0 ? "pricesMissing" : "goalUnavailable");
       const reason = this.t(reasonKey);
-      if (outcome !== "already_satisfied") planningMessage = `<p class="note">${this.t(outcome === "no_allocation" ? "noAllocation" : "noPlan")}: ${escapeText(reason)}</p>`;
+      // These two messages repeat the assignment/connection confirmation
+      // state already shown elsewhere in the panel and were explicitly
+      // removed from the compact charger summary.
+      if (outcome !== "already_satisfied" && !["reconfirm_connection", "assignment_changed"].includes(goalStatus)) {
+        planningMessage = `<p class="note">${this.t(outcome === "no_allocation" ? "noAllocation" : "noPlan")}: ${escapeText(reason)}</p>`;
+      }
     }
     const targetDraggable = known && (this._editing || !confirmed) && c.target;
     const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
@@ -903,11 +916,10 @@ class WattNavChargerCard extends WattNavCard {
       ? `<div class="note">${this.t("socLatest")} · ${escapeText(this.diagnosticQuality(summary?.soc_quality))}${summary?.soc_measured_at ? ` · ${this.t("measured")}: ${escapeText(localDate(summary.soc_measured_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}${summary?.soc_reported_at ? ` · ${this.t("socReportedAt")}: ${escapeText(localDate(summary.soc_reported_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}</div>`
       : currentSocBasis === "measured" ? `<div class="note">${this.t("socMeasured")}</div>`
         : currentSocBasis === "manual_estimate" ? `<div class="note">${this.t("socManual")}</div>` : "";
-    const transition = goal?.assignmentMismatch ? `<p class="note">${this.t("assignmentNeedsConfirm")}</p>` : "";
     const alreadySatisfiedTone = outcome === "already_satisfied" && summary?.soc_basis !== "reported_soc" ? "good" : "info";
     const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan ? "good" : partialPlan ? "warning" : alreadySatisfiedTone}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${socEvidence}${hasPlan ? `<div class="plan-summary"><span title="${this.t("strategy")}">${escapeText(this.strategyLabel(currentGoal?.strategy))}</span><span title="${this.t("planStatus")}">${escapeText(planStatusLabel)}</span><span title="${this.t("planned")}">${escapeText(plannedLabel)}</span>${partialPlan ? `<span title="${this.t("remaining")}">${escapeText(remainingLabel)}</span>` : ""}<span title="${this.t("cost")}">${escapeText(costLabel)}</span>${completePlan && lastPlanned ? `<span title="${this.t("finish")}">${escapeText(lastPlanned)}</span>` : partialPlan && lastPlanned ? `<span title="${this.t("lastPlanned")}">${escapeText(lastPlanned)}</span>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<span class="help" tabindex="0" data-help="${this.t("planOnly")}" aria-label="${this.t("planOnly")}">ⓘ</span><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
     const assignmentHelp = `<span class="help" tabindex="0" data-help="${this.t("manualAssignment")}" aria-label="${this.t("manualAssignment")}">ⓘ</span>`;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span><div class="row">${assignmentHelp}${this.assignmentControl()}</div></header>${this._assignmentPending || !scopedReady && (assignment === "known" || assignment === "guest") ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${this.t(connection)}</span></div><div class="metrics"><div class="metric"><strong title="${this.t("power")}">${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><strong title="${this.t("session")}">${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack">${battery}</section>` : ""}<section class="stack">${transition}${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span><div class="row">${assignmentHelp}${this.assignmentControl()}</div></header>${this._assignmentPending && !guest ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${this.t(connection)}</span></div><div class="metrics"><div class="metric"><strong title="${this.t("power")}">${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><strong title="${this.t("session")}">${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack">${battery}</section>` : ""}<section class="stack">${this._editing || !confirmed ? editFields : planSummary}</section>` : ""}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
       const action = button.dataset.action;
@@ -1060,6 +1072,10 @@ class WattNavProfileCard extends WattNavCard {
   render() {
     if (!this.shadowRoot || !this._hass) return;
     const c = this._config;
+    if (c.profile_kind === "guest") {
+      this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${escapeText(c.title || this.t("guest"))}</strong></header><p class="muted">${this.t("guestProfileNote")}</p></section>`;
+      return;
+    }
     const assignment = this.state(c.assignment)?.attributes?.wattnav_assignment_status || this.state(c.assignment_status)?.state || "unassigned";
     const context = this.assignmentContext();
     const ready = !this._assignmentPending && Boolean(context) && fieldsReady(this, c, context);
@@ -1099,10 +1115,16 @@ class WattNavLastvaktCard extends WattNavCard {
     const powerRows = [["importPower", c.import_kw], ["export", c.export_kw]].filter(([, id]) => id);
     const referenceLimit = numeric(this.state(c.max_current_a));
     const phaseScale = referenceLimit !== null && referenceLimit > 0 && referenceLimit <= 100;
+    const phaseMagnitudes = phaseRows.map(([, id]) => numeric(this.state(id)))
+      .filter((value) => value !== null).map(Math.abs);
+    const relativeLimit = phaseMagnitudes.length ? Math.max(...phaseMagnitudes) : null;
+    const phaseReference = phaseScale ? referenceLimit : relativeLimit;
     const phases = phaseRows.map(([name, id]) => {
       const value = numeric(this.state(id));
-      const width = value === null || !phaseScale ? 0 : Math.min(100, Math.abs(value) / referenceLimit * 100);
-      return `<div class="phase"><span>${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${phaseScale ? ` / ${this.formatNumber(referenceLimit, 1)} A` : ""}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
+      const ratio = value !== null && phaseReference ? Math.abs(value) / phaseReference : 0;
+      const width = value === null ? 0 : Math.min(100, Math.max(value === 0 ? 0 : 3, ratio * 100));
+      const scale = phaseScale ? ` / ${this.formatNumber(referenceLimit, 1)} A` : ` · ${this.t("relativePhaseScale")}`;
+      return `<div class="phase"><span>${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
     }).join("");
     const quality = c.source_quality ? this.state(c.source_quality)?.state : null;
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(quality))}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}<p class="tiny muted">${this.t(phaseScale ? "phaseScale" : "phaseScaleMissing")}</p>` : ""}<div class="metrics">${powerRows.map(([label, id]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`).join("")}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;

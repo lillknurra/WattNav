@@ -363,7 +363,7 @@ test("keeps vehicle data visible after a hard reload when the strategy does not 
   await expect(asap).toContainText("88 %");
   await expect(economic).not.toContainText("Byter fordon");
   await expect(asap).not.toContainText("Byter fordon");
-  await expect(finishBy).toContainText("Byter fordon");
+  await expect(finishBy).not.toContainText("Byter fordon");
   await expect(finishBy.locator(".battery")).toHaveCount(0);
 });
 
@@ -529,6 +529,29 @@ test("vehicle profile has no assignment selector or charger simulation cap and s
   expect(await profile.locator(".form").evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
+test("always renders a read-only guest or unknown vehicle profile", async ({ page }) => {
+  await page.evaluate(() => {
+    const guest = document.createElement("wattnav-profile-card");
+    guest.setConfig({ profile_kind: "guest", title: "Gästbil / okänd" });
+    document.querySelector("#profiles").append(guest);
+    guest.hass = window.hass;
+  });
+  const guest = page.locator("wattnav-profile-card").last();
+  await expect(guest).toContainText("Gästbil / okänd");
+  await expect(guest).toContainText("Ingen batterinivå eller kapacitet antas för gästbilen.");
+  await expect(guest.locator("select, input, button")).toHaveCount(0);
+});
+
+test("does not show a vehicle-transition note for the guest or unknown charger", async ({ page }) => {
+  const guestCharger = page.locator("wattnav-charger-card").nth(1);
+  await page.evaluate(() => {
+    const card = document.querySelectorAll("wattnav-charger-card")[1];
+    card._assignmentPending = true;
+    card.render();
+  });
+  await expect(guestCharger).not.toContainText("Byter fordon");
+});
+
 test("dropdown target draft updates marker and accessible value before delayed service acknowledgement", async ({ page }) => {
   await page.evaluate(() => { window.hass.callService = async () => new Promise(() => {}); });
   const card = page.locator("wattnav-charger-card").nth(2);
@@ -551,7 +574,7 @@ test("SOC quality is suppressed with mismatched assignment provenance", async ({
         wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
   }));
   await expect(card.locator(".battery")).toHaveCount(0);
-  await expect(card).toContainText("Byter fordon");
+  await expect(card).not.toContainText("Byter fordon");
   await expect(card).not.toContainText("Datakvalitet: Aktuell");
 });
 
@@ -720,12 +743,17 @@ test("groups diagnostics, localizes technical states, and keeps quarter details 
   await expect(diagnostics).not.toContainText("energy_kwh_by_ev");
 });
 
-test("scales phase bars only to a valid reported limit and leaves unknown phase values unknown", async ({ page }) => {
+test("scales phase bars to reported limits or relative values and leaves unknown phase values unknown", async ({ page }) => {
   const overview = page.locator("wattnav-overview-card");
   expect(await overview.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("65.2%");
   await page.evaluate(() => window.updateHass({
-    "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "unavailable", attributes: { unit_of_measurement: "A" } },
     "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "unavailable", attributes: { unit_of_measurement: "A" } },
+  }));
+  expect(await overview.locator(".phase .track i").first().evaluate((node) => node.style.width)).toBe("100%");
+  expect(Number((await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).replace("%", ""))).toBeCloseTo(44.2, 1);
+  await expect(overview).toContainText("Ingen strömgräns rapporterad; staplarna visar relativ nivå mellan faserna.");
+  await page.evaluate(() => window.updateHass({
+    "sensor.wattnav_load_l2": { entity_id: "sensor.wattnav_load_l2", state: "unavailable", attributes: { unit_of_measurement: "A" } },
   }));
   await expect(overview.locator(".phase").nth(1)).toContainText("Okänd");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
@@ -767,7 +795,7 @@ test("keeps confirmed plan identity tied to the current assignment and generatio
   await page.evaluate(() => window.updateHass({
     "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
   }));
-  await expect(card).toContainText("Byter fordon … fordonsdata visas när tilldelningen har bekräftats.");
+  await expect(card).not.toContainText("Byter fordon … fordonsdata visas när tilldelningen har bekräftats.");
   await expect(card).not.toContainText("8,60 kWh");
   const planner = page.locator("wattnav-planner-card");
   await expect(planner).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
@@ -943,6 +971,20 @@ test("shows that an aged Easee connection pauses but retains the confirmed goal"
   await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
 });
 
+test("omits the repeated reconfirmation note from the charger summary", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(5);
+  await page.evaluate(() => {
+    const plan = window.hass.states["sensor.wattnav_plan"];
+    const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "reconfirm_connection", confirmation_basis: "measured" } : goal);
+    const goal_summary = plan.attributes.goal_summary.map((goal) => goal.charger_id === "entry-achieved"
+      ? { ...goal, status: "reconfirm_connection", plan_outcome: "unavailable", planned_kwh: null, unmet_kwh: null } : goal);
+    window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
+  });
+  await expect(card).not.toContainText("Ingen genomförbar plan");
+  await expect(card).not.toContainText("Anslutningen behöver bekräftas igen");
+});
+
 test("compares a confirmed UTC deadline with the equivalent HA-local deadline", async ({ page }) => {
   const card = page.locator("wattnav-charger-card").nth(3);
   await page.evaluate(() => {
@@ -1044,7 +1086,7 @@ test("preserves pending drafts across dependent updates and drops them on assign
   });
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
   await expect(card.locator('select[data-number="number.wattnav_garage_d_target"]')).toHaveCount(0);
-  await expect(card).toContainText("Byter fordon");
+  await expect(card).not.toContainText("Byter fordon");
   await card.locator("select.assignment").selectOption("Third vehicle");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0].data.entity_id)).toBe("select.wattnav_garage_d_assignment");
