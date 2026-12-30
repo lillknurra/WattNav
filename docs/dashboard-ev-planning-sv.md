@@ -61,6 +61,14 @@ målmarkering samt WattNav-lokala planinställningar sammanhängande. Aktuell
 laddström visas bara om en korrekt WattNav-källa finns; sessionsenergi visas när
 den valts och är tillgänglig. Manuell bilmatchning är inte fysisk identifiering.
 
+För **Gästbil / okänd** finns ingen fordonsprofil med batterikapacitet eller SOC.
+I laddboxkortet anger ägaren i stället återstående energi i kWh eller återstående
+tid vid vald maxeffekt. Fälten kan förberedas även när bilen är urkopplad, men
+bekräftelse är avstängd tills anslutningen visas som **Inkopplad**; **Okänd**
+anslutning förklaras separat. En senare anslutning bekräftar aldrig målet
+automatiskt. Gästbilens behov är en manuell uppskattning och behöver anges på
+nytt vid nästa bekräftelse efter faktisk laddning.
+
 Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
 inte en deadline; strategier med deadline visar färdigtid. Bekräftat mål visar
 planenergi, kostnad och beräknat sluttillfälle endast när backend har underlag.
