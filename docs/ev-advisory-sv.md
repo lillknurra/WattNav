@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.12, experimentell)
+# Simulerad laddplan (0.3.13, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -176,6 +176,11 @@ Utvecklarverktyg → Tillstånd finns:
   för prisrevisioner som faktiskt används. Observationen är tid för lyckad
   hämtning från Nord Pool eller HA-källans observation, inte marknadens
   publiceringstid. Cache kan innebära att tiden är äldre än planberäkningen.
+- `timeline`: den aktuella planens kvartstidslinje med priser och planerad
+  energi per bil. Dashboarden använder den för grafen och kvartstabellen.
+  Från 0.3.13 undantar WattNav detta attribut från Home Assistants Recorder.
+  Planstatus, mål och plansammanfattning kan fortsatt sparas enligt din
+  Recorder-konfiguration.
 - `schedule`: rader per aktiv kvart räknat från `slot_start_utc`.
   `slot_columns` beskriver kolumnerna (pris samt kWh per anonym plats).
   Visningsvärden avrundas; de är inte strömbörvärden.
