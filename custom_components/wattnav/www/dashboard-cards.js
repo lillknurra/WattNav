@@ -856,19 +856,22 @@ class WattNavChargerCard extends WattNavCard {
     const guest = assignment === "guest";
     const strategyState = this.scopedState(c.strategy, context);
     const requiredDeadline = strategyState?.state === "finish_by" ? c.deadline : null;
-    const requiredControlEntries = known
-      ? [["target", c.target], ["strategy", c.strategy], ["confirm", c.confirm]]
-      : guest
-        ? [["strategy", c.strategy], ["confirm", c.confirm], ["guest_mode", c.guest_mode],
-          ["guest_amount", c.guest_amount], ["max_power", c.max_power]]
-        : [];
-    if (requiredDeadline) requiredControlEntries.push(["deadline", requiredDeadline]);
-    const missingControls = requiredControlEntries.filter(([, entity]) => !entity || !this.state(entity));
-    const mismatchedControls = requiredControlEntries.filter(([, entity]) =>
+    const guestRequiresDeadline = guest && strategyState?.state === "finish_by";
+    const knownRequiredControls = [c.target, c.strategy, requiredDeadline, c.confirm].filter(Boolean);
+    const guestRequiredControlEntries = guest
+      ? [["strategy", c.strategy], ["confirm", c.confirm], ["guest_mode", c.guest_mode],
+        ["guest_amount", c.guest_amount], ["max_power", c.max_power]]
+      : [];
+    if (guestRequiresDeadline) guestRequiredControlEntries.push(["deadline", c.deadline]);
+    const missingControls = guestRequiredControlEntries.filter(([, entity]) => !entity || !this.state(entity));
+    const mismatchedControls = guestRequiredControlEntries.filter(([, entity]) =>
       entity && this.state(entity) && !this.scopedState(entity, context));
     const contextReady = Boolean(context && context.id !== undefined && context.generation !== undefined);
-    const scopedReady = contextReady && requiredControlEntries.length > 0
+    const guestScopedReady = contextReady && guestRequiredControlEntries.length > 0
       && missingControls.length === 0 && mismatchedControls.length === 0;
+    const scopedReady = known
+      ? Boolean(context) && knownRequiredControls.every((entity) => this.scopedState(entity, context))
+      : guest && guestScopedReady;
     const assigned = !this._assignmentPending && scopedReady && (known || guest);
     const guestUnavailableReason = !guest || assigned ? null
       : this._assignmentPending || !contextReady ? "guestAssignmentUpdating"

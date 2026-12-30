@@ -595,6 +595,28 @@ test("guest planning does not require the known-vehicle target control to be sco
   await expect(guest).toContainText("Gästbilens behov");
 });
 
+test("known vehicle readiness keeps its existing behavior when target configuration is omitted", async ({ page }) => {
+  const known = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate(() => {
+    const card = document.querySelectorAll("wattnav-charger-card")[3];
+    card._config.target = undefined;
+    card.render();
+  });
+  await expect(known.locator(".battery")).toBeVisible();
+});
+
+test("explains a missing guest deadline entity when finish-by is selected", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  await page.evaluate(() => {
+    const card = document.querySelectorAll("wattnav-charger-card")[1];
+    const strategy = card._config.strategy;
+    card._config.deadline = undefined;
+    window.updateHass({ [strategy]: { ...window.hass.states[strategy], state: "finish_by" } });
+  });
+  await expect(guest.locator('[data-action="confirm"]')).toBeDisabled();
+  await expect(guest).toContainText("Gästbilens laddkontroller saknas eller är inte tillgängliga.");
+});
+
 for (const scenario of ["missing", "mismatched"]) {
   test(`explains ${scenario} guest controls instead of silently hiding goal controls`, async ({ page }) => {
     const guest = page.locator("wattnav-charger-card").nth(1);
