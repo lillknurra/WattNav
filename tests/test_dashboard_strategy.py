@@ -285,7 +285,7 @@ class DashboardStrategyTests(unittest.TestCase):
         integration = ROOT / "custom_components/wattnav"
         source = (integration / "www/dashboard-strategy.js").read_text()
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
-        self.assertEqual(manifest["version"], "0.3.12")
+        self.assertEqual(manifest["version"], "0.3.13")
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))
         self.assertTrue((integration / "dashboard_generator.py").is_file())
         services = (integration / "services.yaml").read_text()
@@ -297,7 +297,7 @@ class DashboardStrategyTests(unittest.TestCase):
         self.assertIn('registryDependencies = ["entities"]', source)
         self.assertIn('wattnav:compass', source)
         self.assertIn('window.customIconsets.wattnav', source)
-        self.assertIn('import "./dashboard-cards.js?v=0.3.12"', source)
+        self.assertIn('import "./dashboard-cards.js?v=0.3.13"', source)
         self.assertIn('type: "wattnav/dashboard/config"', source)
         cards = (integration / "www/dashboard-cards.js").read_text()
         for tag in ("wattnav-overview-card", "wattnav-charger-card", "wattnav-planner-card",

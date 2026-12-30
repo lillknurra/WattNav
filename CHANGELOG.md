@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.13 - 2026-12-30 (experimental prerelease)
+
+- Exclude the full simulated charging timeline from Home Assistant Recorder
+  so a 48-hour plan's 192 quarters do not crowd out its recorded summary.
+- Keep the full timeline in the live plan entity for the dashboard's chart
+  and quarter table. Plan status, goals and summaries remain available to Recorder.
+
 ## 0.3.12 - 2026-12-29 (experimental prerelease)
 
 - Show a matching plan's valid Easee connection as connected even when

@@ -8,6 +8,9 @@ from ..const import DOMAIN
 
 class EVPlanSensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = True
+    # Keep the full live timeline for the dashboard while avoiding the
+    # Recorder attribute-size limit on long (48-hour) plans.
+    _unrecorded_attributes = frozenset({"timeline"})
 
     def __init__(self, coordinator, key):
         super().__init__(coordinator)
