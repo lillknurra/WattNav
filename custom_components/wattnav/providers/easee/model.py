@@ -161,8 +161,7 @@ class ChargerSnapshot:
         if status is None:
             if self.status_source_state == "unavailable":
                 return "unavailable"
-            return ("missing" if self.online_required and self.value("online", now) is True
-                    else "unavailable")
+            return "missing"
         if status.value == "offline" or (self.online_required and self.value("online", now) is False):
             return "offline"
         if status.current(now):
