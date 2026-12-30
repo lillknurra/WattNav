@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.19 - 2026-12-30 (experimental prerelease)
+
+- Keep Lastvakt phase bars on a fixed 25 A scale so the visual scale does not
+  jump when phase readings change; retain the measured amperage values.
+- Keep dashboard planning local and simulated; no physical device control is
+  included.
+
 ## 0.3.18 - 2026-12-30 (experimental prerelease)
 
 - Always show a read-only guest/unknown vehicle profile and create editable
