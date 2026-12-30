@@ -583,6 +583,42 @@ test("explains guest planning without battery capacity and offers remaining ener
   expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
 });
 
+test("guest planning does not require the known-vehicle target control to be scoped", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  const target = await page.evaluate(() => window.chargerConfig[1].target);
+  await page.evaluate((entity) => {
+    const state = window.hass.states[entity];
+    window.updateHass({ [entity]: { ...state,
+      attributes: { ...state.attributes, wattnav_assignment_id: "old-vehicle", wattnav_assignment_generation: 0 } } });
+  }, target);
+  await expect(guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]')).toBeVisible();
+  await expect(guest).toContainText("Gästbilens behov");
+});
+
+for (const scenario of ["missing", "mismatched"]) {
+  test(`explains ${scenario} guest controls instead of silently hiding goal controls`, async ({ page }) => {
+    const guest = page.locator("wattnav-charger-card").nth(1);
+    const entity = await page.evaluate(() => window.chargerConfig[1].guest_amount);
+    await page.evaluate(({ entity, scenario }) => {
+      if (scenario === "missing") {
+        const states = { ...window.hass.states };
+        delete states[entity];
+        window.hass = { ...window.hass, states };
+        window.renderCards();
+        return;
+      }
+      const state = window.hass.states[entity];
+      window.updateHass({ [entity]: { ...state,
+        attributes: { ...state.attributes, wattnav_assignment_generation: Number(state.attributes.wattnav_assignment_generation) + 1 } } });
+    }, { entity, scenario });
+    await expect(guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]')).toHaveCount(0);
+    await expect(guest.locator('[data-action="confirm"]')).toBeDisabled();
+    await expect(guest).toContainText(scenario === "missing"
+      ? "Gästbilens laddkontroller saknas eller är inte tillgängliga."
+      : "Gästbilens laddkontroller matchar inte den aktuella tilldelningen ännu.");
+  });
+}
+
 test("guest goal confirmation is disabled for unplugged or unknown connection and never automatic", async ({ page }) => {
   const guest = page.locator("wattnav-charger-card").nth(1);
   const connected = "binary_sensor.wattnav_garage_b_plugged";
@@ -590,6 +626,7 @@ test("guest goal confirmation is disabled for unplugged or unknown connection an
   await page.evaluate((entity) => window.updateHass({
     [entity]: { ...window.hass.states[entity], state: "off" },
   }), connected);
+  await expect(guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await expect(guest).toContainText("Anslut bilen till laddboxen innan du bekräftar laddmålet.");
   await confirm.click({ force: true });

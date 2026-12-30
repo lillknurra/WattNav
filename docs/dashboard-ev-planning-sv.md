@@ -69,6 +69,11 @@ anslutning förklaras separat. En senare anslutning bekräftar aldrig målet
 automatiskt. Gästbilens behov är en manuell uppskattning och behöver anges på
 nytt vid nästa bekräftelse efter faktisk laddning.
 
+Om laddformuläret inte kan visas eftersom en WattNav-kontroll saknas eller inte
+matchar den aktuella gästtilldelningen visas ett meddelande på laddboxkortet.
+Bekräftelse är då spärrad tills kontrollernas tilldelningsstatus har
+synkroniserats; ladda om dashboarden om meddelandet kvarstår.
+
 Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
 inte en deadline; strategier med deadline visar färdigtid. Bekräftat mål visar
 planenergi, kostnad och beräknat sluttillfälle endast när backend har underlag.
