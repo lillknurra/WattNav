@@ -124,7 +124,12 @@ def render(config):
                       ("actual_ev_power", text["ev_power"]),
                       ("coverage", text["coverage"]),
                       ("budget", text["budget"]), ("horizon", text["horizon_label"]))
-    overview_cards = ([{"type": "custom:wattnav-overview-card", "planning": planning}]
+    raw_lastvakt = config.get("lastvakt", {})
+    lastvakt_entities = ({key: _entity(item["entity"], f"lastvakt.{key}") for key, item in raw_lastvakt.items()
+                          if isinstance(item, dict) and isinstance(item.get("entity"), str)}
+                         if isinstance(raw_lastvakt, dict) else {})
+    overview_cards = ([{"type": "custom:wattnav-overview-card", "planning": planning,
+                        "lastvakt": lastvakt_entities}]
                       if planning else [])
     overview = ({"type": "grid", "column_span": 3, "cards": overview_cards}
                 if overview_cards else None)
@@ -156,6 +161,7 @@ def render(config):
             ("Incomplete charger entities were omitted: " if language == "en" else
              "Ofullständiga laddboxentiteter utelämnades: ") + titles}]})
     advanced_sections = []
+    profile_by_vehicle = {}
     seen_titles = {}
     charger_names = {}
     charger_ids = set()
@@ -179,20 +185,43 @@ def render(config):
                        "charger_id": charger_id, **values,
                        "plan": planning.get("plan") if planning else None}
         sections.append({"type": "grid", "cards": [card_config]})
-        profile_config = {"type": "custom:wattnav-profile-card", "title": title,
-                          "charger_id": charger_id, **values}
-        advanced_sections.append({"type": "grid", "cards": [profile_config]})
+        assignment_entity = values.get("assignment")
+        assignment_state = config.get("states", {}).get(assignment_entity, {}) if assignment_entity else {}
+        assignment_attributes = assignment_state.get("attributes", {})
+        assignment_status = assignment_attributes.get("wattnav_assignment_status")
+        assigned_vehicle = assignment_attributes.get("wattnav_assignment_id")
+        assigned_name = assignment_state.get("state")
+        if assignment_state and assignment_status != "known":
+            continue
+        profile_key = assigned_vehicle or (f"name:{assigned_name}" if assigned_name else charger_id)
+        profile = profile_by_vehicle.get(profile_key)
+        if profile is None:
+            profile_values = {key: value for key, value in values.items()
+                              if key in {"assignment", "assignment_status", "capacity",
+                                         "max_power", "efficiency", "manual_soc", "save_profile"}}
+            profile = {"type": "custom:wattnav-profile-card", "title": assigned_name or title,
+                       "charger_id": charger_id, **profile_values}
+            profile_by_vehicle[profile_key] = profile
+            advanced_sections.append({"type": "grid", "cards": [profile]})
+        else:
+            # Keep the first known assignment as the vehicle profile source;
+            # never expose a charger or vehicle reassignment control here.
+            for key in ("capacity", "max_power", "efficiency", "manual_soc", "save_profile"):
+                if key not in profile and key in values:
+                    profile[key] = values[key]
 
     lastvakt = config.get("lastvakt", {})
     if isinstance(lastvakt, dict):
         observed = [value for value in lastvakt.values()
                     if isinstance(value, dict) and isinstance(value.get("entity"), str)]
         if observed:
-            sections.append({"type": "grid", "cards": [{
+            load_card = {
                 "type": "custom:wattnav-lastvakt-card",
-                **{key: item["entity"] for key, item in lastvakt.items()
+                **{key: _entity(item["entity"], f"lastvakt.{key}") for key, item in lastvakt.items()
                    if isinstance(item, dict) and isinstance(item.get("entity"), str)},
-            }]})
+            }
+            if not overview:
+                sections.append({"type": "grid", "column_span": 3, "cards": [load_card]})
 
     diagnostic_items = []
     diagnostic_positions = {}

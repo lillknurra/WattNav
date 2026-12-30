@@ -20,6 +20,9 @@
                 "budget": "sensor.wattnav_budget",
                 "horizon": "sensor.wattnav_horizon",
                 "plan": "sensor.wattnav_plan"
+              },
+              "lastvakt": {
+                "current_l1": "sensor.fixture_l1"
               }
             }
           ]
@@ -105,16 +108,6 @@
               "guest_amount": "number.fixture_guest_amount_3",
               "connected": "binary_sensor.fixture_connected_3",
               "plan": "sensor.wattnav_plan"
-            }
-          ]
-        },
-        {
-          "type": "grid",
-          "cards": [
-            {
-              "type": "custom:wattnav-lastvakt-card",
-              "current_l1": "sensor.fixture_l1",
-              "source_quality": "sensor.fixture_equalizer_quality"
             }
           ]
         }

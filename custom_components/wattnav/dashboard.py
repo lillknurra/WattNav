@@ -80,7 +80,7 @@ def _entry_entity(registry, entry, domain, identity, user):
     return _lookup(registry, domain, unique_id, user, entry.entry_id)
 
 
-def build_dashboard_data(entries, registry, user, language="sv"):
+def build_dashboard_data(entries, registry, user, language="sv", states=None):
     """Build a minimal per-entry entity map from HA registry identities."""
     if language not in {"sv", "en"}:
         language = "en"
@@ -163,9 +163,24 @@ def build_dashboard_data(entries, registry, user, language="sv"):
             if entity_id:
                 diagnostics.append({"entity": entity_id, "name": labels[label_key]})
 
+    # Read only current assignment states for vehicle-profile grouping. The
+    # entity IDs have already passed the same per-entity read authorization.
+    state_map = {}
+    if states is not None:
+        for charger in chargers:
+            entity_id = charger.get("assignment")
+            state = states.get(entity_id) if entity_id else None
+            if state is not None:
+                state_map[entity_id] = {
+                    "state": state.state,
+                    "attributes": {
+                        "wattnav_assignment_id": state.attributes.get("wattnav_assignment_id"),
+                        "wattnav_assignment_status": state.attributes.get("wattnav_assignment_status"),
+                    },
+                }
     return {"language": language, "planning": planning, "chargers": chargers,
             "incomplete_chargers": incomplete, "lastvakt": lastvakt,
-            "diagnostics": diagnostics}
+            "diagnostics": diagnostics, "states": state_map}
 
 
 def async_register_dashboard_command(hass):
@@ -184,7 +199,8 @@ def async_register_dashboard_command(hass):
             raise Unauthorized()
         registry = er.async_get(hass)
         data = build_dashboard_data(
-            hass.config_entries.async_entries(DOMAIN), registry, user, msg.get("language", "en")
+            hass.config_entries.async_entries(DOMAIN), registry, user, msg.get("language", "en"),
+            getattr(hass, "states", None),
         )
         if not (data["planning"] or data["chargers"] or data["lastvakt"] or data["diagnostics"]):
             raise Unauthorized()
