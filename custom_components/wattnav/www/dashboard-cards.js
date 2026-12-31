@@ -343,8 +343,8 @@ class WattNavCard extends HTMLElement {
     if (activeKey) {
       const [kind, entityOrAction] = activeKey.split(":");
       const selector = kind === "action" ? `[data-action="${entityOrAction}"]`
-        : kind === "picker-hour" ? "dialog[open] [data-deadline-hour]"
-          : kind === "picker-minute" ? "dialog[open] [data-deadline-minute]" : `[data-${kind}="${entityOrAction}"]`;
+        : kind === "picker-hour" ? "[data-deadline-hour]"
+          : kind === "picker-minute" ? "[data-deadline-minute]" : `[data-${kind}="${entityOrAction}"]`;
       const replacement = this.shadowRoot?.querySelector(selector);
       if (replacement) {
         if (activeValue !== null && "value" in replacement && this._drafts.has(entityOrAction)) replacement.value = activeValue;
@@ -733,34 +733,39 @@ class WattNavCard extends HTMLElement {
   }
 
   bindDeadlinePicker() {
-    const dialog = this.shadowRoot.querySelector("[data-deadline-dialog]");
+    const panel = this.shadowRoot.querySelector("[data-deadline-picker]");
     const trigger = this.shadowRoot.querySelector('[data-action="open-deadline-picker"]');
     const picker = this._deadlinePicker;
-    if (!dialog || !trigger || !picker?.open || picker.entity !== trigger.dataset.datetime) return;
-    const hour = dialog.querySelector("[data-deadline-hour]");
-    const minute = dialog.querySelector("[data-deadline-minute]");
-    const confirm = dialog.querySelector("[data-deadline-confirm]");
+    if (!panel || !trigger || !picker?.open || picker.entity !== trigger.dataset.datetime) return;
+    const hour = panel.querySelector("[data-deadline-hour]");
+    const minute = panel.querySelector("[data-deadline-minute]");
+    const confirm = panel.querySelector("[data-deadline-confirm]");
     const close = () => {
       this._deadlinePicker = null;
-      if (dialog.open) dialog.close();
+      this.renderPreservingInteraction();
       const currentTrigger = this.shadowRoot.querySelector('[data-action="open-deadline-picker"]');
-      currentTrigger?.setAttribute("aria-expanded", "false");
       currentTrigger?.focus();
     };
     const updateValue = () => {
-      picker.value = hour.value && minute.value ? `${hour.value}:${minute.value}` : "";
+      picker.value = hour.textContent.trim() !== "—" && minute.value ? `${hour.textContent.trim()}:${minute.value}` : "";
       confirm.disabled = !picker.value;
     };
-    hour.addEventListener("change", updateValue);
+    const moveHour = (delta) => {
+      const current = Number(hour.textContent);
+      const next = Number.isInteger(current) ? (current + delta + 24) % 24 : (delta + 24) % 24;
+      hour.textContent = String(next).padStart(2, "0");
+      hour.setAttribute("aria-valuenow", String(next));
+      hour.setAttribute("aria-valuetext", hour.textContent);
+      updateValue();
+    };
+    panel.querySelector("[data-deadline-hour-previous]").addEventListener("click", () => moveHour(-1));
+    panel.querySelector("[data-deadline-hour-next]").addEventListener("click", () => moveHour(1));
+    hour.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowRight") { event.preventDefault(); moveHour(1); }
+      if (event.key === "ArrowDown" || event.key === "ArrowLeft") { event.preventDefault(); moveHour(-1); }
+    });
     minute.addEventListener("change", updateValue);
-    dialog.querySelector("[data-deadline-cancel]").addEventListener("click", close);
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      close();
-    });
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) close();
-    });
+    panel.querySelector("[data-deadline-cancel]").addEventListener("click", close);
     confirm.addEventListener("click", async () => {
       updateValue();
       if (!picker.value) return;
@@ -774,15 +779,9 @@ class WattNavCard extends HTMLElement {
       };
       if (!await this.commitControl(control)) return;
       this._deadlinePicker = null;
-      const currentDialog = this.shadowRoot.querySelector("[data-deadline-dialog]");
-      if (currentDialog?.open) currentDialog.close();
-      const currentTrigger = this.shadowRoot.querySelector('[data-action="open-deadline-picker"]');
-      currentTrigger?.setAttribute("aria-expanded", "false");
-      currentTrigger?.focus();
       this.renderPreservingInteraction();
+      this.shadowRoot.querySelector('[data-action="open-deadline-picker"]')?.focus();
     });
-    if (!dialog.open) dialog.showModal();
-    trigger.setAttribute("aria-expanded", "true");
   }
 
   openDeadlinePicker(entity) {
@@ -792,6 +791,12 @@ class WattNavCard extends HTMLElement {
       value: this.draftValue(entity, inputTime(this.state(entity)?.state, this._hass)),
       open: true,
     };
+    const time = this._deadlinePicker.value;
+    if (/^\d{2}:\d{2}$/.test(time)) {
+      const [hour, minute] = time.split(":").map(Number);
+      const rounded = Math.round(minute / 15) * 15;
+      this._deadlinePicker.value = `${String((hour + Math.floor(rounded / 60)) % 24).padStart(2, "0")}:${String(rounded % 60).padStart(2, "0")}`;
+    }
     this.renderPreservingInteraction();
     this.shadowRoot.querySelector("[data-deadline-hour]")?.focus();
   }
@@ -841,7 +846,7 @@ class WattNavCard extends HTMLElement {
     return `<style>
       :host{display:block;color:var(--primary-text-color);font:inherit;--wn-border:var(--divider-color,#8886);--wn-surface:var(--ha-card-background,var(--card-background-color,#fff));--wn-muted:var(--secondary-text-color,#666);--wn-accent:var(--primary-color,#03a9f4);--wn-ok:var(--success-color,#2e7d32);--wn-warn:var(--warning-color,#edb300);--wn-bad:var(--error-color,#c62828)}
       *{box-sizing:border-box}.card{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:var(--ha-card-border-radius,12px);padding:14px;min-width:0}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.stack{display:grid;gap:12px}.muted{color:var(--wn-muted)}.tiny{font-size:.82em}.title{font-size:1.04em;font-weight:600;min-width:0;overflow-wrap:anywhere}.subhead{font-size:.9em;font-weight:600;margin:0}.pill{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 9px;border:1px solid var(--wn-border);font-size:.83em;line-height:1.25}.pill:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.good{color:var(--wn-ok)}.warning{color:var(--wn-warn)}.bad{color:var(--wn-bad)}.info{color:var(--wn-accent)}.muted{color:var(--wn-muted)}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.metric{border:1px solid var(--wn-border);border-radius:9px;padding:9px;min-width:0}.metric strong{display:block;margin-top:3px;overflow-wrap:anywhere}.plan-summary{display:flex;flex-wrap:wrap;gap:8px 14px}.load-summary{display:grid;gap:8px}.load-metrics{display:flex;flex-wrap:wrap;gap:8px 16px}.actions{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit;color:inherit}button{border:1px solid var(--primary-color,var(--wn-accent));border-radius:8px;padding:7px 12px;background:var(--primary-color,var(--wn-accent));color:var(--text-primary-color,#fff);cursor:pointer;min-height:38px}button.primary{background:var(--primary-color,var(--wn-accent));color:var(--text-primary-color,#fff);border-color:transparent}button:disabled{opacity:.55;cursor:not-allowed;filter:none}button:hover:not(:disabled){filter:brightness(.94)}button:focus-visible,button:focus,select:focus-visible,select:focus,input:focus-visible,input:focus,summary:focus-visible,summary:focus,.battery:focus-visible{outline:2px solid var(--wn-accent);outline-offset:2px}select,input{background:var(--wn-surface);border:1px solid var(--wn-border);border-radius:7px;padding:7px;min-width:0;max-width:100%}.assignment{flex:0 1 54%;min-width:120px;text-overflow:ellipsis}label{display:grid;gap:4px;font-size:.88em}.deadline{grid-column:1/-1}.deadline input{width:100%;min-width:0}.battery{position:relative;height:14px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:visible}.battery.target-draggable{touch-action:none;cursor:ew-resize}.battery-fill{height:100%;border-radius:8px;background:var(--wn-accent)}.battery-target{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--primary-text-color);z-index:1}.battery-target:after{content:"";position:absolute;left:-3px;top:-2px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--primary-text-color)}.quality{font-size:.78em}.form{display:grid;grid-template-columns:1fr;gap:12px}.note{border-left:3px solid var(--wn-accent);padding:6px 9px;color:var(--wn-muted);font-size:.88em}.help{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--wn-border);border-radius:50%;color:var(--wn-muted);font-size:.78em;cursor:help;vertical-align:middle}.help::after{content:attr(data-help);position:absolute;z-index:5;left:0;top:calc(100% + 7px);width:min(280px,75vw);padding:8px 10px;border-radius:8px;background:var(--primary-text-color);color:var(--wn-surface);font-size:12px;font-weight:400;line-height:1.4;box-shadow:0 3px 14px #0004;opacity:0;visibility:hidden;transform:translateY(-3px);transition:opacity .12s,transform .12s}.help:hover::after,.help:focus-visible::after{opacity:1;visibility:visible;transform:none}.chart{width:100%;height:auto;display:block}.axis{stroke:var(--primary-text-color);stroke-width:1.6}.gridline{stroke:var(--wn-border);stroke-width:1;stroke-dasharray:3 5}.tick{stroke:var(--wn-muted);stroke-width:1}.chart-label{paint-order:stroke;stroke:var(--wn-surface);stroke-width:2px;stroke-linejoin:round}.price-bar{fill:var(--primary-color,var(--wn-accent));opacity:.78}.slot-gap{stroke:var(--wn-muted);stroke-width:1;stroke-dasharray:3 3}.vehicle-slot{fill:var(--wn-accent);opacity:.9}.vehicle-slot-1{fill:var(--wn-ok)}.vehicle-slot-2{fill:var(--wn-warn)}.vehicle-slot-3{fill:var(--wn-bad)}.phase{display:grid;grid-template-columns:30px minmax(40px,1fr) auto;gap:8px;align-items:center}.track{height:8px;background:var(--secondary-background-color,#8882);border-radius:8px;overflow:hidden}.track>i{display:block;height:100%;background:var(--wn-accent)}.goal-timeline{display:grid;gap:5px;min-width:0}.goal-track{position:relative;height:10px;border:1px solid var(--wn-border);border-radius:8px;background:var(--secondary-background-color,#8882);overflow:hidden}.goal-track i{position:absolute;top:0;bottom:0;background:var(--wn-accent);border-right:1px solid var(--wn-surface)}details{border-top:1px solid var(--wn-border);padding-top:8px}summary{cursor:pointer;font-weight:600}table{width:100%;border-collapse:collapse;font-size:.82em}td,th{text-align:left;padding:5px 3px;border-bottom:1px solid var(--wn-border)}.table-wrap{overflow:auto;max-height:300px}.goal-timeline,.table-wrap,label,.metric,.row{min-width:0;max-width:100%}.assignment{max-width:55%}
-      .deadline{display:grid;gap:5px}.deadline-label{font-size:.88em}.deadline-trigger{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:46px;background:var(--wn-surface);border-color:var(--wn-border);color:inherit;text-align:left}.deadline-value{flex:1}.deadline-clock{font-size:1.35em;line-height:1}.deadline-dialog{position:fixed;inset:0;margin:auto;padding:18px;width:min(380px,calc(100vw - 28px));max-width:calc(100vw - 28px);border:1px solid var(--wn-border);border-radius:14px;background:var(--wn-surface);color:inherit;box-shadow:0 12px 40px #0005}.deadline-dialog::backdrop{background:#0008}.deadline-picker{display:grid;gap:16px}.deadline-picker h2{margin:0;font-size:1.15em}.deadline-picker p{margin:0}.deadline-time{display:grid;grid-template-columns:1fr 1fr;gap:12px}.deadline-time select{width:100%;min-height:44px}.deadline-picker .actions{justify-content:flex-end}.deadline-picker .actions button{min-width:100px}
+      .deadline{display:grid;gap:5px}.deadline-label{font-size:.88em}.deadline-trigger{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:46px;background:var(--wn-surface);border-color:var(--wn-border);color:inherit;text-align:left}.deadline-value{flex:1}.deadline-clock{font-size:1.35em;line-height:1}.deadline-picker{display:grid;gap:12px;padding:12px;border:1px solid var(--wn-border);border-radius:10px;background:var(--wn-surface)}.deadline-picker h2{margin:0;font-size:1.05em}.deadline-picker p{margin:0}.deadline-time{display:grid;grid-template-columns:1fr 1fr;gap:12px}.deadline-time select{width:100%;min-height:44px}.deadline-hour{display:grid;grid-template-columns:1fr auto auto auto;align-items:end;gap:6px}.deadline-hour .deadline-label{grid-column:1/-1}.deadline-hour button{min-width:40px;min-height:44px}.deadline-hour [role=spinbutton]{display:grid;place-items:center;min-width:54px;min-height:44px;border:1px solid var(--wn-border);border-radius:8px;font-variant-numeric:tabular-nums}.deadline-picker .actions{justify-content:flex-end}.deadline-picker .actions button{min-width:100px}@media(max-width:420px){.deadline-time{grid-template-columns:1fr 1fr;gap:8px}.deadline-hour{grid-template-columns:1fr auto auto auto;gap:4px}.deadline-hour button{min-width:36px}}
       details,.table-wrap,label{min-width:0;max-width:100%}.table-wrap{width:100%;overflow-x:auto}table{table-layout:fixed}td,th{overflow-wrap:anywhere}input,select{width:100%;min-width:0}
       .battery-fill{display:block}@media(max-width:480px){.card{padding:11px}.row{gap:7px;flex-wrap:wrap}.row>.pill,.row>.tiny{min-width:0}.actions button{flex:1 1 auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
     </style>`;
@@ -1026,11 +1031,11 @@ class WattNavChargerCard extends WattNavCard {
     }
     const pickerOpen = Boolean(this._deadlinePicker?.open && this._deadlinePicker.entity === c.deadline);
     const pickerValue = pickerOpen ? this._deadlinePicker.value : deadlineValue;
-    const [pickerHour = "", pickerMinute = ""] = /^\d{2}:\d{2}$/.test(pickerValue) ? pickerValue.split(":") : [];
-    const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
-    const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
+    const [pickerHour = "", pickerMinute = "00"] = /^\d{2}:\d{2}$/.test(pickerValue) ? pickerValue.split(":") : [];
+    const minuteOptions = ["00", "15", "30", "45"];
     const timeZone = escapeText(this._hass.config?.time_zone || "UTC");
-    const deadlineField = strategyDraft === "finish_by" ? `<div class="deadline"><span class="deadline-label">${this.t("deadline")}</span><button class="deadline-trigger" type="button" data-action="open-deadline-picker" data-datetime="${escapeText(c.deadline || "")}" aria-label="${this.t("openTimePicker")}${deadlineValue ? `: ${escapeText(deadlineValue)}` : ""}" aria-haspopup="dialog" aria-describedby="deadline-hint" aria-expanded="${pickerOpen ? "true" : "false"}"><span class="deadline-clock" aria-hidden="true">◷</span><span class="deadline-value">${deadlineValue ? escapeText(deadlineValue) : this.t("chooseTime")}</span><span aria-hidden="true">▾</span></button><span class="tiny muted" id="deadline-hint">${timeZone} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "inom 24 timmar" : "within 24 hours"}</span><input type="hidden" data-datetime="${escapeText(c.deadline || "")}" value="${escapeText(deadlineValue)}" /><dialog class="deadline-dialog" data-deadline-dialog aria-labelledby="deadline-picker-title" aria-describedby="deadline-picker-hint"><div class="deadline-picker"><h2 id="deadline-picker-title">${this.t("timePickerTitle")}</h2><p class="tiny muted" id="deadline-picker-hint">${timeZone} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "inom 24 timmar" : "within 24 hours"}</p><div class="deadline-time"><label>${this.t("hour")}<select data-deadline-hour aria-label="${this.t("hour")}"><option value="" ${pickerHour ? "" : "selected"}>—</option>${hourOptions.map((value) => `<option value="${value}" ${value === pickerHour ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>${this.t("minute")}<select data-deadline-minute aria-label="${this.t("minute")}"><option value="" ${pickerMinute ? "" : "selected"}>—</option>${minuteOptions.map((value) => `<option value="${value}" ${value === pickerMinute ? "selected" : ""}>${value}</option>`).join("")}</select></label></div><div class="actions"><button type="button" data-deadline-cancel>${this.t("cancelTime")}</button><button type="button" class="primary" data-deadline-confirm ${pickerHour && pickerMinute ? "" : "disabled"}>${this.t("useTime")}</button></div></div></dialog></div>` : "";
+    const deadlineHint = `${timeZone} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "inom 24 timmar" : "within 24 hours"}`;
+    const deadlineField = strategyDraft === "finish_by" ? `<div class="deadline"><span class="deadline-label">${this.t("deadline")}</span><button class="deadline-trigger" type="button" data-action="open-deadline-picker" data-datetime="${escapeText(c.deadline || "")}" aria-label="${this.t("openTimePicker")}${deadlineValue ? `: ${escapeText(deadlineValue)}` : ""}" aria-describedby="deadline-hint" aria-expanded="${pickerOpen ? "true" : "false"}"><span class="deadline-clock" aria-hidden="true">◷</span><span class="deadline-value">${deadlineValue ? escapeText(deadlineValue) : this.t("chooseTime")}</span><span aria-hidden="true">▾</span></button><span class="tiny muted" id="deadline-hint">${deadlineHint}</span><input type="hidden" data-datetime="${escapeText(c.deadline || "")}" value="${escapeText(deadlineValue)}" />${pickerOpen ? `<section class="deadline-picker" data-deadline-picker aria-labelledby="deadline-picker-title" aria-describedby="deadline-picker-hint"><h2 id="deadline-picker-title">${this.t("timePickerTitle")}</h2><p class="tiny muted" id="deadline-picker-hint">${deadlineHint}</p><div class="deadline-time"><div class="deadline-hour"><span class="deadline-label">${this.t("hour")}</span><button type="button" data-deadline-hour-previous aria-label="${this._hass.locale?.language?.startsWith("sv") ? "Föregående timme" : "Previous hour"}">−</button><span data-deadline-hour role="spinbutton" tabindex="0" aria-label="${this.t("hour")}" aria-valuemin="0" aria-valuemax="23" aria-valuenow="${pickerHour || "0"}" aria-valuetext="${pickerHour || this.t("chooseTime")}">${pickerHour || "—"}</span><button type="button" data-deadline-hour-next aria-label="${this._hass.locale?.language?.startsWith("sv") ? "Nästa timme" : "Next hour"}">+</button></div><label>${this.t("minute")}<select data-deadline-minute aria-label="${this.t("minute")}">${minuteOptions.map((value) => `<option value="${value}" ${value === pickerMinute ? "selected" : ""}>${value}</option>`).join("")}</select></label></div><div class="actions"><button type="button" data-deadline-cancel>${this.t("cancelTime")}</button><button type="button" class="primary" data-deadline-confirm ${pickerHour && pickerMinute ? "" : "disabled"}>${this.t("useTime")}</button></div></section>` : ""}</div>` : "";
     const guestMode = this.selectValue(c.guest_mode, "energy");
     const normalTargets = [60, 70, 80, 90, 100];
     const existingTarget = numeric(targetState);

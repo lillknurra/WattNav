@@ -7,7 +7,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
     d = c.data
     if entry.data.get("provider") == "ev_advisory":
         from .energy.ev_runtime import redacted
-        return {"version": "0.3.24", "provider": "ev_advisory", "last_update_success": c.last_update_success, **redacted(d)}
+        return {"version": "0.3.25", "provider": "ev_advisory", "last_update_success": c.last_update_success, **redacted(d)}
     if entry.data.get("provider") in {"easee", "equalizer"}:
         from .const import DOMAIN
         from .energy.assignment_store import get_assignment_store
@@ -16,7 +16,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         await assignments.async_load()
         provider = entry.data["provider"]
         return {
-            "version": "0.3.24", "provider": provider,
+            "version": "0.3.25", "provider": provider,
             "last_update_success": c.last_update_success,
             **({"assignment": assignment_state(
                 hass.config_entries.async_entries(DOMAIN), entry,
@@ -30,7 +30,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "timestamp_source": "ha_observation",
         }
     return {
-        "version": "0.3.24",
+        "version": "0.3.25",
         "provider": entry.data.get("provider", "volkswagen"),
         "last_update_success": c.last_update_success,
         "request_status": d.status if d else None,

@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.24, experimentell prerelease)
+# WattNav-dashboard (v0.3.25, experimentell prerelease)
 
-WattNav 0.3.24 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.25 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -240,6 +240,15 @@ med en ledig URL om den gamla finns kvar. Ta inte bort eller redigera den gamla
 om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
 ändrar inte deras namn, URL, ikon, ordning eller sidomenyinställningar.
 
+## Tidsväljare för Klar senast
+
+Tidsväljaren öppnas inne i laddboxens kort. Timmen kan stegas framåt/bakåt
+med knappar eller piltangenter och går runt mellan 23 och 00. Minuter väljs
+i 15-minuterssteg (00, 15, 30 eller 45). Tiden är lokal och tolkas inom de
+närmaste 24 timmarna. Ett tidigare sparat klockslag som inte ligger på ett
+kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
+ägaren väljer att använda tiden. Avbryt ändrar eller skickar inget.
+
 ## Felsökning och återställning
 
 - Från 0.3.13 undantar WattNav kvartstidslinjen från Home Assistants Recorder
@@ -261,7 +270,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.24: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.25: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
