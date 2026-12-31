@@ -628,6 +628,39 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(draft["manual_soc"], 44)
         self.assertNotIn("charger-a", self.ev.options["goals"])
 
+    async def test_time_only_deadline_dispatch_preserves_assignment_guard(self):
+        from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
+
+        calls = []
+
+        class DeadlineControl:
+            entity_id = "datetime.wattnav_charger_a_deadline"
+            charger = self.first
+
+            async def async_set_time(inner, value, expected):
+                calls.append((value, expected))
+
+            def async_write_ha_state(inner):
+                return None
+
+        control = DeadlineControl()
+        self.hass.data.setdefault("wattnav.control_entities", {})["charger-a"] = [control]
+        self.hass.auth = types.SimpleNamespace(async_get_user=AsyncMock(return_value=
+            types.SimpleNamespace(permissions=types.SimpleNamespace(
+                check_entity=lambda _entity_id, _permission: True))))
+        expected = {"id": "vehicle", "generation": 0}
+        call = types.SimpleNamespace(hass=self.hass,
+            context=types.SimpleNamespace(user_id="synthetic-user"), data={
+                "entity_id": control.entity_id, "action": "set_value", "time": "08:15",
+                "assignment_id": expected["id"],
+                "assignment_generation": expected["generation"],
+            })
+
+        with patch.dict(sys.modules, permission_stubs()):
+            await async_apply_ev_control(call)
+
+        self.assertEqual(calls, [("08:15", expected)])
+
     async def test_goal_rejection_reason_survives_actual_frontend_service_dispatch(self):
         from offline_wattnav_ev_controls.energy.frontend_services import async_apply_ev_control
 

@@ -1169,6 +1169,7 @@ test("omits the repeated reconfirmation note from the charger summary", async ({
 });
 
 test("compares a confirmed UTC deadline with the equivalent HA-local deadline", async ({ page }) => {
+  await page.clock.install({ time: new Date("2027-03-28T04:00:00Z") });
   const card = page.locator("wattnav-charger-card").nth(3);
   await page.evaluate(() => {
     const plan = window.hass.states["sensor.wattnav_plan"];
@@ -1185,8 +1186,9 @@ test("compares a confirmed UTC deadline with the equivalent HA-local deadline", 
   await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
   await card.locator('[data-action="edit"]').click();
   await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
-  const deadline = card.locator('input[data-datetime="datetime.wattnav_garage_d_deadline"]');
-  await deadline.fill("2027-03-28 08:15");
+  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_d_deadline"]');
+  await expect(deadline).toHaveValue("07:30");
+  await deadline.fill("08:15");
   await page.evaluate(() => window.updateHass({
     "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T08:15:00+02:00", attributes: { wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 1 } },
   }));
@@ -1311,13 +1313,14 @@ test("renders a three-box overview with readable synthetic vehicle assignments",
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("keeps mobile deadline control fully visible and accessible", async ({ page }) => {
+test("uses an accessible date-free mobile deadline picker", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const card = page.locator("wattnav-charger-card").nth(2);
-  const deadline = card.locator('input[data-datetime="datetime.wattnav_garage_c_deadline"]');
+  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_c_deadline"]');
   await expect(deadline).toBeVisible();
-  await expect(deadline).toHaveAccessibleName("Klar senast, lokal tid ÅÅÅÅ-MM-DD TT:MM");
-  await expect(deadline).toHaveValue("2027-03-28 07:30");
+  await expect(deadline).toHaveAccessibleName("Klar senast, lokal tid");
+  await expect(card.locator('input[type="date"]')).toHaveCount(0);
+  await expect(deadline).toHaveValue("07:30");
   const bounds = await deadline.boundingBox();
   expect(bounds.width).toBeGreaterThan(300);
   expect(await deadline.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -1326,11 +1329,26 @@ test("keeps mobile deadline control fully visible and accessible", async ({ page
   await card.screenshot({ path: `${screenshotDir}/charger-deadline-390.png`, animations: "disabled", caret: "hide" });
   await page.screenshot({ path: `${screenshotDir}/charger-deadline-390-viewport.png`, animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("charger-deadline-390-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
-  await deadline.fill("2027-03-28 08:15");
+  await deadline.fill("08:15");
   await deadline.dispatchEvent("change");
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0])).toMatchObject({
     domain: "wattnav", service: "apply_ev_control",
-    data: { entity_id: "datetime.wattnav_garage_c_deadline", action: "set_value", datetime: "2027-03-28T08:15", assignment_id: "vehicle-2", assignment_generation: 1 },
+    data: { entity_id: "datetime.wattnav_garage_c_deadline", action: "set_value", time: "08:15", assignment_id: "vehicle-2", assignment_generation: 1 },
+  });
+});
+
+test("reselecting a stale deadline clock time is sent as a new local-time request", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  await page.evaluate(() => window.updateHass({
+    "datetime.wattnav_garage_c_deadline": { entity_id: "datetime.wattnav_garage_c_deadline", state: "2000-03-28T07:30:00+02:00", attributes: { wattnav_assignment_id: "vehicle-2", wattnav_assignment_generation: 1 } },
+  }));
+  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_c_deadline"]');
+  await expect(deadline).toHaveValue("07:30");
+  await deadline.dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents[0].data)).toMatchObject({
+    entity_id: "datetime.wattnav_garage_c_deadline", action: "set_value", time: "07:30",
+    assignment_id: "vehicle-2", assignment_generation: 1,
   });
 });

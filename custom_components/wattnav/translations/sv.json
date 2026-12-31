@@ -393,7 +393,7 @@
       "ev_charger_power_cap": {"name": "Simulerad effektgräns per laddbox"}
     },
     "datetime": {
-      "ev_deadline_control": {"name": "Färdig senast (lokalt datum och tid)"}
+      "ev_deadline_control": {"name": "Klar senast (lokal tid)"}
     },
     "select": {
       "charger_assignment": {"name": "Biltilldelning"},
@@ -537,7 +537,7 @@
       "invalid_equalizer_sources": "Välj giltiga källentiteter från samma ursprungliga enhet. Det går inte att byta till en annan enhet.",
       "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget.",
       "invalid_planner_charger": "Välj laddbox med giltig manuell bil- eller gästtilldelning.",
-      "invalid_planner_goal": "Kontrollera anslutning, tilldelning, bekräftelse, värden och avresetid (inom 48 timmar).",
+      "invalid_planner_goal": "Kontrollera anslutning, tilldelning, bekräftelse, värden och sluttid (inom 24 timmar).",
       "planner_charge_limit": "Målet överstiger bilens rapporterade laddgräns. Ingen inställning har ändrats."
     },
     "abort": {

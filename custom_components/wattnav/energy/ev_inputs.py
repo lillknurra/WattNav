@@ -1,6 +1,7 @@
 """Conservative, read-only adapters for EV planning scenarios."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from math import fsum
+import re
 from zoneinfo import ZoneInfo
 from .model import PriceInterval, PriceSnapshot, finite, utc, QUARTER
 from .validation import PriceHorizon, select_price_horizon
@@ -58,6 +59,29 @@ def local_departure(value, market_zone):
     if len(valid) != 1:
         raise ValueError("Ambiguous or nonexistent local departure")
     return valid[0]
+
+
+def local_time_deadline(value, market_zone, now):
+    """Resolve HH:MM to the next upcoming local instant within 24 hours.
+
+    A time earlier than or equal to the current local clock time means the
+    following local date. Ambiguous and nonexistent wall times are rejected
+    rather than guessing a daylight-saving fold or gap adjustment.
+    """
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+        raise ValueError("Invalid local time")
+    now = utc(now)
+    zone = ZoneInfo(market_zone)
+    local_now = now.astimezone(zone)
+    selected_time = time.fromisoformat(value)
+    date = local_now.date()
+    if selected_time <= local_now.timetz().replace(tzinfo=None):
+        date += timedelta(days=1)
+    local_value = datetime.combine(date, selected_time).isoformat(sep=" ")
+    deadline = local_departure(local_value, market_zone)
+    if not now < deadline <= now + timedelta(hours=24):
+        raise ValueError("Local time is outside the next 24 hours")
+    return deadline
 
 
 def vehicle_profile(data, market_zone):
@@ -306,7 +330,7 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
                      iso_time(data["departure"])) if data.get("departure") else None)
     except (ValueError, TypeError, OverflowError) as err:
         raise GoalValidationError("invalid_deadline") from err
-    if deadline is not None and not now < deadline <= now + timedelta(hours=48):
+    if deadline is not None and not now < deadline <= now + timedelta(hours=24):
         raise GoalValidationError("invalid_deadline")
     if strategy == "finish_by" and deadline is None:
         raise GoalValidationError("missing_deadline")

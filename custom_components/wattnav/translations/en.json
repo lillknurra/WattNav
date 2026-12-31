@@ -393,7 +393,7 @@
       "ev_charger_power_cap": {"name": "Simulated charger power cap"}
     },
     "datetime": {
-      "ev_deadline_control": {"name": "Finish by (local date and time)"}
+      "ev_deadline_control": {"name": "Finish by (local time)"}
     },
     "select": {
       "charger_assignment": {"name": "Vehicle assignment"},
@@ -537,7 +537,7 @@
       "invalid_equalizer_sources": "Select valid source entities from the same original device. Changing to another device is not allowed.",
       "invalid_planner_settings": "Check price area, active Nord Pool integration or chosen sensor, and simulation budget.",
       "invalid_planner_charger": "Choose a charger with a valid manual vehicle/guest assignment.",
-      "invalid_planner_goal": "Check connection, assignment, confirmation, values and departure (within 48 hours).",
+      "invalid_planner_goal": "Check connection, assignment, confirmation, values and finish time (within 24 hours).",
       "planner_charge_limit": "Target exceeds the reported vehicle charge limit. No setting was changed."
     },
     "abort": {

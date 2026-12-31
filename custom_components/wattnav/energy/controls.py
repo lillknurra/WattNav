@@ -87,12 +87,14 @@ def default_draft(hass, charger):
     departure = saved.get("departure")
     if not departure and profile.get("departure_clock"):
         zone = ZoneInfo(hass.config.time_zone)
-        local_now = datetime.now(timezone.utc).astimezone(zone)
+        now = datetime.now(timezone.utc)
+        local_now = now.astimezone(zone)
         for day_offset in (0, 1):
             candidate = (local_now.date() + timedelta(days=day_offset)).isoformat() + " " + profile["departure_clock"]
             try:
                 from .ev_inputs import local_departure
-                if local_departure(candidate, zone.key) > datetime.now(timezone.utc):
+                deadline = local_departure(candidate, zone.key)
+                if now < deadline <= now + timedelta(hours=24):
                     departure = candidate
                     break
             except ValueError:
