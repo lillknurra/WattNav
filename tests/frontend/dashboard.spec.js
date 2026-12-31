@@ -1342,7 +1342,6 @@ test("opens an accessible date-free mobile deadline picker and confirms the sele
   await expect(picker).toBeVisible();
   await expect(deadline).toHaveAttribute("aria-expanded", "true");
   await expect(picker.locator("[data-deadline-hour]")).toHaveValue("07");
-  await picker.screenshot({ path: `${screenshotDir}/deadline-picker-dialog.png`, animations: "disabled" });
   await picker.locator("[data-deadline-hour]").selectOption("08");
   await picker.locator("[data-deadline-minute]").selectOption("15");
   await picker.locator("[data-deadline-confirm]").click();
