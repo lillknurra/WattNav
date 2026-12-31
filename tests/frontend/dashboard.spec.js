@@ -880,7 +880,7 @@ test("keeps phase bars on a fixed 25 A scale when phase values or reported limit
   expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("13.6%");
   expect(await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).toBe("6.8%");
-  await expect(overview.locator(".phase .track").nth(0)).toHaveAttribute("aria-label", "L1: 1,3 A / 25 A");
+  await expect(overview.locator(".phase .track").nth(0)).toHaveAttribute("aria-label", "L1: 1,3 A / 25 A; Källtid saknas");
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l3": { entity_id: "sensor.wattnav_load_l3", state: "5.7", attributes: { unit_of_measurement: "A" } },
     "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "32", attributes: { unit_of_measurement: "A" } },
@@ -893,6 +893,53 @@ test("keeps phase bars on a fixed 25 A scale when phase values or reported limit
   }));
   await expect(overview.locator(".phase").nth(1)).toContainText("Okänd");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
+  await expect(overview.locator(".phase .track").nth(1)).toHaveAttribute("aria-label", /Källtid saknas/);
+});
+
+test("explains independent Lastvakt observations and updates each value and source time independently", async ({ page }) => {
+  const overview = page.locator("wattnav-overview-card");
+  await expect(overview).toContainText("Värdena kommer från separata HA-entiteter");
+  await expect(overview).toContainText("Källkvalitet: Observerad");
+  await expect(overview.locator(".phase .track").first()).toHaveAttribute("aria-label", /Senast observerad:.*CET/);
+  await expect(overview.locator(".phase").first()).toContainText("23:54");
+
+  await page.evaluate(() => window.updateHass({
+    "sensor.wattnav_load_l1": {
+      ...window.hass.states["sensor.wattnav_load_l1"], state: "1.3",
+      attributes: { ...window.hass.states["sensor.wattnav_load_l1"].attributes, ha_observed_at: "2027-03-28T00:02:00Z" },
+    },
+  }));
+  await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
+  await expect(overview.locator(".phase").nth(0)).toContainText("01:02");
+  expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
+  await expect(overview.locator(".phase").nth(1)).toContainText("12,6 A");
+  expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("50.4%");
+  await expect(overview.locator(".load-metrics > span").first()).toContainText("1,42 kW");
+
+  await page.evaluate(() => window.updateHass({
+    "sensor.wattnav_load_import": {
+      ...window.hass.states["sensor.wattnav_load_import"], state: "2.03",
+      attributes: { ...window.hass.states["sensor.wattnav_load_import"].attributes, ha_observed_at: "2027-03-28T00:03:00Z" },
+    },
+  }));
+  await expect(overview.locator(".load-metrics > span").first()).toContainText("2,03 kW");
+  await expect(overview.locator(".load-metrics > span").first()).toContainText("01:03");
+  await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
+});
+
+test("shows available source observation times on the dedicated Lastvakt card", async ({ page }) => {
+  await page.evaluate(() => {
+    const card = document.createElement("wattnav-lastvakt-card");
+    card.dataset.testLastvakt = "true";
+    card.setConfig(document.querySelector("wattnav-overview-card")._config.lastvakt);
+    card.hass = window.hass;
+    document.body.append(card);
+  });
+  const load = page.locator('wattnav-lastvakt-card[data-test-lastvakt="true"]');
+  await expect(load).toContainText("Värdena kommer från separata HA-entiteter");
+  await expect(load.locator(".phase").first()).toContainText("23:54");
+  await expect(load.locator(".metric").first()).toContainText("23:57");
+  await expect(load).toContainText("Källkvalitet: Observerad");
 });
 
 test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 px", async ({ page }) => {
