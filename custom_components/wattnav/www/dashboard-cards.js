@@ -29,7 +29,7 @@ const TEXT = {
     socReportedAt: "Rapporterad/observerad",
     assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
     assignmentPending: "Byter fordon … fordonsdata visas när tilldelningen har bekräftats.",
-    goalErrorMissingAssignment: "Kontrollera fordonstilldelningen och bekräfta igen.", goalErrorAssignmentChanged: "Biltilldelningen ändrades. Bekräfta igen.", goalErrorNotConnected: "Anslut bilen innan du bekräftar laddmålet.", goalErrorConnectionUnknown: "Bilens anslutning kunde inte verifieras.", goalErrorSourceUnavailable: "Nödvändiga fordons- eller ladddata saknas.", goalErrorCapacity: "Ange användbar batterikapacitet i fordonsprofilen.", goalErrorSoc: "Ange eller verifiera bilens laddnivå.", goalErrorDeadline: "Kontrollera tiden då bilen ska vara färdigladdad.", goalErrorInvalid: "Kontrollera laddmålets värden.", goalErrorPermission: "Behörighet för åtgärden saknas.", goalErrorService: "Den lokala WattNav-åtgärden kunde inte genomföras.",
+    goalErrorMissingAssignment: "Kontrollera fordonstilldelningen och bekräfta igen.", goalErrorAssignmentChanged: "Biltilldelningen ändrades. Bekräfta igen.", goalErrorNotConnected: "Anslut bilen innan du bekräftar laddmålet.", goalErrorConnectionUnknown: "Bilens anslutning kunde inte verifieras.", goalErrorSourceUnavailable: "Nödvändiga fordons- eller ladddata saknas.", goalErrorCapacity: "Ange användbar batterikapacitet i fordonsprofilen.", goalErrorSoc: "Ange eller verifiera bilens laddnivå.", goalErrorDeadline: "Välj en giltig sluttid inom de närmaste 24 timmarna. Tvetydiga eller ogiltiga tider vid sommartidsbyte godtas inte.", goalErrorInvalid: "Kontrollera laddmålets värden.", goalErrorPermission: "Behörighet för åtgärden saknas.", goalErrorService: "Den lokala WattNav-åtgärden kunde inte genomföras.",
     targetChoices: "Laddmål i procent", legacyTarget: "befintligt mål",
     groupPlanning: "Planering och elpriser", groupLoad: "Lastvakt", groupBoxes: "Laddboxar", groupVehicles: "Tilldelade fordon och SOC",
     technicalDetails: "Tekniska detaljer",
@@ -101,7 +101,7 @@ const TEXT = {
     socReportedAt: "Reported/observed",
     assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
     assignmentPending: "Changing vehicle … vehicle data will appear when the assignment is confirmed.",
-    goalErrorMissingAssignment: "Check the vehicle assignment and confirm again.", goalErrorAssignmentChanged: "The vehicle assignment changed. Confirm again.", goalErrorNotConnected: "Connect the vehicle before confirming the charging target.", goalErrorConnectionUnknown: "The vehicle connection could not be verified.", goalErrorSourceUnavailable: "Required vehicle or charger data is unavailable.", goalErrorCapacity: "Enter usable battery capacity in the vehicle profile.", goalErrorSoc: "Enter or verify the vehicle charge level.", goalErrorDeadline: "Check the time by which the vehicle should be charged.", goalErrorInvalid: "Check the charging goal values.", goalErrorPermission: "Permission for this action is missing.", goalErrorService: "The local WattNav action could not be completed.",
+    goalErrorMissingAssignment: "Check the vehicle assignment and confirm again.", goalErrorAssignmentChanged: "The vehicle assignment changed. Confirm again.", goalErrorNotConnected: "Connect the vehicle before confirming the charging target.", goalErrorConnectionUnknown: "The vehicle connection could not be verified.", goalErrorSourceUnavailable: "Required vehicle or charger data is unavailable.", goalErrorCapacity: "Enter usable battery capacity in the vehicle profile.", goalErrorSoc: "Enter or verify the vehicle charge level.", goalErrorDeadline: "Choose a valid finish time within the next 24 hours. Ambiguous or nonexistent daylight-saving times are rejected.", goalErrorInvalid: "Check the charging goal values.", goalErrorPermission: "Permission for this action is missing.", goalErrorService: "The local WattNav action could not be completed.",
     targetChoices: "Charging target percentage", legacyTarget: "existing target",
     groupPlanning: "Planning and electricity prices", groupLoad: "Load monitor", groupBoxes: "Charging boxes", groupVehicles: "Assigned vehicles and SOC",
     technicalDetails: "Technical details",
@@ -209,18 +209,13 @@ function inputDateTime(value, hass) {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
-function displayDateTime(value, hass) {
-  return inputDateTime(value, hass).replace("T", " ");
+function inputTime(value, hass) {
+  return inputDateTime(value, hass).slice(11, 16);
 }
 
-function serviceDateTime(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(value));
-  if (!match) return null;
-  const [, year, month, day, hour, minute] = match;
-  if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31 || Number(hour) > 23 || Number(minute) > 59) return null;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
-  return `${year}-${month}-${day}T${hour}:${minute}`;
+function withinNext24Hours(value, now = Date.now()) {
+  const deadline = new Date(value).getTime();
+  return Number.isFinite(deadline) && deadline > now && deadline <= now + 24 * 60 * 60 * 1000;
 }
 
 class WattNavCard extends HTMLElement {
@@ -361,7 +356,10 @@ class WattNavCard extends HTMLElement {
     const state = this.state(entity);
     if (!state) return false;
     if (entity.startsWith("number.")) return draft !== "" && Number.isFinite(Number(draft)) && numeric(state) === Number(draft);
-    if (entity.startsWith("datetime.")) return displayDateTime(state.state, this._hass) === draft;
+    if (entity.startsWith("datetime.")) {
+      return inputTime(state.state, this._hass) === draft
+        && withinNext24Hours(state.state);
+    }
     return String(state.state) === String(draft);
   }
 
@@ -589,12 +587,11 @@ class WattNavCard extends HTMLElement {
       return ok;
     }
     if (entity.startsWith("datetime.")) {
-      const datetime = serviceDateTime(value);
-      if (!datetime) {
+      if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
         this.setFeedback(this.t("invalidValue"), true);
         return false;
       }
-      const ok = await this.service(entity, "set_value", { datetime }, assignment);
+      const ok = await this.service(entity, "set_value", { time: value }, assignment);
       if (ok) this._lastSent.set(entity, value);
       return ok;
     }
@@ -916,8 +913,9 @@ class WattNavChargerCard extends WattNavCard {
       (targetDraftNumber !== null && target !== null && targetDraftNumber !== target)
       || (currentGoal?.strategy && this.state(c.strategy)?.state !== currentGoal.strategy)
       || (currentGoal?.strategy === "finish_by" && currentGoal?.departure
-        && this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass))
-          !== inputDateTime(currentGoal.departure, this._hass).replace("T", " "))
+        && (!withinNext24Hours(currentGoal.departure)
+          || this.draftValue(c.deadline, inputTime(this.state(c.deadline)?.state, this._hass))
+            !== inputTime(currentGoal.departure, this._hass)))
     );
     const statusText = status.key === "error" ? `${status.label} · ${escapeText(this.state(c.charger_status)?.state || "")}` : status.label;
     const hasPlan = confirmed && summary?.planned_kwh !== undefined && summary?.planned_kwh !== null;
@@ -946,7 +944,7 @@ class WattNavChargerCard extends WattNavCard {
     const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
     const strategyDraft = this.selectValue(c.strategy, "economic");
     const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
-    const deadlineField = strategyDraft === "finish_by" ? `<label class="deadline">${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast · lokal tid" : "Ready by · local time"}<input type="text" inputmode="numeric" autocomplete="off" placeholder="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}" aria-label="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast, lokal tid ÅÅÅÅ-MM-DD TT:MM" : "Ready by, local time YYYY-MM-DD HH:MM"}" value="${escapeText(this.draftValue(c.deadline, displayDateTime(this.state(c.deadline)?.state, this._hass)))}" data-datetime="${escapeText(c.deadline || "")}" /><span class="tiny muted">${escapeText(this._hass.config?.time_zone || "UTC")} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "ÅÅÅÅ-MM-DD TT:MM" : "YYYY-MM-DD HH:MM"}</span></label>` : "";
+    const deadlineField = strategyDraft === "finish_by" ? `<label class="deadline">${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast · lokal tid" : "Ready by · local time"}<input type="time" step="60" aria-label="${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "Klar senast, lokal tid" : "Ready by, local time"}" value="${escapeText(this.draftValue(c.deadline, inputTime(this.state(c.deadline)?.state, this._hass)))}" data-datetime="${escapeText(c.deadline || "")}" /><span class="tiny muted">${escapeText(this._hass.config?.time_zone || "UTC")} · ${this._hass.locale?.language?.toLowerCase().startsWith("sv") ? "inom 24 timmar" : "within 24 hours"}</span></label>` : "";
     const guestMode = this.selectValue(c.guest_mode, "energy");
     const normalTargets = [60, 70, 80, 90, 100];
     const existingTarget = numeric(targetState);

@@ -17,7 +17,7 @@ sys.modules[package.__name__] = package
 
 from offline_ev_advisory.energy.ev_inputs import (
     validate_settings, validate_goal, price_horizon, prepare_scenario, known_need, actual_ev_power,
-    ChargeLimitError, GoalValidationError, local_departure)
+    ChargeLimitError, GoalValidationError, local_departure, local_time_deadline)
 from offline_ev_advisory.energy.ev_runtime import simulate, display_attributes, redacted
 from offline_ev_advisory.providers.easee.model import (
     SOURCE_KEYS, ChargerSnapshot, Observation)
@@ -1332,6 +1332,43 @@ class AdapterTests(unittest.TestCase):
         c = charger("A")
         goal = validate_goal(guest_input(departure="2027-01-15 07:00:00"), c, [c], NOW, False, "Europe/Stockholm")
         self.assertEqual(goal["departure"], "2027-01-15T06:00:00+00:00")
+
+    def test_date_free_deadline_resolves_next_local_time_within_24_hours(self):
+        now = datetime(2027, 1, 15, 12, 0, tzinfo=UTC)  # 13:00 in Stockholm
+        self.assertEqual(local_time_deadline("18:30", "Europe/Stockholm", now),
+                         datetime(2027, 1, 15, 17, 30, tzinfo=UTC))
+        self.assertEqual(local_time_deadline("12:00", "Europe/Stockholm", now),
+                         datetime(2027, 1, 16, 11, 0, tzinfo=UTC))
+        exact_window = datetime(2027, 1, 15, 0, 0, tzinfo=UTC)
+        self.assertEqual(local_time_deadline("01:00", "Europe/Stockholm", exact_window),
+                         datetime(2027, 1, 16, 0, 0, tzinfo=UTC))
+        for value in ("24:00", "7:30", "07:60", "not-a-time"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                local_time_deadline(value, "Europe/Stockholm", now)
+
+    def test_date_free_deadline_rejects_dst_gaps_repeats_and_over_24_hours(self):
+        # 02:30 does not exist on the Stockholm spring-forward date.
+        spring_now = datetime(2027, 3, 28, 0, 0, tzinfo=UTC)
+        with self.assertRaises(ValueError):
+            local_time_deadline("02:30", "Europe/Stockholm", spring_now)
+        # 02:30 occurs twice on the fall-back date; do not choose a fold.
+        fall_now = datetime(2027, 10, 31, 0, 0, tzinfo=UTC)
+        with self.assertRaises(ValueError):
+            local_time_deadline("02:30", "Europe/Stockholm", fall_now)
+        # The next local 10:00 is 24.5 elapsed hours away across fall-back.
+        with self.assertRaises(ValueError):
+            local_time_deadline("10:00", "Europe/Stockholm",
+                                datetime(2027, 10, 30, 8, 30, tzinfo=UTC))
+
+    def test_goal_deadline_is_limited_to_24_hours_at_validation_boundary(self):
+        c = charger("A")
+        accepted = validate_goal(guest_input(departure=(NOW + timedelta(hours=24)).isoformat()),
+                                 c, [c], NOW, False)
+        self.assertEqual(accepted["departure"], (NOW + timedelta(hours=24)).isoformat())
+        with self.assertRaises(GoalValidationError) as rejected:
+            validate_goal(guest_input(departure=(NOW + timedelta(hours=24, seconds=1)).isoformat()),
+                          c, [c], NOW, False)
+        self.assertEqual(rejected.exception.reason, "invalid_deadline")
 
     def test_local_deadline_contract_accepts_other_zone_and_rejects_its_dst_gaps(self):
         self.assertEqual(local_departure("2027-01-15 07:00:00", "America/New_York"),

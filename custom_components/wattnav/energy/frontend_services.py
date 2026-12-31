@@ -94,6 +94,13 @@ async def async_apply_ev_control(call) -> None:
             raise WattNavControlError("service_failure")
         await dispatch(method, data.get("option"), expected)
     elif action == "set_value" and domain == "datetime":
+        raw_time = data.get("time")
+        if isinstance(raw_time, str):
+            method = getattr(control, "async_set_time", None)
+            if method is None:
+                raise WattNavControlError("service_failure")
+            await dispatch(method, raw_time, expected)
+            return
         method = getattr(control, "async_set_value", None)
         raw = data.get("datetime")
         if method is None or not isinstance(raw, str):
