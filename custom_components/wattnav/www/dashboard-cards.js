@@ -44,6 +44,8 @@ const TEXT = {
     chargerLimit: "Laddboxens simuleringsgräns", capWarning: "100 kW är en simuleringsgräns, inte en uppgift om fysisk kapacitet.",
     load: "Lastvakt", phases: "Fasströmmar", reportedLimit: "Rapporterad max kontinuerlig ström",
     export: "Export", importPower: "Import", qualityLabel: "Källkvalitet", timeline: "Simulerad laddplan och kvartpriser",
+    loadTiming: "Värdena kommer från separata HA-entiteter och kan ha olika rapporteringstider. Källtid visas när sensorn tillhandahåller den; värdena är inte garanterat samtidiga.",
+    observedAt: "Senast observerad", observationTimeUnavailable: "Källtid saknas", observationTimeInvalid: "Ogiltig källtid",
     basisSpot: "Spotpris", basisBuy: "Marginalt inköpspris", price: "Pris (öre/kWh)",
     unavailable: "Lucka · pris ej tillgängligt", quarter: "Kvart", energy: "Planerad energi",
     chartLegend: "Teckenförklaring", chartPrice: "Stapelhöjd = pris per 15 min (öre/kWh)", chartPlanned: "Fordonsrader = simulerade laddkvartar", chartGap: "Streck = pris saknas",
@@ -114,6 +116,8 @@ const TEXT = {
     chargerLimit: "Charger simulation limit", capWarning: "100 kW is a simulation limit, not a physical-capacity claim.",
     load: "Load monitor", phases: "Phase currents", reportedLimit: "Reported maximum continuous current",
     export: "Export", importPower: "Import", qualityLabel: "Source quality", timeline: "Simulated charging plan and quarter prices",
+    loadTiming: "Values come from separate HA entities and may have different report times. Source time is shown when the sensor provides it; the values are not guaranteed to be simultaneous.",
+    observedAt: "Last observed", observationTimeUnavailable: "Source time unavailable", observationTimeInvalid: "Invalid source time",
     basisSpot: "Spot price", basisBuy: "Marginal buy price", price: "Price (öre/kWh)",
     unavailable: "Gap · price unavailable", quarter: "Quarter", energy: "Planned energy",
     chartLegend: "Chart legend", chartPrice: "Bar height = price per 15 min (öre/kWh)", chartPlanned: "Vehicle lanes = simulated charging quarters", chartGap: "Dashed line = price missing",
@@ -286,6 +290,19 @@ class WattNavCard extends HTMLElement {
   }
 
   state(entity) { return entity ? this._hass?.states?.[entity] : null; }
+
+  observationTime(entity) {
+    const attributes = this.state(entity)?.attributes || {};
+    const observedAt = attributes.ha_observed_at || attributes.observed_at;
+    if (!observedAt) return null;
+    return localDate(observedAt, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" })
+      || this.t("observationTimeInvalid");
+  }
+
+  observationContext(entity) {
+    const observedAt = this.observationTime(entity);
+    return observedAt ? `${this.t("observedAt")}: ${observedAt}` : this.t("observationTimeUnavailable");
+  }
 
   dependenciesSnapshot() {
     const entities = new Set();
@@ -778,9 +795,18 @@ class WattNavOverviewCard extends WattNavCard {
       const current = numeric(this.state(entity));
       const width = phaseBarWidth(current);
       const scale = ` / ${PHASE_DISPLAY_SCALE_A} A`;
-      return `<div class="phase"><span>${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(entity, 1))}</strong></div>`;
+      const observedAt = this.observationTime(entity);
+      const observation = observedAt ? `<br><span class="tiny muted">${this.t("observedAt")}: ${escapeText(observedAt)}</span>` : "";
+      const context = this.observationContext(entity);
+      return `<div class="phase"><span>${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}${scale}; ${escapeText(context)}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(entity, 1))}${observation}</strong></div>`;
     }).join("");
-    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><strong>${this.t("load")}</strong>${phaseSummary}<div class="load-metrics">${loadRows.map(([label, entity, precision]) => `<span><b title="${this.t(label)}">${escapeText(this.value(entity, precision))}</b></span>`).join("")}${load.max_current_a ? `<span><b title="${this.t("reportedLimit")}">${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}</div></section>` : "";
+    const sourceQuality = load.source_quality ? this.state(load.source_quality)?.state : null;
+    const loadMetrics = loadRows.map(([label, entity, precision]) => {
+      const observedAt = this.observationTime(entity);
+      const observation = observedAt ? `<br><span class="tiny muted">${this.t("observedAt")}: ${escapeText(observedAt)}</span>` : "";
+      return `<span><b title="${this.t(label)} · ${escapeText(this.observationContext(entity))}">${escapeText(this.value(entity, precision))}</b>${observation}</span>`;
+    }).join("");
+    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><strong>${this.t("load")}</strong>${phaseSummary}<div class="load-metrics">${loadMetrics}${load.max_current_a ? `<span><b title="${this.t("reportedLimit")}">${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}${load.source_quality ? `<span><b title="${this.t("qualityLabel")}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(sourceQuality))}</b></span>` : ""}</div><p class="tiny muted">${this.t("loadTiming")}</p></section>` : "";
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack overview-wide" aria-label="WattNav energy overview"><div class="metrics">${rows.map(([label, entity, precision]) => `<div class="metric"><strong title="${this.t(label)}">${escapeText(label === "planStatus" ? this.planStatus(this.state(entity)?.state) : `${this.value(entity, precision)}${label === "horizon" ? " h" : ""}`)}</strong></div>`).join("")}</div>${loadCard}</section>`;
   }
 }
@@ -1156,10 +1182,17 @@ class WattNavLastvaktCard extends WattNavCard {
       const value = numeric(this.state(id));
       const width = phaseBarWidth(value);
       const scale = ` / ${PHASE_DISPLAY_SCALE_A} A`;
-      return `<div class="phase"><span>${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
+      const observedAt = this.observationTime(id);
+      const observation = observedAt ? `<br><span class="tiny muted">${this.t("observedAt")}: ${escapeText(observedAt)}</span>` : "";
+      return `<div class="phase"><span>${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${scale}; ${escapeText(this.observationContext(id))}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}${observation}</strong></div>`;
     }).join("");
     const quality = c.source_quality ? this.state(c.source_quality)?.state : null;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(quality))}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}<p class="tiny muted">${this.t("phaseScale")}</p>` : ""}<div class="metrics">${powerRows.map(([label, id]) => `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`).join("")}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
+    const powerMetrics = powerRows.map(([label, id]) => {
+      const observedAt = this.observationTime(id);
+      const observation = observedAt ? `<br><span class="tiny muted">${this.t("observedAt")}: ${escapeText(observedAt)}</span>` : "";
+      return `<div class="metric"><span class="muted tiny">${this.t(label)}</span><strong title="${escapeText(this.observationContext(id))}">${escapeText(this.value(id, 2))}${observation}</strong></div>`;
+    }).join("");
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(quality))}</span>` : ""}</header>${phases ? `<h3 class="subhead">${this.t("phases")}</h3>${phases}<p class="tiny muted">${this.t("phaseScale")}</p>` : ""}<div class="metrics">${powerMetrics}${c.max_current_a ? `<div class="metric"><span class="muted tiny">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div><p class="tiny muted">${this.t("loadTiming")}</p></section>`;
   }
 }
 
