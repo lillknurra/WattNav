@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.23 - 2026-12-31 (experimental prerelease)
+
+- Replace the finish-by date/time entry with a date-free time picker. Plans
+  accept a local time within the next 24 hours and remain WattNav-local
+  simulations.
+- Keep charging plans as WattNav-local simulations; no physical device
+  control is included.
+
 ## 0.3.22 - 2026-12-31 (experimental prerelease)
 
 - Show source observation times for Lastvakt phase-current and power values
