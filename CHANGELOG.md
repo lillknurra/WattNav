@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.22 - 2026-12-31 (experimental prerelease)
+
+- Show source observation times for Lastvakt phase-current and power values
+  when the mapped sensor provides them, and explain that independently updated
+  readings are not a guaranteed synchronized snapshot.
+- Keep the phase-bar scale fixed at 25 A; this is a visual scale and does not
+  indicate available charging capacity or control electrical equipment.
+- Keep charging plans as WattNav-local simulations; no physical device control
+  is included.
+
 ## 0.3.21 - 2026-12-31 (experimental prerelease)
 
 - Keep guest charge-goal controls available when known-vehicle-only target
