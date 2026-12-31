@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.25 - 2026-12-31 (experimental prerelease)
+
+- Keep the finish-by time picker inline in its charger card. The hour cycles
+  across midnight and supports keyboard and button interaction; minute choices
+  are limited to 00, 15, 30 and 45 (#72). Existing off-grid values are rounded
+  only in the picker and are not sent until explicitly applied.
+- Keep charging plans as WattNav-local simulations; no physical device control
+  is included.
+
 ## 0.3.24 - 2026-12-31 (experimental prerelease)
 
 - Replace the visible finish-by time input with an accessible date-free dialog

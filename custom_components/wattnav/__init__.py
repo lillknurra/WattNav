@@ -14,7 +14,7 @@ from .frontend import register_dashboard_resource, unregister_dashboard_resource
 from .energy.frontend_services import async_register_frontend_services
 
 _STATIC_URL = "/wattnav"
-_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.24"
+_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.25"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
