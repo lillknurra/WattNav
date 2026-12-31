@@ -75,12 +75,13 @@ Bekräftelse är då spärrad tills kontrollernas tilldelningsstatus har
 synkroniserats; ladda om dashboarden om meddelandet kvarstår.
 
 Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
-inte en deadline. **Klar senast** använder en lokal tidsväljare utan datum och
-planerar till nästa förekomst av den valda klocktiden inom ett rullande
-24-timmarsfönster. Om tiden redan har passerat avses nästa lokala dag, men bara
-om den faktiska tidsgränsen fortfarande ryms inom 24 timmar. Tider som är
-tvetydiga eller inte existerar vid byte till/från sommartid avvisas i stället
-för att WattNav gissar. Bekräftat mål visar
+inte en deadline. **Klar senast** öppnar en lokal tidsväljare utan datum:
+väljaren visar separata tim- och minutlistor och kräver inte att tiden skrivs
+in i ett textfält. Den planerar till nästa förekomst av den valda klocktiden
+inom ett rullande 24-timmarsfönster. Om tiden redan har passerat avses nästa
+lokala dag, men bara om den faktiska tidsgränsen fortfarande ryms inom 24
+timmar. Tvetydiga tider och tider som inte existerar vid byte till/från
+sommartid avvisas i stället för att WattNav gissar. Bekräftat mål visar
 planenergi, kostnad och beräknat sluttillfälle endast när backend har underlag.
 **Ändra mål** visar WattNavs lokala utkast igen; **Bekräfta laddmål** ersätter
 det bekräftade målet. Med valt Easee-pilotläge kan oförändrad pilot och
