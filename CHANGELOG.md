@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.24 - 2026-12-31 (experimental prerelease)
+
+- Replace the visible finish-by time input with an accessible date-free dialog
+  using separate hour and minute selectors (#68). The requested local time
+  remains within the next 24 hours and charging plans remain simulations.
+- Keep charging plans as WattNav-local simulations; no physical device
+  control is included.
+
 ## 0.3.23 - 2026-12-31 (experimental prerelease)
 
 - Replace the finish-by date/time entry with a date-free time picker. Plans

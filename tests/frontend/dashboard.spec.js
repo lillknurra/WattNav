@@ -1186,9 +1186,14 @@ test("compares a confirmed UTC deadline with the equivalent HA-local deadline", 
   await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
   await card.locator('[data-action="edit"]').click();
   await expect(card).not.toContainText("Ändringar är ännu inte bekräftade");
-  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_d_deadline"]');
-  await expect(deadline).toHaveValue("07:30");
-  await deadline.fill("08:15");
+  const deadline = card.locator('[data-action="open-deadline-picker"]');
+  await expect(deadline).toContainText("07:30");
+  await deadline.click();
+  const picker = card.locator("dialog[open]");
+  await picker.locator("[data-deadline-hour]").selectOption("08");
+  await picker.locator("[data-deadline-minute]").selectOption("15");
+  await picker.locator("[data-deadline-confirm]").click();
+  await expect(picker).not.toBeVisible();
   await page.evaluate(() => window.updateHass({
     "datetime.wattnav_garage_d_deadline": { entity_id: "datetime.wattnav_garage_d_deadline", state: "2027-03-28T08:15:00+02:00", attributes: { wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 1 } },
   }));
@@ -1313,14 +1318,16 @@ test("renders a three-box overview with readable synthetic vehicle assignments",
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("uses an accessible date-free mobile deadline picker", async ({ page }) => {
+test("opens an accessible date-free mobile deadline picker and confirms the selected time", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const card = page.locator("wattnav-charger-card").nth(2);
-  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_c_deadline"]');
+  const deadline = card.locator('[data-action="open-deadline-picker"]');
   await expect(deadline).toBeVisible();
-  await expect(deadline).toHaveAccessibleName("Klar senast, lokal tid");
+  await expect(deadline).toHaveAccessibleName("Öppna tidsväljaren: 07:30");
+  await expect(deadline).toHaveAccessibleDescription("Europe/Stockholm · inom 24 timmar");
+  await expect(card.locator('input[type="time"]')).toHaveCount(0);
   await expect(card.locator('input[type="date"]')).toHaveCount(0);
-  await expect(deadline).toHaveValue("07:30");
+  await expect(deadline).toContainText("07:30");
   const bounds = await deadline.boundingBox();
   expect(bounds.width).toBeGreaterThan(300);
   expect(await deadline.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -1329,8 +1336,15 @@ test("uses an accessible date-free mobile deadline picker", async ({ page }) => 
   await card.screenshot({ path: `${screenshotDir}/charger-deadline-390.png`, animations: "disabled", caret: "hide" });
   await page.screenshot({ path: `${screenshotDir}/charger-deadline-390-viewport.png`, animations: "disabled", caret: "hide" });
   await expect(page).toHaveScreenshot("charger-deadline-390-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
-  await deadline.fill("08:15");
-  await deadline.dispatchEvent("change");
+  await deadline.focus();
+  await deadline.press("Enter");
+  const picker = card.getByRole("dialog", { name: "Välj sluttid" });
+  await expect(picker).toBeVisible();
+  await expect(deadline).toHaveAttribute("aria-expanded", "true");
+  await expect(picker.locator("[data-deadline-hour]")).toHaveValue("07");
+  await picker.locator("[data-deadline-hour]").selectOption("08");
+  await picker.locator("[data-deadline-minute]").selectOption("15");
+  await picker.locator("[data-deadline-confirm]").click();
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0])).toMatchObject({
     domain: "wattnav", service: "apply_ev_control",
@@ -1343,12 +1357,31 @@ test("reselecting a stale deadline clock time is sent as a new local-time reques
   await page.evaluate(() => window.updateHass({
     "datetime.wattnav_garage_c_deadline": { entity_id: "datetime.wattnav_garage_c_deadline", state: "2000-03-28T07:30:00+02:00", attributes: { wattnav_assignment_id: "vehicle-2", wattnav_assignment_generation: 1 } },
   }));
-  const deadline = card.locator('input[type="time"][data-datetime="datetime.wattnav_garage_c_deadline"]');
-  await expect(deadline).toHaveValue("07:30");
-  await deadline.dispatchEvent("change");
+  const deadline = card.locator('[data-action="open-deadline-picker"]');
+  await expect(deadline).toContainText("07:30");
+  await deadline.click();
+  await card.locator("[data-deadline-confirm]").click();
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents[0].data)).toMatchObject({
     entity_id: "datetime.wattnav_garage_c_deadline", action: "set_value", time: "07:30",
     assignment_id: "vehicle-2", assignment_generation: 1,
   });
+});
+
+test("supports keyboard navigation and cancels the deadline picker without submitting", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(2);
+  const deadline = card.locator('[data-action="open-deadline-picker"]');
+  await deadline.focus();
+  await deadline.press("Enter");
+  const picker = card.getByRole("dialog", { name: "Välj sluttid" });
+  const hour = picker.locator("[data-deadline-hour]");
+  await expect(hour).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(picker.locator("[data-deadline-minute]")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(picker.locator("[data-deadline-cancel]")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(picker).not.toBeVisible();
+  await expect(deadline).toBeFocused();
+  expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
 });

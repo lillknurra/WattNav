@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.23, experimentell prerelease)
+# WattNav-dashboard (v0.3.24, experimentell prerelease)
 
-WattNav 0.3.23 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.24 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -75,12 +75,13 @@ Bekräftelse är då spärrad tills kontrollernas tilldelningsstatus har
 synkroniserats; ladda om dashboarden om meddelandet kvarstår.
 
 Ej tilldelade boxar visar inga fordonsinställningar. Ekonomisk strategi behöver
-inte en deadline. **Klar senast** använder en lokal tidsväljare utan datum och
-planerar till nästa förekomst av den valda klocktiden inom ett rullande
-24-timmarsfönster. Om tiden redan har passerat avses nästa lokala dag, men bara
-om den faktiska tidsgränsen fortfarande ryms inom 24 timmar. Tider som är
-tvetydiga eller inte existerar vid byte till/från sommartid avvisas i stället
-för att WattNav gissar. Bekräftat mål visar
+inte en deadline. **Klar senast** öppnar en lokal tidsväljare utan datum:
+väljaren visar separata tim- och minutlistor och kräver inte att tiden skrivs
+in i ett textfält. Den planerar till nästa förekomst av den valda klocktiden
+inom ett rullande 24-timmarsfönster. Om tiden redan har passerat avses nästa
+lokala dag, men bara om den faktiska tidsgränsen fortfarande ryms inom 24
+timmar. Tvetydiga tider och tider som inte existerar vid byte till/från
+sommartid avvisas i stället för att WattNav gissar. Bekräftat mål visar
 planenergi, kostnad och beräknat sluttillfälle endast när backend har underlag.
 **Ändra mål** visar WattNavs lokala utkast igen; **Bekräfta laddmål** ersätter
 det bekräftade målet. Med valt Easee-pilotläge kan oförändrad pilot och
@@ -260,7 +261,7 @@ om du vill behålla dess innehåll. WattNav raderar aldrig andra dashboards och
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.23: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.24: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
