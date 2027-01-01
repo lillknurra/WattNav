@@ -95,12 +95,46 @@ class EaseeTests(unittest.TestCase):
         self.states[SOURCES["power_kw"]] = state("unavailable", "kW", age=0)
         lost = read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW)
         retained = retain_last_known(previous, lost)
-        self.assertEqual(retained.latest_value("status", NOW), "charging")
-        self.assertEqual(retained.latest_value("power_kw", NOW), 11)
-        self.assertEqual(retained.quality_for("power_kw", NOW), "stale")
-        self.assertEqual(retained.status_quality(NOW), "stale")
+        self.assertIsNone(retained.latest_value("status", NOW))
+        self.assertIsNone(retained.latest_value("power_kw", NOW))
+        self.assertIsNone(retained.value("status", NOW))
+        self.assertEqual(retained.quality_for("power_kw", NOW), "unavailable")
+        self.assertEqual(retained.status_quality(NOW), "unavailable")
+        self.assertEqual(connection_assessment(retained, NOW), "unknown")
         self.assertEqual(retained.source_reason_for("power_kw", NOW), "source_unavailable")
         self.assertEqual(retained.readings["status"].observed_at, NOW)
+
+    def test_missing_and_mismatched_sources_do_not_expose_retained_values(self):
+        previous = self.snapshot()
+
+        previous_record = self.records.pop(SOURCES["power_kw"])
+        missing = retain_last_known(
+            previous, read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW))
+        self.assertIsNone(missing.latest_value("power_kw", NOW))
+        self.assertEqual(missing.source_reason_for("power_kw", NOW), "source_missing")
+
+        previous_record.device_id = "different_device"
+        self.records[SOURCES["power_kw"]] = previous_record
+        mismatched = retain_last_known(
+            previous, read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW))
+        self.assertIsNone(mismatched.latest_value("power_kw", NOW))
+        self.assertEqual(mismatched.source_reason_for("power_kw", NOW), "source_mismatch")
+
+    def test_invalid_replacement_source_does_not_expose_retained_value(self):
+        previous = self.snapshot()
+        self.states[SOURCES["power_kw"]] = state("11", "A")
+        invalid = retain_last_known(
+            previous, read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW))
+        self.assertIsNone(invalid.latest_value("power_kw", NOW))
+        self.assertEqual(invalid.source_reason_for("power_kw", NOW), "invalid_value_or_unit")
+
+        future = state("11", "kW")
+        future.last_updated = NOW + timedelta(seconds=1)
+        self.states[SOURCES["power_kw"]] = future
+        invalid_time = retain_last_known(
+            previous, read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW))
+        self.assertIsNone(invalid_time.latest_value("power_kw", NOW))
+        self.assertEqual(invalid_time.source_reason_for("power_kw", NOW), "invalid_timestamp")
 
     def test_paused_connected_and_disconnected(self):
         self.states[SOURCES["status"]] = state("awaiting_start")

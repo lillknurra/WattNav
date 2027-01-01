@@ -1336,6 +1336,14 @@ class AdapterTests(unittest.TestCase):
         self.assertAlmostEqual(result["power_kw"], 4.3)
         self.assertEqual(result["status"], "stale")
 
+        second.runtime_data.data = ChargerSnapshot(
+            second.runtime_data.data.readings, NOW, True, True,
+            source_states={"power_kw": "unavailable"})
+        result = actual_ev_power([first, second], NOW)
+        self.assertEqual(result["status"], "partial")
+        self.assertIsNone(result["power_kw"])
+        self.assertEqual(result["sources"], 1)
+
     def test_charger_simulation_cap_is_independent_of_vehicle_power_limit(self):
         c = charger("A")
         c.options["simulation_max_kw"] = 2
