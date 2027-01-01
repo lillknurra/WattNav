@@ -463,8 +463,9 @@ class AdapterTests(unittest.TestCase):
                 settings(), price_state(observed=no_pilot_now, base=no_pilot_now), no_pilot_now,
                 no_pilot_invalidated, paused=no_pilot_pauses,
                 connection_interruptions=interruptions)
-            self.assertEqual(no_pilot_paused.details[0]["status"], "connection_paused")
-            self.assertEqual(no_pilot_paused.result.allocations, ())
+            self.assertEqual(no_pilot_paused.details[0]["status"], "manual_estimate")
+            self.assertTrue(any(a.alias == "EV 1" and a.kwh > 0
+                                for a in no_pilot_paused.result.allocations))
             self.assertEqual(no_pilot_paused.details[0]["confirmed_at"], no_pilot_goal["confirmed_at"])
 
             no_pilot_fresh_at = no_pilot_now + timedelta(minutes=1)
@@ -763,7 +764,8 @@ class AdapterTests(unittest.TestCase):
                            disconnect_at + timedelta(minutes=1), {token}, paused=set())
         self.assertEqual(restart.details[0]["status"], "reconfirm_connection")
 
-        # Unconfigured pilot retains v0.3.10 age-pause and online-offline behavior.
+        # Without a configured pilot, an old but valid status/power/online
+        # tuple remains usable for a local plan; it is not live connection proof.
         no_pilot_charger = easee_entry(easee_observations(
             {"status": NOW, "power_kw": NOW, "online": NOW}, pilot_required=False))
         no_pilot_goal = validate_goal(known_input(), no_pilot_charger,
@@ -773,7 +775,9 @@ class AdapterTests(unittest.TestCase):
         paused_result = simulate([no_pilot_charger, vehicle_entry], {"A": no_pilot_goal}, settings(),
                                  price_state(observed=now, base=now), now, set(),
                                  paused=no_pilot_pause_set)
-        self.assertEqual(paused_result.details[0]["status"], "connection_paused")
+        self.assertEqual(paused_result.details[0]["status"], "measured")
+        self.assertTrue(any(a.alias == "EV 1" and a.kwh > 0
+                            for a in paused_result.result.allocations))
         fresh_times = {key: now + timedelta(minutes=1) for key in
                        ("status", "power_kw", "online")}
         resumed = simulate([easee_entry(easee_observations(fresh_times, pilot_required=False)),
@@ -873,9 +877,14 @@ class AdapterTests(unittest.TestCase):
                 price_horizon(state, settings(), NOW)
 
     def test_missing_stale_future_and_unelapsed_slots(self):
-        for state in (None, price_state(observed=NOW + timedelta(seconds=1)),
-                      price_state(observed=NOW - timedelta(hours=49))):
+        for state in (None, price_state(observed=NOW + timedelta(seconds=1))):
             self.assertFalse(any(slot.interval for slot in price_horizon(state, settings(), NOW).slots))
+        old_prices = price_horizon(price_state(observed=NOW - timedelta(hours=49)), settings(), NOW)
+        self.assertEqual(sum(slot.interval is not None for slot in old_prices.slots), 8)
+        cached_prices_with_current_intervals = price_state(
+            observed=NOW - timedelta(days=30), base=NOW)
+        cached = price_horizon(cached_prices_with_current_intervals, settings(), NOW)
+        self.assertEqual(sum(slot.interval is not None for slot in cached.slots), 8)
         now = NOW + timedelta(seconds=1)
         self.assertEqual(price_horizon(price_state(), settings(), now).slots[0].start, NOW + timedelta(minutes=15))
 
@@ -902,6 +911,28 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.details[0]["required_kwh"], 2)
         self.assertEqual(result.details[0]["status"], "manual_estimate")
 
+    def test_stale_easee_inputs_can_confirm_and_plan_without_claiming_live_connection(self):
+        old = NOW - timedelta(days=30)
+        c = charger("A", seen=old)
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
+        detail = result.details[0]
+        self.assertEqual(detail["status"], "manual_estimate")
+        self.assertEqual(detail["connection_state"], "unknown")
+        self.assertGreater(detail["required_kwh"], 0)
+        self.assertTrue(any(allocation.kwh > 0 for allocation in result.result.allocations))
+
+    def test_reported_soc_older_than_48_hours_remains_a_labeled_planning_input(self):
+        old = NOW - timedelta(days=90)
+        v = vehicle("V", "field_timestamp", old, reported_at=old)
+        c = charger("A", "V", seen=old)
+        goal = validate_goal(known_input(), c, [c, v], NOW, True)
+        result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
+        self.assertEqual(goal["confirmation_basis"], "reported_soc")
+        self.assertEqual(result.details[0]["soc_quality"], "stale")
+        self.assertEqual(result.details[0]["soc_reported_at"], old.isoformat())
+        self.assertGreater(result.details[0]["required_kwh"], 0)
+
     def test_known_soc_and_reported_charge_limit(self):
         v, c = vehicle("V"), charger("A", "V")
         with self.assertRaises(ChargeLimitError):
@@ -910,9 +941,9 @@ class AdapterTests(unittest.TestCase):
         need, quality = known_need(goal, v, NOW)
         self.assertEqual((need, quality), (5, "measured"))
         v.runtime_data.data = vehicle("V", "ha_observation", None).runtime_data.data
-        self.assertEqual(known_need(goal, v, NOW), (None, "soc_unconfirmed"))
+        self.assertEqual(known_need(goal, v, NOW), (5, "reported_soc"))
         goal = validate_goal(known_input(manual_soc=40), c, [c,v], NOW, True)
-        self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
+        self.assertEqual(known_need(goal, v, NOW), (5, "reported_soc"))
 
     def test_vw_reported_soc_without_measurement_time_confirms_and_plans(self):
         v = vehicle("V", "unknown", None, reported_at=NOW - timedelta(minutes=46))
@@ -923,7 +954,7 @@ class AdapterTests(unittest.TestCase):
         result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
         detail = result.details[0]
         self.assertEqual(detail["status"], "reported_soc")
-        self.assertEqual(detail["soc_quality"], "unknown_timestamp")
+        self.assertEqual(detail["soc_quality"], "stale")
         self.assertIsNone(detail["soc_measured_at"])
         self.assertEqual(detail["soc_reported_at"], (NOW-timedelta(minutes=46)).isoformat())
         self.assertAlmostEqual(detail["required_kwh"], 5)
@@ -943,7 +974,7 @@ class AdapterTests(unittest.TestCase):
         goal = validate_goal(known_input(), c, [c, v], NOW, True)
         self.assertEqual(goal["confirmation_basis"], "reported_soc")
         result = simulate([c, v], {"A": goal}, settings(), price_state(), NOW)
-        self.assertEqual(result.details[0]["soc_quality"], "unknown_timestamp")
+        self.assertEqual(result.details[0]["soc_quality"], "stale")
         self.assertAlmostEqual(result.details[0]["required_kwh"], 5)
 
     def test_vw_reader_new_untimestamped_soc_updates_existing_confirmed_plan(self):
@@ -1103,7 +1134,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_manual_soc_is_fallback_then_reported_soc_takes_precedence(self):
         c = charger("A", "V")
-        v = vehicle("V", "unknown", None)
+        v = vehicle("V", "unknown", None, value=None)
         goal = validate_goal(known_input(manual_soc=40),
                              c, [c, v], NOW, True)
         self.assertEqual(known_need(goal, v, NOW), (10, "manual_estimate"))
@@ -1120,8 +1151,6 @@ class AdapterTests(unittest.TestCase):
         c = charger("A", "V")
         for bad in (vehicle("V", "unknown", None, value=101, reported_at=NOW),
                     vehicle("V", "unknown", None, value=50,
-                            reported_at=NOW-timedelta(hours=49)),
-                    vehicle("V", "unknown", None, value=50,
                             reported_at=NOW+timedelta(minutes=3)),
                     entry("V", "volkswagen", snapshot=Snapshot("data_received", readings={
                         "soc": Reading(None, None, "unknown", ambiguous=True,
@@ -1131,6 +1160,10 @@ class AdapterTests(unittest.TestCase):
                     validate_goal(known_input(), c,
                                   [c, bad], NOW, True)
                 self.assertEqual(rejected.exception.reason, "missing_soc")
+        stale = vehicle("V", "unknown", None, value=50,
+                        reported_at=NOW-timedelta(days=30))
+        goal = validate_goal(known_input(), c, [c, stale], NOW, True)
+        self.assertEqual(goal["confirmation_basis"], "reported_soc")
 
     def test_stale_measurement_quality_is_preserved_while_report_remains_valid(self):
         measured_at = NOW - timedelta(minutes=46)
@@ -1148,7 +1181,7 @@ class AdapterTests(unittest.TestCase):
         goal = validate_goal(known_input(), c, [c, v], NOW, True)
         invalidated = set()
         later = NOW + timedelta(minutes=10)
-        missing = vehicle("V", "unknown", None)
+        missing = vehicle("V", "unknown", None, value=None)
         result = simulate([charger("A", "V", seen=later), missing], {"A": goal},
                           settings(), price_state(observed=later, base=later), later, invalidated)
         self.assertEqual(result.details[0]["status"], "soc_unconfirmed")
@@ -1190,7 +1223,7 @@ class AdapterTests(unittest.TestCase):
         self.assertNotEqual(later_summary["plan_outcome"], "already_satisfied")
 
     def test_goal_validation_exposes_stable_non_sensitive_reasons(self):
-        v, c = vehicle("V", "ha_observation", None), charger("A", "V")
+        v, c = vehicle("V", "ha_observation", None, value=None), charger("A", "V")
         cases = ((known_input(capacity_kwh=None), "missing_capacity"),
                  (known_input(strategy="finish_by"), "missing_soc"),
                  (guest_input(departure="not-a-date"), "invalid_deadline"))
@@ -1200,12 +1233,13 @@ class AdapterTests(unittest.TestCase):
                     validate_goal(data, c, [c, v], NOW, True)
                 self.assertEqual(rejected.exception.reason, reason)
 
-    def test_goal_validation_distinguishes_confirmed_connection_from_missing_power(self):
+    def test_goal_validation_uses_status_and_pilot_even_when_power_is_missing(self):
         c = charger("A")
         c.runtime_data.data.readings.pop("power_kw")
-        with self.assertRaises(GoalValidationError) as rejected:
-            validate_goal(guest_input(), c, [c], NOW, False)
-        self.assertEqual(rejected.exception.reason, "source_unavailable")
+        goal = validate_goal(guest_input(), c, [c], NOW, False)
+        result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
+        self.assertGreater(result.details[0]["required_kwh"], 0)
+        self.assertTrue(any(allocation.kwh > 0 for allocation in result.result.allocations))
 
     def test_strategy_goals_and_assignment_generation(self):
         from offline_ev_advisory.energy.assignment_store import Assignment
@@ -1385,7 +1419,7 @@ class AdapterTests(unittest.TestCase):
         fresh = vehicle("V", measured_at=later)
         result = simulate([c,fresh], {"A":goal}, settings(), price_state(observed=later), later)
         self.assertEqual(result.details[0]["status"], "measured")
-        unknown = vehicle("V", "ha_observation", None)
+        unknown = vehicle("V", "ha_observation", None, value=None)
         expiry_latch = set()
         result = simulate([c,unknown], {"A":goal}, settings(), price_state(observed=later), later, expiry_latch)
         self.assertEqual(result.details[0]["status"], "soc_unconfirmed")
@@ -1399,7 +1433,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_manual_soc_45_minute_boundary_is_unchanged(self):
         c = charger("A", "V")
-        v = vehicle("V", "ha_observation", None)
+        v = vehicle("V", "ha_observation", None, value=None)
         goal = validate_goal(known_input(manual_soc=40), c, [c, v], NOW, True)
         at_limit = NOW + timedelta(minutes=45)
         result = simulate([charger("A", "V", seen=at_limit), v], {"A": goal}, settings(),
@@ -1597,7 +1631,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.26")
+        self.assertEqual(output["version"], "0.3.27")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

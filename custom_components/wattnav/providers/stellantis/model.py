@@ -1,4 +1,5 @@
 """Normalize explicitly assigned HA states, not undocumented vendor endpoints."""
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from ..volkswagen.model import Reading, Snapshot, number, SOC_MAX_AGE
@@ -54,6 +55,16 @@ def normalize_state(key, state, now):
     if value is None:
         return None
     return Reading(value, None, "ha_observation", observed_at=observed)
+
+
+def retain_last_known_soc(previous, current):
+    """Keep the last valid SOC through transient source loss in this runtime."""
+    if previous is None or "soc" in current.readings:
+        return current
+    reading = previous.readings.get("soc")
+    if reading is None or reading.value is None or reading.ambiguous:
+        return current
+    return replace(current, readings={**current.readings, "soc": reading})
 
 
 def read_snapshot(sources, lookup, get_state, device_id, now=None):

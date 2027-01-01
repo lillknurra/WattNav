@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.27 - 2027-01-01 (experimental prerelease)
+
+- Issue #75: use the latest valid charger and vehicle observations in local EV
+  simulations regardless of age, and preserve readings through transient source
+  loss during the integration runtime. Retain source timestamps and label old
+  values as last reported; they do not prove current physical connection or
+  charging. Old price-sensor reports remain usable only for valid future
+  quarter-hour intervals.
+- Replace generic waiting labels with specific Easee status explanations and
+  keep connection state separate from charger status.
+- Keep charging plans as WattNav-local simulations; no physical device control
+  is included. No live Home Assistant or physical-device validation is claimed.
+
 ## 0.3.26 - 2027-01-01 (experimental prerelease)
 
 - Restore visible overview metric labels and compact Lastvakt phase bars while

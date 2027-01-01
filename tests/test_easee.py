@@ -9,7 +9,7 @@ package = types.ModuleType("wattnav_easee_tests")
 package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/wattnav/providers")]
 sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
-    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot,
+    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot, retain_last_known,
     validate_sources, vehicle_entries,
 )
 
@@ -76,6 +76,29 @@ class EaseeTests(unittest.TestCase):
         current = self.snapshot()
         self.assertEqual(current.value("status", NOW), "awaiting_authorization")
         self.assertFalse(current.readings["status"].expired(NOW))
+
+    def test_latest_value_is_plannable_but_not_current_live_evidence(self):
+        self.states[SOURCES["status"]] = state("awaiting_start", age=30 * 24 * 60)
+        self.states[SOURCES["power_kw"]] = state("0", "kW", age=30 * 24 * 60)
+        snapshot = self.snapshot()
+        self.assertIsNone(snapshot.value("status", NOW))
+        self.assertEqual(snapshot.latest_value("status", NOW), "awaiting_start")
+        self.assertEqual(snapshot.latest_value("power_kw", NOW), 0)
+        self.assertEqual(snapshot.quality_for("power_kw", NOW), "stale")
+        self.assertEqual(snapshot.status_quality(NOW), "stale")
+        self.assertEqual(connection_assessment(snapshot, NOW, allow_status_only=True), "unknown")
+
+    def test_source_loss_retains_previous_value_with_original_age(self):
+        previous = self.snapshot()
+        self.states[SOURCES["status"]] = state("unavailable", age=0)
+        self.states[SOURCES["power_kw"]] = state("unavailable", "kW", age=0)
+        lost = read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW)
+        retained = retain_last_known(previous, lost)
+        self.assertEqual(retained.latest_value("status", NOW), "charging")
+        self.assertEqual(retained.latest_value("power_kw", NOW), 11)
+        self.assertEqual(retained.quality_for("power_kw", NOW), "stale")
+        self.assertEqual(retained.status_quality(NOW), "stale")
+        self.assertEqual(retained.readings["status"].observed_at, NOW)
 
     def test_paused_connected_and_disconnected(self):
         self.states[SOURCES["status"]] = state("awaiting_start")
@@ -213,7 +236,7 @@ class EaseeTests(unittest.TestCase):
         stale = self.snapshot()
         self.assertEqual(stale.status_quality(NOW), "stale")
         self.assertEqual(stale.readings["status"].value, "awaiting_authorization")
-        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "unavailable")
+        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "stale")
 
         self.states[SOURCES["online"]] = state("off")
         offline = self.snapshot()

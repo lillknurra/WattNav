@@ -232,13 +232,13 @@
       "easee_status": {
         "name": "Rapporterad laddboxstatus",
         "state": {
-          "awaiting_start": "Väntar på start",
+          "awaiting_start": "Väntar på laddstart",
           "charging": "Laddar",
-          "ready_to_charge": "Redo att ladda",
+          "ready_to_charge": "Ansluten, ej laddning",
           "completed": "Laddning klar",
           "awaiting_load_balancing": "Väntar på lastbalansering",
-          "awaiting_scheduled_start": "Väntar på schemalagd start",
-          "awaiting_smart_start": "Väntar på smart start",
+          "awaiting_scheduled_start": "Väntar på schemalagd laddning",
+          "awaiting_smart_start": "Väntar på smartstart",
           "paused_due_to_equalizer": "Pausad av Equalizer",
           "awaiting_authentication": "Väntar på autentisering",
           "awaiting_authorization": "Väntar på behörighet",
@@ -503,12 +503,12 @@
       },
       "planner_known": {
         "title": "Laddmål för känd bil",
-        "description": "Bekräfta anslutning och tilldelning. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Vid färskt uppmätt SOC kan målet gälla under samma observerade anslutning i högst 48 timmar. Ingen styrning.",
+        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Ingen styrning.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
           "departure": "Avresa, lokal tid (valfritt)",
           "required": "Obligatoriskt mål före avresa",
-          "confirm": "Jag bekräftar att tilldelad bil är ansluten och att uppgifterna är aktuella",
+          "confirm": "Jag bekräftar tilldelad bil och planeringsuppgifterna",
           "capacity_kwh": "Användbar batterikapacitet (kWh)",
           "efficiency_pct": "Antagen AC-laddverkningsgrad (%)",
           "target_pct": "Önskad batterinivå (%)",
@@ -517,12 +517,12 @@
       },
       "planner_guest": {
         "title": "Laddmål för okänd bil",
-        "description": "Bekräfta anslutning och tilldelning. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Vid färskt uppmätt SOC kan målet gälla under samma observerade anslutning i högst 48 timmar. Ingen styrning.",
+        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Ingen styrning.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
           "departure": "Avresa, lokal tid (valfritt)",
           "required": "Obligatoriskt mål före avresa",
-          "confirm": "Jag bekräftar att tilldelad bil är ansluten och att uppgifterna är aktuella",
+          "confirm": "Jag bekräftar tilldelad bil och planeringsuppgifterna",
           "guest_mode": "Typ av laddmål",
           "guest_amount": "Återstående energi (kWh) eller tid (h)"
         }

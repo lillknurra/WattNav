@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.26, experimentell prerelease)
+# WattNav-dashboard (v0.3.27, experimentell prerelease)
 
-WattNav 0.3.26 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.27 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -92,13 +92,15 @@ planen saknar tilldelade laddkvartar eller **Faktisk laddeffekt** visas som
 **Okänd** på grund av en gammal effektobservation. En status som har åldrats
 visas separat som **Senast rapporterat: …**; saknat tidigare statusvärde visas
 som **Status okänd**. En ny giltig statusrapport uppdaterar kortet automatiskt.
-Detta ändrar inte färskhetskraven för faktisk effekt eller planering. Ett
-uttryckligt fel, offline eller konstaterat källbortfall är fortfarande rött.
-En rapporterad urkoppling visas direkt som **Urkopplad**. Under **Byter fordon …** visas **Okänd** för
-anslutningen medan kortet väntar på bekräftelsen av bilbytet, om ingen
-urkoppling rapporteras. När anslutningsunderlaget faller bort eller signalerna
-motsäger varandra kan målet ligga kvar och vänta på aktuella Easee-värden. Se
-[reglerna för paus och återupptagning](ev-advisory-sv.md#easee-anslutning-och-paus).
+En äldre effekt- eller sessionsenergiobservation visas med **Senast
+rapporterat**; den får inte läsas som ett aktuellt värde. Senaste kända SOC kan
+fortfarande användas i simuleringen och kvaliteten visas separat. Tio minuter
+är gränsen för att kalla live-anslutning/status/effekt aktuell, inte en spärr
+mot att skapa en lokal simulering. Saknade eller ogiltiga data förblir okända.
+En rapporterad urkoppling visas som **Urkopplad** när observationen är aktuell;
+en gammal status ger inte bevis om anslutningen nu. Planen är fortfarande bara
+simulerad och inget laddkommando. Under **Byter fordon …** visas **Okänd** för
+anslutningen medan kortet väntar på bekräftelsen av bilbytet.
 **Ta bort mål** tar bara bort WattNavs lokala mål. Faktisk rapporterad
 laddning och simulerad plan hålls isär. Ingen fysisk start-, paus-, godkänn-
 eller stoppåtgärd finns.
@@ -274,7 +276,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.26: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.27: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

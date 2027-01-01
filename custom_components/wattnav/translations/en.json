@@ -232,13 +232,13 @@
       "easee_status": {
         "name": "Reported charger status",
         "state": {
-          "awaiting_start": "Awaiting start",
+          "awaiting_start": "Waiting to start charging",
           "charging": "Charging",
-          "ready_to_charge": "Ready to charge",
+          "ready_to_charge": "Connected, not charging",
           "completed": "Completed",
           "awaiting_load_balancing": "Awaiting load balancing",
-          "awaiting_scheduled_start": "Awaiting scheduled start",
-          "awaiting_smart_start": "Awaiting smart start",
+          "awaiting_scheduled_start": "Waiting for scheduled charging",
+          "awaiting_smart_start": "Waiting for smart start",
           "paused_due_to_equalizer": "Paused by Equalizer",
           "awaiting_authentication": "Awaiting authentication",
           "awaiting_authorization": "Awaiting authorization",
@@ -503,12 +503,12 @@
       },
       "planner_known": {
         "title": "Known vehicle goal",
-        "description": "Confirm connection and assignment. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. A fresh measured SOC can support the same observed connection for up to 48 hours. No control.",
+        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. No control.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
           "departure": "Departure, local time (optional)",
           "required": "Mandatory target before departure",
-          "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
+          "confirm": "I confirm the assigned vehicle and planning inputs",
           "capacity_kwh": "Usable battery capacity (kWh)",
           "efficiency_pct": "Assumed AC charging efficiency (%)",
           "target_pct": "Target battery level (%)",
@@ -517,12 +517,12 @@
       },
       "planner_guest": {
         "title": "Unknown vehicle goal",
-        "description": "Confirm connection and assignment. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. A fresh measured SOC can support the same observed connection for up to 48 hours. No control.",
+        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. No control.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
           "departure": "Departure, local time (optional)",
           "required": "Mandatory target before departure",
-          "confirm": "I confirm the assigned vehicle is connected and these inputs are current",
+          "confirm": "I confirm the assigned vehicle and planning inputs",
           "guest_mode": "Quantity type",
           "guest_amount": "Remaining energy (kWh) or duration (h)"
         }

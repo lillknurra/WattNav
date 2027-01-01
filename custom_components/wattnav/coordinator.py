@@ -35,7 +35,15 @@ class EnergyCoordinator(DataUpdateCoordinator[Snapshot]):
                 data = await self.reader.refresh()
         except ConsentRequiredError:
             self.update_interval = timedelta(minutes=30)
-            return Snapshot("consent_required")
+            previous = getattr(self, "data", None)
+            return Snapshot(
+                "consent_required",
+                readings=previous.readings if previous else {},
+                dataset_time=previous.dataset_time if previous else None,
+                checked_at=previous.checked_at if previous else None,
+                field_inventory=previous.field_inventory if previous else (),
+                field_inventory_truncated=(previous.field_inventory_truncated if previous else False),
+            )
         except AuthError:
             raise ConfigEntryAuthFailed("Volkswagen authentication failed") from None
         except (ApiError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError) as err:
@@ -60,6 +68,7 @@ class StellantisCoordinator(DataUpdateCoordinator[Snapshot]):
         super().__init__(hass, _LOGGER, name="wattnav_stellantis", config_entry=entry,
                          update_interval=timedelta(minutes=1))
         self.entry = entry
+        self._source_signature = None
         self.capabilities = observed_capabilities(entry.data.get("observed_telemetry", []), {})
 
     async def close(self):
@@ -67,13 +76,16 @@ class StellantisCoordinator(DataUpdateCoordinator[Snapshot]):
 
     async def _async_update_data(self):
         from homeassistant.helpers import entity_registry as er
-        from .providers.stellantis.model import read_snapshot
+        from .providers.stellantis.model import read_snapshot, retain_last_known_soc
 
         registry = er.async_get(self.hass)
         sources = effective_sources(self.entry)
         self.capabilities &= sources.keys()
         data = read_snapshot(sources, registry.async_get,
                              self.hass.states.get, self.entry.data["source_device"])
+        if getattr(self, "_source_signature", None) == sources:
+            data = retain_last_known_soc(getattr(self, "data", None), data)
+        self._source_signature = dict(sources)
         capabilities = observed_capabilities(self.capabilities, data.readings)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
@@ -89,6 +101,7 @@ class EaseeCoordinator(DataUpdateCoordinator):
         super().__init__(hass, _LOGGER, name="wattnav_easee", config_entry=entry,
                          update_interval=timedelta(seconds=30))
         self.entry = entry
+        self._source_signature = None
 
     async def close(self):
         pass
@@ -96,10 +109,18 @@ class EaseeCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         from homeassistant.helpers import entity_registry as er
         from .providers.easee.model import (
-            read_snapshot, remember_disconnection, remember_connection_interruption)
+            read_snapshot, remember_disconnection, remember_connection_interruption,
+            retain_last_known)
 
-        snapshot = read_snapshot(effective_sources(self.entry), er.async_get(self.hass).async_get,
+        sources = effective_sources(self.entry)
+        snapshot = read_snapshot(sources, er.async_get(self.hass).async_get,
                                  self.hass.states.get, self.entry.data["source_device"])
+        if getattr(self, "_source_signature", None) != sources:
+            previous = None
+            self._source_signature = dict(sources)
+        else:
+            previous = getattr(self, "data", None)
+        snapshot = retain_last_known(previous, snapshot)
         remember_disconnection(
             self.hass.data.setdefault("wattnav_easee_disconnect_observations", {}),
             self.entry.entry_id, snapshot)
