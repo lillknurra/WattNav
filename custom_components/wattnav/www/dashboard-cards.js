@@ -61,6 +61,7 @@ const TEXT = {
     retention: "Lagring",
     runtimeOnly: "Endast under aktuell HA-körning",
     reasonSourceMissing: "Den konfigurerade HA-källan saknas.",
+    reasonObserved: "Källan har en aktuell HA-observation.",
     reasonSourceUnavailable: "HA-källan rapporterar okänt eller otillgängligt tillstånd.",
     reasonSourceMismatch: "Källan matchar inte den konfigurerade Easee-laddboxen.",
     reasonInvalidTimestamp: "Källans observationstid är ogiltig.",
@@ -156,6 +157,7 @@ const TEXT = {
     retention: "Retention",
     runtimeOnly: "Retained only for the current HA runtime",
     reasonSourceMissing: "The configured HA source is missing.",
+    reasonObserved: "The source has a current HA observation.",
     reasonSourceUnavailable: "The HA source reports unknown or unavailable.",
     reasonSourceMismatch: "The source does not match the configured Easee charger.",
     reasonInvalidTimestamp: "The source observation timestamp is invalid.",
@@ -1332,7 +1334,8 @@ class WattNavLastvaktCard extends WattNavCard {
 class WattNavDiagnosticsCard extends WattNavCard {
   diagnosticReason(value) {
     const keys = {
-      source_missing: "reasonSourceMissing", source_unavailable: "reasonSourceUnavailable",
+      source_missing: "reasonSourceMissing", observed: "reasonObserved",
+      source_unavailable: "reasonSourceUnavailable",
       unavailable: "reasonSourceUnavailable", unknown: "reasonSourceUnavailable",
       source_mismatch: "reasonSourceMismatch", invalid_timestamp: "reasonInvalidTimestamp",
       invalid_value_or_unit: "reasonInvalidValue", stale: "reasonStale",

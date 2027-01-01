@@ -257,6 +257,8 @@ test("explains Easee connection transitions only in Diagnostics", async ({ page 
   await expect(diagnostics).toContainText("Anslutningsdiagnostik");
   await expect(diagnostics).toContainText("HA-källan rapporterar okänt eller otillgängligt tillstånd.");
   await expect(diagnostics).toContainText("sensor.easee_test_status");
+  await expect(diagnostics).toContainText("pilot: Källan har en aktuell HA-observation.");
+  await expect(diagnostics).not.toContainText("pilot: Orsaken kan inte fastställas från aktuella källor.");
   await expect(diagnostics).toContainText("Inkopplad");
   await expect(diagnostics).toContainText("Senaste övergång");
   await expect(diagnostics).toContainText("Endast under aktuell HA-körning");
