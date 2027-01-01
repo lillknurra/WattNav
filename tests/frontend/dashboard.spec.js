@@ -225,6 +225,44 @@ test("keeps stale values simple on the default view and exposes source evidence 
   expect(chargerText).not.toContain("Senast rapporterat");
 });
 
+test("explains Easee connection transitions only in Diagnostics", async ({ page }) => {
+  const diagnostics = page.locator("wattnav-diagnostics-card");
+  const charger = page.locator("wattnav-charger-card").nth(3);
+  await page.evaluate(() => {
+    const entity = "sensor.fixture_connection_diagnosis";
+    const state = {
+      entity_id: entity,
+      state: "unknown",
+      attributes: {
+        reason: "source_unavailable",
+        charger_status: null,
+        source_entities: { status: "sensor.easee_test_status", pilot: "sensor.easee_test_pilot" },
+        source_reasons: { status: "source_unavailable", pilot: "observed" },
+        source_observed_at: { status: "2027-03-27T23:40:00Z", pilot: "2027-03-27T23:41:00Z" },
+        last_transition: {
+          from_state: "connected", to_state: "unknown", reason: "source_unavailable",
+          changed_at: "2027-03-27T23:42:00Z", previous_status: "awaiting_start", current_status: null,
+        },
+        retention: "runtime_only",
+      },
+    };
+    const card = document.querySelector("wattnav-diagnostics-card");
+    card.setConfig({ ...card._config, items: [...card._config.items,
+      { entity, name: "Laddbox · Anslutningsdiagnostik", group: "boxes" }] });
+    window.hass = { ...window.hass, states: { ...window.hass.states, [entity]: state },
+      entities: { ...window.hass.entities, [entity]: { platform: "wattnav" } } };
+    card.hass = window.hass;
+    card.shadowRoot.querySelectorAll("details").forEach((details) => { details.open = true; });
+  });
+  await expect(diagnostics).toContainText("Anslutningsdiagnostik");
+  await expect(diagnostics).toContainText("HA-källan rapporterar okänt eller otillgängligt tillstånd.");
+  await expect(diagnostics).toContainText("sensor.easee_test_status");
+  await expect(diagnostics).toContainText("Inkopplad");
+  await expect(diagnostics).toContainText("Senaste övergång");
+  await expect(diagnostics).toContainText("Endast under aktuell HA-körning");
+  await expect(charger).not.toContainText("HA-källan rapporterar");
+});
+
 test("keeps two connected chargers readable when only their Easee status and pilot age", async ({ page }) => {
   const configs = await page.evaluate(() => [window.chargerConfig[3], window.chargerConfig[5]]);
   const cards = page.locator("wattnav-charger-card");

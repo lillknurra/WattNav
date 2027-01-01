@@ -9,8 +9,9 @@ package = types.ModuleType("wattnav_easee_tests")
 package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/wattnav/providers")]
 sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
-    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot,
-    remember_connection_interruption, retain_last_known, validate_sources, vehicle_entries,
+    SOURCE_KEYS, assignment_state, connection_assessment, connection_diagnosis,
+    connection_transition, read_snapshot, remember_connection_interruption,
+    retain_last_known, validate_sources, vehicle_entries,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -39,6 +40,71 @@ class EaseeTests(unittest.TestCase):
 
     def snapshot(self, sources=SOURCES):
         return read_snapshot(sources, self.records.get, self.states.get, "charger", NOW)
+
+    def test_connection_diagnosis_tracks_loss_recovery_and_explicit_disconnect(self):
+        connected_snapshot = self.snapshot()
+        connected = connection_diagnosis(connected_snapshot, NOW)
+        self.assertEqual(connected["state"], "connected")
+        self.assertEqual(connected["reason"], "connection_confirmed")
+        initial = connection_transition(None, connected, NOW)
+        self.assertEqual(initial["from_state"], "not_observed")
+        self.assertEqual(initial["to_state"], "connected")
+
+        self.states[SOURCES["status"]] = state("unavailable")
+        unavailable = retain_last_known(connected_snapshot, self.snapshot())
+        lost = connection_diagnosis(unavailable, NOW)
+        self.assertEqual(lost["state"], "unknown")
+        self.assertEqual(lost["reason"], "source_unavailable")
+        self.assertEqual(lost["source_reasons"]["status"], "source_unavailable")
+        self.assertIn("status", lost["source_observed_at"])
+        transition = connection_transition(connected, lost, NOW + timedelta(seconds=30))
+        self.assertEqual((transition["from_state"], transition["to_state"]),
+                         ("connected", "unknown"))
+        self.assertEqual(transition["reason"], "source_unavailable")
+
+        self.states[SOURCES["status"]] = state("awaiting_start")
+        recovered = connection_diagnosis(self.snapshot(), NOW)
+        self.assertEqual(recovered["state"], "connected")
+        self.assertEqual(recovered["reason"], "charger_waiting")
+        recovery = connection_transition(lost, recovered, NOW + timedelta(minutes=1))
+        self.assertEqual((recovery["from_state"], recovery["to_state"]),
+                         ("unknown", "connected"))
+        remapped = {**recovered, "source_entities": {"status": "sensor.other_status"}}
+        previous_mapping = {**recovered, "source_entities": {"status": "sensor.old_status"}}
+        source_change = connection_transition(previous_mapping, remapped, NOW + timedelta(minutes=2))
+        self.assertTrue(source_change["source_changed"])
+        self.assertEqual(source_change["source_entities"]["status"], "sensor.other_status")
+
+        self.states[SOURCES["status"]] = state("disconnected")
+        self.states[SOURCES["pilot"]] = state("a")
+        disconnected = connection_diagnosis(self.snapshot(), NOW)
+        self.assertEqual(disconnected["state"], "disconnected")
+        self.assertEqual(disconnected["reason"], "explicit_disconnect")
+
+    def test_connection_diagnosis_identifies_source_mismatch_without_old_value(self):
+        status_record = self.records[SOURCES["status"]]
+        status_record.device_id = "another-charger"
+        diagnosis = connection_diagnosis(self.snapshot(), NOW)
+        self.assertEqual(diagnosis["state"], "unknown")
+        self.assertEqual(diagnosis["reason"], "source_mismatch")
+        self.assertIsNone(diagnosis["charger_status"])
+
+    def test_connection_diagnosis_distinguishes_missing_unavailable_and_stale(self):
+        status_id = SOURCES["status"]
+        record = self.records.pop(status_id)
+        missing_snapshot = read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW)
+        missing = connection_diagnosis(missing_snapshot, NOW)
+        self.assertEqual(missing["reason"], "source_missing")
+
+        self.records[status_id] = record
+        self.states[status_id] = state("unknown")
+        unavailable = connection_diagnosis(self.snapshot(), NOW)
+        self.assertEqual(unavailable["reason"], "source_unavailable")
+
+        self.states[status_id] = state("awaiting_start", age=11)
+        stale = connection_diagnosis(self.snapshot(), NOW)
+        self.assertEqual(stale["reason"], "stale")
+        self.assertEqual(stale["state"], "unknown")
 
     def test_validate_one_device_and_semantic_keys(self):
         self.assertEqual(validate_sources(SOURCES, self.records.get), "charger")

@@ -109,8 +109,8 @@ class EaseeCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         from homeassistant.helpers import entity_registry as er
         from .providers.easee.model import (
-            read_snapshot, remember_disconnection, remember_connection_interruption,
-            retain_last_known)
+            connection_diagnosis, connection_transition, read_snapshot,
+            remember_disconnection, remember_connection_interruption, retain_last_known)
 
         sources = effective_sources(self.entry)
         snapshot = read_snapshot(sources, er.async_get(self.hass).async_get,
@@ -121,6 +121,15 @@ class EaseeCoordinator(DataUpdateCoordinator):
         else:
             previous = getattr(self, "data", None)
         snapshot = retain_last_known(previous, snapshot)
+        diagnosis = connection_diagnosis(snapshot, snapshot.checked_at)
+        diagnosis["source_entities"] = {
+            key: sources[key] for key in ("status", "pilot", "online") if sources.get(key)
+        }
+        prior_diagnosis = getattr(self, "connection_diagnosis", None)
+        transition = connection_transition(prior_diagnosis, diagnosis, snapshot.checked_at)
+        if transition is not None:
+            self.connection_transition = transition
+        self.connection_diagnosis = diagnosis
         remember_disconnection(
             self.hass.data.setdefault("wattnav_easee_disconnect_observations", {}),
             self.entry.entry_id, snapshot)

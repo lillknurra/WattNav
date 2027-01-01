@@ -284,6 +284,14 @@
           "offline": "Offline"
         }
       },
+      "easee_connection_diagnosis": {
+        "name": "Connection diagnosis",
+        "state": {
+          "connected": "Connection confirmed",
+          "disconnected": "Disconnected",
+          "unknown": "Connection unknown"
+        }
+      },
       "easee_equalizer_limit_a": {
         "name": "Reported charger Equalizer limit"
       },

@@ -54,6 +54,26 @@ const TEXT = {
     chartDescription: "Grafen visar en simulering, inte faktisk laddeffekt, Lastvaktens lediga kapacitet eller laddkommandon. Tidszon:",
     details: "Kvartstabell", source: "Källa", measured: "Källans mättid", observed: "HA-observation",
     checked: "Senaste källkontroll", priceRange: "Prisintervall", diagnostics: "Diagnostik",
+    sourceEntities: "Konfigurerade HA-källor", sourceReasons: "Källorsaker", sourceObservationTimes: "Källornas HA-observationer",
+    lastTransition: "Senaste övergång", fromState: "Från", toState: "Till",
+    transitionTime: "Övergångstid", previousStatus: "Föregående laddboxstatus",
+    currentStatus: "Aktuell laddboxstatus", diagnosisReason: "Bedömningsorsak",
+    retention: "Lagring",
+    runtimeOnly: "Endast under aktuell HA-körning",
+    reasonSourceMissing: "Den konfigurerade HA-källan saknas.",
+    reasonSourceUnavailable: "HA-källan rapporterar okänt eller otillgängligt tillstånd.",
+    reasonSourceMismatch: "Källan matchar inte den konfigurerade Easee-laddboxen.",
+    reasonInvalidTimestamp: "Källans observationstid är ogiltig.",
+    reasonInvalidValue: "Källvärdet eller dess enhet kan inte användas.",
+    reasonStale: "Senaste observationen är äldre än aktuellgränsen.",
+    reasonExplicitDisconnect: "En aktuell källa rapporterar frånkoppling.",
+    reasonChargerOffline: "Laddboxen rapporterar offline; fysisk anslutning är okänd.",
+    reasonConnectionConfirmed: "Aktuella status- och anslutningsdata bekräftar anslutning.",
+    reasonChargerWaiting: "Bilen är ansluten; laddboxstatusen anger vänteläge.",
+    reasonInsufficientEvidence: "Tillgängliga aktuella källor räcker inte för att bekräfta anslutning.",
+    reasonSnapshotMissing: "Ingen Easee-observation har ännu lästs.",
+    reasonSourceChanged: "Den konfigurerade källan ändrades.",
+    reasonUnknown: "Orsaken kan inte fastställas från aktuella källor.",
     manualAssignment: "Tilldelningen är manuell – inte fysisk identifiering av bilen.",
     connectionMissing: "Fysisk anslutning är inte bekräftad", connectionNeedsConfirm: "Anslutningen behöver bekräftas igen",
     connectionPaused: "Laddmålet finns kvar och väntar på aktuella Easee-värden",
@@ -129,6 +149,26 @@ const TEXT = {
     chartDescription: "This chart is a simulation, not actual charging power, available capacity from the load monitor, or charging commands. Time zone:",
     details: "Quarter table", source: "Source", measured: "Source measurement time", observed: "HA observation",
     checked: "Latest source check", priceRange: "Price range", diagnostics: "Diagnostics",
+    sourceEntities: "Configured HA sources", sourceReasons: "Source reasons", sourceObservationTimes: "HA source observations",
+    lastTransition: "Latest transition", fromState: "From", toState: "To",
+    transitionTime: "Transition time", previousStatus: "Previous charger status",
+    currentStatus: "Current charger status", diagnosisReason: "Assessment reason",
+    retention: "Retention",
+    runtimeOnly: "Retained only for the current HA runtime",
+    reasonSourceMissing: "The configured HA source is missing.",
+    reasonSourceUnavailable: "The HA source reports unknown or unavailable.",
+    reasonSourceMismatch: "The source does not match the configured Easee charger.",
+    reasonInvalidTimestamp: "The source observation timestamp is invalid.",
+    reasonInvalidValue: "The source value or its unit cannot be used.",
+    reasonStale: "The latest observation is older than the current-data threshold.",
+    reasonExplicitDisconnect: "A current source reports a disconnection.",
+    reasonChargerOffline: "The charger reports offline; physical connection is unknown.",
+    reasonConnectionConfirmed: "Current status and connection data confirm a connection.",
+    reasonChargerWaiting: "The vehicle is connected; charger status reports a waiting state.",
+    reasonInsufficientEvidence: "Available current sources are insufficient to confirm a connection.",
+    reasonSnapshotMissing: "No Easee observation has been read yet.",
+    reasonSourceChanged: "The configured source changed.",
+    reasonUnknown: "The cause cannot be established from current sources.",
     manualAssignment: "Assignment is manual—not physical vehicle identification.",
     connectionMissing: "Physical connection is not confirmed", connectionNeedsConfirm: "Connection needs confirmation again",
     connectionPaused: "The charge goal is retained and waiting for current Easee values",
@@ -1290,6 +1330,56 @@ class WattNavLastvaktCard extends WattNavCard {
 }
 
 class WattNavDiagnosticsCard extends WattNavCard {
+  diagnosticReason(value) {
+    const keys = {
+      source_missing: "reasonSourceMissing", source_unavailable: "reasonSourceUnavailable",
+      unavailable: "reasonSourceUnavailable", unknown: "reasonSourceUnavailable",
+      source_mismatch: "reasonSourceMismatch", invalid_timestamp: "reasonInvalidTimestamp",
+      invalid_value_or_unit: "reasonInvalidValue", stale: "reasonStale",
+      explicit_disconnect: "reasonExplicitDisconnect", charger_offline: "reasonChargerOffline",
+      connection_confirmed: "reasonConnectionConfirmed", charger_waiting: "reasonChargerWaiting",
+      insufficient_connection_evidence: "reasonInsufficientEvidence",
+      snapshot_missing: "reasonSnapshotMissing",
+      source_changed: "reasonSourceChanged",
+    };
+    return keys[value] ? this.t(keys[value]) : this.t("reasonUnknown");
+  }
+
+  diagnosticState(value) {
+    const keys = { connected: "plugged", disconnected: "unplugged", unknown: "unknown", not_observed: "missing" };
+    return keys[value] ? this.t(keys[value]) : this.diagnosticQuality(value);
+  }
+
+  diagnosticAttributeLabel(key) {
+    const labels = {
+      reason: "diagnosisReason", source_entities: "sourceEntities", source_reasons: "sourceReasons",
+      source_observed_at: "sourceObservationTimes", last_transition: "lastTransition",
+      from_state: "fromState", to_state: "toState", changed_at: "transitionTime",
+      previous_status: "previousStatus", current_status: "currentStatus",
+      retention: "retention",
+    };
+    return labels[key] ? this.t(labels[key]) : key;
+  }
+
+  diagnosticAttributeValue(key, value) {
+    if (key === "reason") return this.diagnosticReason(value);
+    if (key === "retention" && value === "runtime_only") return this.t("runtimeOnly");
+    if (["charger_status", "previous_status", "current_status"].includes(key)) return this.diagnosticQuality(value);
+    if (["source_entities", "source_reasons"].includes(key) && value && typeof value === "object") {
+      return Object.entries(value).map(([source, detail]) => `${source}: ${key === "source_reasons" ? this.diagnosticReason(detail) : detail}`).map(escapeText).join(" · ");
+    }
+    if (key === "source_observed_at" && value && typeof value === "object") {
+      return Object.entries(value).map(([source, time]) => `${source}: ${localDate(time, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")}`).join(" · ");
+    }
+    if (key === "last_transition" && value && typeof value === "object") {
+      const sourceChange = value.source_changed ? ` · ${this.t("reasonSourceChanged")}` : "";
+      return `${this.diagnosticState(value.from_state)} → ${this.diagnosticState(value.to_state)} · ${this.diagnosticReason(value.reason)}${sourceChange} · ${localDate(value.changed_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")}`;
+    }
+    if (["from_state", "to_state"].includes(key)) return this.diagnosticState(value);
+    if (["changed_at"].includes(key)) return localDate(value, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown");
+    return escapeText(typeof value === "object" ? JSON.stringify(value) : value);
+  }
+
   render() {
     if (!this.shadowRoot || !this._hass) return;
     const items = this._config.items || [];
@@ -1311,7 +1401,7 @@ class WattNavDiagnosticsCard extends WattNavCard {
       ].filter(([, value]) => value && value !== state?.state).map(([label, value]) => `<span class="tiny muted">${this.t(label === "measured_at" ? "measured" : label)}: ${escapeText(localDate(value, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}</span>`).join("");
       const priceBasis = attrs.price_basis === "marginal_buy" ? this.t("basisBuy") : attrs.price_basis === "spot_only" ? this.t("basisSpot") : this.t("unknown");
       const price = item.plan && attrs.price_summary ? `<span class="tiny muted">${this.t("priceRange")}: ${attrs.price_summary.spot_min_sek_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(attrs.price_summary.spot_min_sek_kwh) * 100)}–${this.formatNumber(Number(attrs.price_summary.spot_max_sek_kwh) * 100)} öre/kWh`} · ${escapeText(priceBasis)}</span>` : "";
-      const details = state ? `<details><summary>${this.t("technicalDetails")}</summary><div class="table-wrap"><table><tbody><tr><th>${this.t("source")}</th><td>${escapeText(item.entity)}</td></tr><tr><th>${this.t("status")}</th><td>${escapeText(this.diagnosticQuality(state.state))}</td></tr>${Object.entries(attrs).filter(([key]) => !item.plan || !["timeline", "goal_summary", "goals"].includes(key)).map(([key, value]) => `<tr><th>${escapeText(key)}</th><td>${escapeText(typeof value === "object" ? JSON.stringify(value) : value)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+      const details = state ? `<details><summary>${this.t("technicalDetails")}</summary><div class="table-wrap"><table><tbody><tr><th>${this.t("source")}</th><td>${escapeText(item.entity)}</td></tr><tr><th>${this.t("status")}</th><td>${escapeText(this.diagnosticQuality(state.state))}</td></tr>${Object.entries(attrs).filter(([key]) => !item.plan || !["timeline", "goal_summary", "goals"].includes(key)).map(([key, value]) => `<tr><th>${escapeText(this.diagnosticAttributeLabel(key))}</th><td>${this.diagnosticAttributeValue(key, value)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
       return `<div class="metric"><span class="muted tiny">${escapeText(item.name || this.t("source"))}</span><strong>${escapeText(this.diagnosticQuality(quality))}</strong>${dates}${price}${details}</div>`;
       }).join("");
       const label = groupLabels[group] || "groupBoxes";

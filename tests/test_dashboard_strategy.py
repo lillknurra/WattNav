@@ -151,6 +151,7 @@ def registry_for_entries(module, entries):
                 ("select", f"{item.entry_id}_guest_mode_control", "guest_mode"),
                 ("sensor", f"{item.unique_id}_assignment", "assignment_status"),
                 ("sensor", f"{item.unique_id}_status", "charger_status"),
+                ("sensor", f"{item.unique_id}_connection_diagnosis", "connection_diagnosis"),
                 ("sensor", f"{item.unique_id}_power_kw", "charger_power"),
                 ("sensor", f"{item.unique_id}_assigned_vehicle_soc", "assigned_soc"),
                 ("binary_sensor", f"{item.unique_id}_plugged", "connected"),
@@ -284,12 +285,17 @@ class DashboardStrategyTests(unittest.TestCase):
         self.assertIn("Senaste planberäkning", [item["name"] for item in result["diagnostics"]])
         self.assertIn("Import", [item["name"] for item in result["diagnostics"]])
         self.assertIn("Faktisk laddeffekt", [item["name"] for item in result["chargers"][0]["diagnostics"]])
+        self.assertIn("Anslutningsdiagnostik", [item["name"] for item in result["chargers"][0]["diagnostics"]])
 
     def test_frontend_strategy_is_packaged_and_uses_native_registration(self):
         integration = ROOT / "custom_components/wattnav"
         source = (integration / "www/dashboard-strategy.js").read_text()
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
-        self.assertEqual(manifest["version"], "0.3.30")
+        self.assertEqual(manifest["version"], "0.3.31")
+        changelog = (ROOT / "CHANGELOG.md").read_text()
+        release_notes = (ROOT / "docs/release-notes-v0.3.31.md").read_text()
+        self.assertIn("## 0.3.31 - 2027-01-01 (experimental prerelease)", changelog)
+        self.assertIn("# WattNav 0.3.31 (experimental prerelease)", release_notes)
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))
         self.assertTrue((integration / "dashboard_generator.py").is_file())
         services = (integration / "services.yaml").read_text()
@@ -301,7 +307,7 @@ class DashboardStrategyTests(unittest.TestCase):
         self.assertIn('registryDependencies = ["entities"]', source)
         self.assertIn('wattnav:compass', source)
         self.assertIn('window.customIconsets.wattnav', source)
-        self.assertIn('import "./dashboard-cards.js?v=0.3.30"', source)
+        self.assertIn('import "./dashboard-cards.js?v=0.3.31"', source)
         self.assertIn('type: "wattnav/dashboard/config"', source)
         cards = (integration / "www/dashboard-cards.js").read_text()
         for tag in ("wattnav-overview-card", "wattnav-charger-card", "wattnav-planner-card",
