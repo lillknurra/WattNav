@@ -6,7 +6,7 @@ const TEXT = {
     powerExplanation: "Värdet är en observation från den valda effektentiteten, inte ett laddmål.",
     sessionExplanation: "Rapporterad sessionsenergi från laddboxen, inte planerad energi.",
     explanation: "Förklaring", phaseScaleValue: "Skala 25 A",
-    lastReported: "Senast rapporterat", statusUnknown: "Status okänd",
+    statusUnknown: "Status okänd",
     current: "Rapporterad laddström", session: "Sessionsenergi", battery: "Batteri",
     target: "Mål", strategy: "Strategi", deadline: "Klar senast", confirm: "Bekräfta laddmål",
     chooseTime: "Välj tid", openTimePicker: "Öppna tidsväljaren", hour: "Timme", minute: "Minut",
@@ -27,15 +27,10 @@ const TEXT = {
     authenticating: "Väntar på autentisering", deauthorizing: "Avslutar behörighet",
     starting: "Startar laddning", stopping: "Avslutar laddning", searching: "Söker huvudenhet",
     waiting: "Väntar", ready: "Ansluten, ej laddning",
-    achieved: "Rapporterad SOC har nått eller passerat målet",
-    achievedTrusted: "Målet uppnått enligt tillförlitlig SOC",
-    noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC",
-    achievedUnverified: "Rapporterad SOC över målet – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
-    previousSatisfiedUnverified: "Senaste planen visade inget behov; aktuell SOC är inte verifierad",
-    socLatest: "Planen använder senast rapporterad SOC (inte färskt uppmätt)",
-    socMeasured: "Planen använder färskt uppmätt SOC",
-    socManual: "Planen använder manuellt uppskattad SOC",
-    socReportedAt: "Rapporterad/observerad",
+    achievedTrusted: "Målet uppnått",
+    noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov",
+    achievedUnverified: "Målet verkar uppnått – ej verifierat", guestSatisfied: "Gästbilens energimål uppnått i simuleringen",
+    previousSatisfiedUnverified: "Ingen ytterligare beräknad laddning behövs – ej verifierat",
     assignmentNeedsConfirm: "Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.",
     assignmentPending: "Byter fordon … fordonsdata visas när tilldelningen har bekräftats.",
     goalErrorMissingAssignment: "Kontrollera fordonstilldelningen och bekräfta igen.", goalErrorAssignmentChanged: "Biltilldelningen ändrades. Bekräfta igen.", goalErrorNotConnected: "Anslut bilen innan du bekräftar laddmålet.", goalErrorConnectionUnknown: "Bilens anslutning kunde inte verifieras.", goalErrorSourceUnavailable: "Nödvändiga fordons- eller ladddata saknas.", goalErrorCapacity: "Ange användbar batterikapacitet i fordonsprofilen.", goalErrorSoc: "Ange eller verifiera bilens laddnivå.", goalErrorDeadline: "Välj en giltig sluttid inom de närmaste 24 timmarna. Tvetydiga eller ogiltiga tider vid sommartidsbyte godtas inte.", goalErrorInvalid: "Kontrollera laddmålets värden.", goalErrorPermission: "Behörighet för åtgärden saknas.", goalErrorService: "Den lokala WattNav-åtgärden kunde inte genomföras.",
@@ -52,9 +47,7 @@ const TEXT = {
     efficiency: "AC-laddverkningsgrad", manualSoc: "Manuellt bekräftad SOC",
     chargerLimit: "Laddboxens simuleringsgräns", capWarning: "100 kW är en simuleringsgräns, inte en uppgift om fysisk kapacitet.",
     load: "Lastvakt", phases: "Fasströmmar", reportedLimit: "Rapporterad max kontinuerlig ström",
-    export: "Export", importPower: "Import", qualityLabel: "Källkvalitet", timeline: "Simulerad laddplan och kvartpriser",
-    loadTiming: "Värdena kommer från separata HA-entiteter och kan ha olika rapporteringstider. Källtid visas när sensorn tillhandahåller den; värdena är inte garanterat samtidiga.",
-    observedAt: "Senast observerad", observationTimeUnavailable: "Källtid saknas", observationTimeInvalid: "Ogiltig källtid",
+    export: "Export", importPower: "Import", timeline: "Simulerad laddplan och kvartpriser",
     basisSpot: "Spotpris", basisBuy: "Marginalt inköpspris", price: "Pris (öre/kWh)",
     unavailable: "Lucka · pris ej tillgängligt", quarter: "Kvart", energy: "Planerad energi",
     chartLegend: "Teckenförklaring", chartPrice: "Stapelhöjd = pris per 15 min (öre/kWh)", chartPlanned: "Fordonsrader = simulerade laddkvartar", chartGap: "Streck = pris saknas",
@@ -76,7 +69,7 @@ const TEXT = {
     invalidValue: "Värdet är tomt eller utanför entitetens tillåtna intervall.", actionFailed: "Home Assistant kunde inte bekräfta WattNav-åtgärden.",
     partialPlan: "Delvis planerat", remaining: "Återstår oplanerat", lastPlanned: "Sista planerade laddperiod",
     noAllocation: "Ingen laddperiod kunde planeras", noNeed: "Målet kräver ingen ytterligare energi",
-    noNeedReported: "Ingen ytterligare laddning ingår utifrån senast rapporterad SOC",
+    noNeedReported: "Inget ytterligare beräknat laddbehov",
     priceBasis: "Spotpris exklusive moms", siteLimit: "Gemensam simulerad gräns",
     completedPlan: "Komplett simulerad plan", timeZone: "Europe/Stockholm",
   },
@@ -85,7 +78,7 @@ const TEXT = {
     powerExplanation: "This is an observation from the selected power entity, not a charging target.",
     sessionExplanation: "Session energy reported by the charger, not planned energy.",
     explanation: "Explanation", phaseScaleValue: "25 A scale",
-    lastReported: "Last reported", statusUnknown: "Status unknown",
+    statusUnknown: "Status unknown",
     current: "Reported charging current", session: "Session energy", battery: "Battery",
     target: "Target", strategy: "Strategy", deadline: "Ready by", confirm: "Confirm charge goal",
     chooseTime: "Choose a time", openTimePicker: "Open time picker", hour: "Hour", minute: "Minute",
@@ -106,15 +99,10 @@ const TEXT = {
     authenticating: "Waiting for authentication", deauthorizing: "Finishing authorization",
     starting: "Starting charging", stopping: "Stopping charging", searching: "Searching for master charger",
     waiting: "Waiting", ready: "Connected, not charging",
-    achieved: "Reported SOC has reached or exceeded the target",
-    achievedTrusted: "Target reached according to reliable SOC",
-    noFurtherNeed: "No additional calculated charging need", noNeedManual: "No further calculated charging need according to manually entered SOC",
-    achievedUnverified: "Reported SOC is at or above target — not verified", guestSatisfied: "Guest energy goal met in simulation",
-    previousSatisfiedUnverified: "Last plan showed no need; current SOC is unverified",
-    socLatest: "Plan uses latest reported SOC (not freshly measured)",
-    socMeasured: "Plan uses freshly measured SOC",
-    socManual: "Plan uses manually estimated SOC",
-    socReportedAt: "Reported/observed",
+    achievedTrusted: "Goal met",
+    noFurtherNeed: "No additional calculated charging need", noNeedManual: "No additional calculated charging need",
+    achievedUnverified: "Goal appears met — not verified", guestSatisfied: "Guest energy goal met in simulation",
+    previousSatisfiedUnverified: "No additional charging is planned — not verified",
     assignmentNeedsConfirm: "Vehicle assignment changed. The charge goal needs confirmation again.",
     assignmentPending: "Changing vehicle … vehicle data will appear when the assignment is confirmed.",
     goalErrorMissingAssignment: "Check the vehicle assignment and confirm again.", goalErrorAssignmentChanged: "The vehicle assignment changed. Confirm again.", goalErrorNotConnected: "Connect the vehicle before confirming the charging target.", goalErrorConnectionUnknown: "The vehicle connection could not be verified.", goalErrorSourceUnavailable: "Required vehicle or charger data is unavailable.", goalErrorCapacity: "Enter usable battery capacity in the vehicle profile.", goalErrorSoc: "Enter or verify the vehicle charge level.", goalErrorDeadline: "Choose a valid finish time within the next 24 hours. Ambiguous or nonexistent daylight-saving times are rejected.", goalErrorInvalid: "Check the charging goal values.", goalErrorPermission: "Permission for this action is missing.", goalErrorService: "The local WattNav action could not be completed.",
@@ -131,9 +119,7 @@ const TEXT = {
     efficiency: "AC charging efficiency", manualSoc: "Manually confirmed SOC",
     chargerLimit: "Charger simulation limit", capWarning: "100 kW is a simulation limit, not a physical-capacity claim.",
     load: "Load monitor", phases: "Phase currents", reportedLimit: "Reported maximum continuous current",
-    export: "Export", importPower: "Import", qualityLabel: "Source quality", timeline: "Simulated charging plan and quarter prices",
-    loadTiming: "Values come from separate HA entities and may have different report times. Source time is shown when the sensor provides it; the values are not guaranteed to be simultaneous.",
-    observedAt: "Last observed", observationTimeUnavailable: "Source time unavailable", observationTimeInvalid: "Invalid source time",
+    export: "Export", importPower: "Import", timeline: "Simulated charging plan and quarter prices",
     basisSpot: "Spot price", basisBuy: "Marginal buy price", price: "Price (öre/kWh)",
     unavailable: "Gap · price unavailable", quarter: "Quarter", energy: "Planned energy",
     chartLegend: "Chart legend", chartPrice: "Bar height = price per 15 min (öre/kWh)", chartPlanned: "Vehicle lanes = simulated charging quarters", chartGap: "Dashed line = price missing",
@@ -155,7 +141,7 @@ const TEXT = {
     invalidValue: "Value is empty or outside the entity's allowed range.", actionFailed: "Home Assistant could not confirm the WattNav action.",
     partialPlan: "Partially planned", remaining: "Unplanned remaining", lastPlanned: "Last planned charging period",
     noAllocation: "No charging period could be planned", noNeed: "The goal needs no additional energy",
-    noNeedReported: "No additional charging is included based on the latest reported SOC",
+    noNeedReported: "No additional charging is included",
     priceBasis: "Spot price excluding VAT", siteLimit: "Shared simulated limit",
     completedPlan: "Complete simulated plan", timeZone: "Europe/Stockholm",
   },
@@ -323,19 +309,6 @@ class WattNavCard extends HTMLElement {
   }
 
   state(entity) { return entity ? this._hass?.states?.[entity] : null; }
-
-  observationTime(entity) {
-    const attributes = this.state(entity)?.attributes || {};
-    const observedAt = attributes.ha_observed_at || attributes.observed_at;
-    if (!observedAt) return null;
-    return localDate(observedAt, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" })
-      || this.t("observationTimeInvalid");
-  }
-
-  observationContext(entity) {
-    const observedAt = this.observationTime(entity);
-    return observedAt ? `${this.t("observedAt")}: ${observedAt}` : this.t("observationTimeUnavailable");
-  }
 
   dependenciesSnapshot() {
     const entities = new Set();
@@ -905,26 +878,19 @@ class WattNavOverviewCard extends WattNavCard {
       const current = numeric(this.state(entity));
       const width = phaseBarWidth(current);
       const scale = ` / ${PHASE_DISPLAY_SCALE_A} A`;
-      const context = this.observationContext(entity);
-      const descriptionId = `overview-phase-${label.toLowerCase()}-description`;
-      return `<div class="phase"><span class="phase-label">${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}${scale}"><i style="width:${width}%"></i></div><strong aria-describedby="${descriptionId}">${escapeText(this.value(entity, 1))}</strong>${this.helpTooltip(context, descriptionId)}</div>`;
+      return `<div class="phase"><span class="phase-label">${label}</span><div class="track" role="img" aria-label="${label}: ${escapeText(this.value(entity, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(entity, 1))}</strong></div>`;
     }).join("");
-    const sourceQuality = load.source_quality ? this.state(load.source_quality)?.state : null;
     const loadMetrics = loadRows.map(([label, entity, precision]) => {
-      const descriptionId = `overview-${label}-description`;
-      const context = `${this.t(label)} · ${this.observationContext(entity)}`;
-      return `<span class="load-metric"><span class="metric-label">${this.t(label)}</span><b aria-describedby="${descriptionId}">${escapeText(this.value(entity, precision))}</b>${this.helpTooltip(context, descriptionId)}</span>`;
+      return `<span class="load-metric"><span class="metric-label">${this.t(label)}</span><b>${escapeText(this.value(entity, precision))}</b></span>`;
     }).join("");
-    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><div class="row"><strong class="title">${this.t("load")}</strong>${this.helpTooltip(this.t("loadTiming"), "overview-load-timing-description")}</div>${phaseRows.length ? `<div class="phase-heading"><h3 class="subhead">${this.t("phases")}</h3><span class="tiny muted">${this.t("phaseScaleValue")}${this.helpTooltip(this.t("phaseScale"), "overview-phase-scale-description")}</span></div>` : ""}${phaseSummary}<div class="load-metrics">${loadMetrics}${load.max_current_a ? `<span class="load-metric"><span class="metric-label">${this.t("reportedLimit")}</span><b>${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}${load.source_quality ? `<span class="load-metric"><span class="metric-label">${this.t("qualityLabel")}</span><b>${escapeText(this.diagnosticQuality(sourceQuality))}</b></span>` : ""}</div></section>` : "";
+    const loadCard = loadRows.length || phaseRows.length ? `<section class="load-summary" aria-label="${this.t("load")}"><div class="row"><strong class="title">${this.t("load")}</strong></div>${phaseRows.length ? `<div class="phase-heading"><h3 class="subhead">${this.t("phases")}</h3><span class="tiny muted">${this.t("phaseScaleValue")}${this.helpTooltip(this.t("phaseScale"), "overview-phase-scale-description")}</span></div>` : ""}${phaseSummary}<div class="load-metrics">${loadMetrics}${load.max_current_a ? `<span class="load-metric"><span class="metric-label">${this.t("reportedLimit")}</span><b>${escapeText(this.value(load.max_current_a, 1))}</b></span>` : ""}</div></section>` : "";
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack overview-wide" aria-label="WattNav energy overview"><div class="metrics">${rows.map(([label, entity, precision]) => `<div class="metric"><span class="metric-label">${this.t(label)}</span><strong>${escapeText(label === "planStatus" ? this.planStatus(this.state(entity)?.state) : `${this.value(entity, precision)}${label === "horizon" ? " h" : ""}`)}</strong></div>`).join("")}</div>${loadCard}</section>`;
   }
 }
 
 class WattNavChargerCard extends WattNavCard {
   chargerValue(entity, precision) {
-    const value = this.value(entity, precision);
-    return this.state(entity)?.attributes?.data_quality === "stale"
-      ? `${this.t("lastReported")}: ${value}` : value;
+    return this.value(entity, precision);
   }
 
   physicalStatus() {
@@ -938,7 +904,7 @@ class WattNavChargerCard extends WattNavCard {
     if (statusQuality === "offline" || statusQuality === "unavailable") return { key: "error", label: this.t("error"), tone: "bad" };
     if (statusQuality === "stale" && typeof status === "string" && status !== "unknown" && status !== "unavailable") {
       const [label] = STATUS[status] || (charging ? ["charging"] : ["ready"]);
-      return { key: "last-reported", label: `${this.t("lastReported")}: ${this.t(label)}`, tone: "info" };
+      return { key: label, label: this.t(label), tone: STATUS[status]?.[1] || "info" };
     }
     if (typeof status === "string" && status.startsWith("error")) return { key: "error", label: this.t("error"), tone: "bad" };
     if (status === "unavailable" || status === "unknown" || !status) return { key: "error", label: this.t("error"), tone: "bad" };
@@ -1055,9 +1021,7 @@ class WattNavChargerCard extends WattNavCard {
       }
     }
     const targetDraggable = known && (this._editing || !confirmed) && c.target;
-    const socObservationNote = soc !== null && quality.key !== "fresh"
-      ? `<div class="tiny muted">${this.t("lastReported")}: ${escapeText(quality.label)}</div>` : "";
-    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>${socObservationNote}`;
+    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
     const strategyDraft = this.selectValue(c.strategy, "economic");
     const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
     const deadlineValue = this.draftValue(c.deadline, inputTime(this.state(c.deadline)?.state, this._hass));
@@ -1098,12 +1062,8 @@ class WattNavChargerCard extends WattNavCard {
             ? `${this.t("achievedTrusted")} · ${this.t("noFurtherNeed")}`
             : this.t("previousSatisfiedUnverified"))
       : achieved ? this.t("achievedUnverified") : "";
-    const socEvidence = currentSocBasis === "reported_soc"
-      ? `<div class="note">${this.t("socLatest")} · ${escapeText(this.diagnosticQuality(summary?.soc_quality))}${summary?.soc_measured_at ? ` · ${this.t("measured")}: ${escapeText(localDate(summary.soc_measured_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}${summary?.soc_reported_at ? ` · ${this.t("socReportedAt")}: ${escapeText(localDate(summary.soc_reported_at, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown"))}` : ""}</div>`
-      : currentSocBasis === "measured" ? `<div class="note">${this.t("socMeasured")}</div>`
-        : currentSocBasis === "manual_estimate" ? `<div class="note">${this.t("socManual")}</div>` : "";
     const alreadySatisfiedTone = outcome === "already_satisfied" && summary?.soc_basis !== "reported_soc" ? "good" : "info";
-    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan ? "good" : partialPlan ? "warning" : alreadySatisfiedTone}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${socEvidence}${hasPlan ? `<div class="plan-summary"><span title="${this.t("strategy")}">${escapeText(this.strategyLabel(currentGoal?.strategy))}</span><span title="${this.t("planStatus")}">${escapeText(planStatusLabel)}</span><span title="${this.t("planned")}">${escapeText(plannedLabel)}</span>${partialPlan ? `<span title="${this.t("remaining")}">${escapeText(remainingLabel)}</span>` : ""}<span title="${this.t("cost")}">${escapeText(costLabel)}</span>${completePlan && lastPlanned ? `<span title="${this.t("finish")}">${escapeText(lastPlanned)}</span>` : partialPlan && lastPlanned ? `<span title="${this.t("lastPlanned")}">${escapeText(lastPlanned)}</span>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<span class="help" tabindex="0" data-help="${this.t("planOnly")}" aria-label="${this.t("planOnly")}">ⓘ</span><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
+    const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan ? "good" : partialPlan ? "warning" : alreadySatisfiedTone}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${hasPlan ? `<div class="plan-summary"><span title="${this.t("strategy")}">${escapeText(this.strategyLabel(currentGoal?.strategy))}</span><span title="${this.t("planStatus")}">${escapeText(planStatusLabel)}</span><span title="${this.t("planned")}">${escapeText(plannedLabel)}</span>${partialPlan ? `<span title="${this.t("remaining")}">${escapeText(remainingLabel)}</span>` : ""}<span title="${this.t("cost")}">${escapeText(costLabel)}</span>${completePlan && lastPlanned ? `<span title="${this.t("finish")}">${escapeText(lastPlanned)}</span>` : partialPlan && lastPlanned ? `<span title="${this.t("lastPlanned")}">${escapeText(lastPlanned)}</span>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<span class="help" tabindex="0" data-help="${this.t("planOnly")}" aria-label="${this.t("planOnly")}">ⓘ</span><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
     const assignmentHelp = `<span class="help" tabindex="0" data-help="${this.t("manualAssignment")}" aria-label="${this.t("manualAssignment")}">ⓘ</span>`;
     this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span><div class="row">${assignmentHelp}${this.assignmentControl()}</div></header>${this._assignmentPending && !guest ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${this.t(connection)}</span></div><div class="metrics"><div class="metric"><span class="metric-label">${this.t("power")}${this.helpTooltip(this.t("powerExplanation"), "charger-power-description")}</span><strong aria-describedby="charger-power-description">${escapeText(this.chargerValue(c.charger_power, 2))}</strong></div>${c.session_energy ? `<div class="metric"><span class="metric-label">${this.t("session")}${this.helpTooltip(this.t("sessionExplanation"), "charger-session-description")}</span><strong aria-describedby="charger-session-description">${escapeText(this.chargerValue(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack">${battery}</section>` : ""}<section class="stack">${this._editing || !confirmed ? editFields : planSummary}</section>` : guestUnavailable}</article>`;
     this.bindControls();
@@ -1304,17 +1264,12 @@ class WattNavLastvaktCard extends WattNavCard {
       const value = numeric(this.state(id));
       const width = phaseBarWidth(value);
       const scale = ` / ${PHASE_DISPLAY_SCALE_A} A`;
-      const descriptionId = `lastvakt-phase-${name.toLowerCase()}-description`;
-      const context = this.observationContext(id);
-      return `<div class="phase"><span class="phase-label">${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${scale}"><i style="width:${width}%"></i></div><strong aria-describedby="${descriptionId}">${escapeText(this.value(id, 1))}</strong>${this.helpTooltip(context, descriptionId)}</div>`;
+      return `<div class="phase"><span class="phase-label">${name}</span><div class="track" role="img" aria-label="${name}: ${escapeText(this.value(id, 1))}${scale}"><i style="width:${width}%"></i></div><strong>${escapeText(this.value(id, 1))}</strong></div>`;
     }).join("");
-    const quality = c.source_quality ? this.state(c.source_quality)?.state : null;
     const powerMetrics = powerRows.map(([label, id]) => {
-      const descriptionId = `lastvakt-${label}-description`;
-      const context = `${this.t(label)} · ${this.observationContext(id)}`;
-      return `<div class="metric"><span class="metric-label">${this.t(label)}${this.helpTooltip(context, descriptionId)}</span><strong aria-describedby="${descriptionId}">${escapeText(this.value(id, 2))}</strong></div>`;
+      return `<div class="metric"><span class="metric-label">${this.t(label)}</span><strong>${escapeText(this.value(id, 2))}</strong></div>`;
     }).join("");
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><div class="row"><strong class="title">${this.t("load")}</strong>${this.helpTooltip(this.t("loadTiming"), "lastvakt-load-timing-description")}</div>${quality ? `<span class="pill ${quality === "observed" ? "good" : "warning"}">${this.t("qualityLabel")}: ${escapeText(this.diagnosticQuality(quality))}</span>` : ""}</header>${phases ? `<div class="phase-heading"><h3 class="subhead">${this.t("phases")}</h3><span class="tiny muted">${this.t("phaseScaleValue")}${this.helpTooltip(this.t("phaseScale"), "lastvakt-phase-scale-description")}</span></div>${phases}` : ""}<div class="metrics">${powerMetrics}${c.max_current_a ? `<div class="metric"><span class="metric-label">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<section class="card stack"><header class="row"><strong class="title">${this.t("load")}</strong></header>${phases ? `<div class="phase-heading"><h3 class="subhead">${this.t("phases")}</h3><span class="tiny muted">${this.t("phaseScaleValue")}${this.helpTooltip(this.t("phaseScale"), "lastvakt-phase-scale-description")}</span></div>${phases}` : ""}<div class="metrics">${powerMetrics}${c.max_current_a ? `<div class="metric"><span class="metric-label">${this.t("reportedLimit")}</span><strong>${escapeText(this.value(c.max_current_a, 1))}</strong></div>` : ""}</div></section>`;
   }
 }
 

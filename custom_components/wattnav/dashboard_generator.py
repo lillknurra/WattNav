@@ -70,7 +70,7 @@ def render(config):
                "stale": "Inaktuell", "ambiguous": "Tvetydig", "invalid": "Ogiltig mättid",
                "grid_import": "Nätimport", "ev_power": "Billaddning", "budget": "Effektbudget",
                "coverage": "Pristäckning", "horizon_label": "Horisont", "vehicle": "Bil",
-               "status_label": "Status", "connection": "Ansluten", "power": "Effekt",
+               "status_label": "Status", "connection": "Ansluten", "power": "Effekt", "session": "Sessionsenergi",
                "choose_vehicle": "Välj en bil eller gästbil för att visa relevanta laddinställningar.",
                "vehicle_missing": "Den tilldelade bilen är inte längre konfigurerad i WattNav.",
                "planning_missing": "Laddplanering saknas eller har ofullständiga entiteter; planvärden visas inte.",
@@ -98,7 +98,7 @@ def render(config):
                "stale": "Stale", "ambiguous": "Ambiguous", "invalid": "Invalid time",
                "grid_import": "Grid import", "ev_power": "EV charging", "budget": "Power budget",
                "coverage": "Price coverage", "horizon_label": "Horizon", "vehicle": "Vehicle",
-               "status_label": "Status", "connection": "Connected", "power": "Power",
+               "status_label": "Status", "connection": "Connected", "power": "Power", "session": "Session energy",
                "choose_vehicle": "Choose a vehicle or guest car to show relevant charging settings.",
                "vehicle_missing": "The assigned vehicle is no longer configured in WattNav.",
                "planning_missing": "EV planning is missing or has incomplete entities; plan values are not shown.",
@@ -259,7 +259,8 @@ def render(config):
                                 "name": f"{raw['title']} · {item.get('name', text['diagnostics'])}",
                                 "group": str(item.get("group", "boxes"))})
         for key, name in (("assigned_soc", "SOC"), ("charger_status", text["status_label"]),
-                          ("charger_power", text["power"]), ("connected", text["connection"])):
+                          ("charger_power", text["power"]), ("session_energy", text["session"]),
+                          ("connected", text["connection"])):
             if key in raw:
                 add_diagnostic({"entity": _entity(raw[key], f"diagnostic.{key}"),
                                 "name": f"{raw['title']} · {name}",
