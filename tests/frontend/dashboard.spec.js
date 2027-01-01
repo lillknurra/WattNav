@@ -124,6 +124,41 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
+test("explains distinct waiting statuses and labels old charger values as last reported", async ({ page }) => {
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  const card = page.locator("wattnav-charger-card").nth(3);
+  const updateStatus = async (value, quality = "observed") => page.evaluate(({ config, value, quality }) => {
+    window.updateHass({
+      [config.connected]: { ...window.hass.states[config.connected], state: "on" },
+      [config.charger_status]: { ...window.hass.states[config.charger_status], state: value,
+        attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: quality } },
+    });
+  }, { config, value, quality });
+
+  await updateStatus("awaiting_start");
+  await expect(card).toContainText("Väntar på laddstart");
+  await expect(card).toContainText("Anslutning: Inkopplad");
+  await updateStatus("awaiting_load_balancing");
+  await expect(card).toContainText("Väntar på lastbalansering");
+  await updateStatus("ready_to_charge");
+  await expect(card).toContainText("Ansluten, ej laddning");
+
+  await page.evaluate((config) => window.updateHass({
+    [config.connected]: { ...window.hass.states[config.connected], state: "unknown" },
+    [config.charger_status]: { ...window.hass.states[config.charger_status],
+      state: "awaiting_start", attributes: { ...window.hass.states[config.charger_status].attributes,
+        data_quality: "stale" } },
+    [config.charger_power]: { ...window.hass.states[config.charger_power], state: "0",
+      attributes: { ...window.hass.states[config.charger_power].attributes, data_quality: "stale" } },
+    [config.session_energy]: { ...window.hass.states[config.session_energy], state: "34.15",
+      attributes: { ...window.hass.states[config.session_energy].attributes, data_quality: "stale" } },
+  }), config);
+  await expect(card).toContainText("Senast rapporterat: Väntar på laddstart");
+  await expect(card).toContainText("Senast rapporterat: 0 kW");
+  await expect(card).toContainText("Senast rapporterat: 34,15 kWh");
+  await expect(card).toContainText("Anslutning: Okänd");
+});
+
 test("keeps two connected chargers readable when only their Easee status and pilot age", async ({ page }) => {
   const configs = await page.evaluate(() => [window.chargerConfig[3], window.chargerConfig[5]]);
   const cards = page.locator("wattnav-charger-card");
@@ -196,7 +231,7 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
   await expect(card.locator(".pill.bad")).toHaveCount(0);
 
   await setStatus("error_overcurrent", "stale");
-  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  await expect(card).toContainText("Senast rapporterat: Fel / otillgänglig");
   await setStatus("offline", "offline", "unavailable");
   await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
   await setStatus("unavailable", "unavailable");
@@ -206,15 +241,14 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
   await expect(card).toContainText("Urkopplad");
   await expect(card.locator(".pill.bad")).toHaveCount(0);
 
-  for (const [status, notCurrent] of [["awaiting_authorization", "Väntar på behörighet"], ["charging", "Aktiv laddning"], ["disconnected", "Urkopplad"]]) {
+  for (const status of ["awaiting_authorization", "charging", "disconnected"]) {
     await setStatus(status, "stale", "unavailable");
-    await expect(card).toContainText("Status okänd");
-    await expect(card).not.toContainText(notCurrent);
+    await expect(card).toContainText("Senast rapporterat");
     await expect(card.locator(".pill.bad")).toHaveCount(0);
   }
 
   await setStatus("error_overcurrent", "stale", "unavailable");
-  await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
+  await expect(card).toContainText("Senast rapporterat: Fel / otillgänglig");
 
   await setStatus("awaiting_authorization", "stale", "on");
   await expect(card).toContainText("Senast rapporterat: Väntar på behörighet");
@@ -641,7 +675,7 @@ for (const scenario of ["missing", "mismatched"]) {
   });
 }
 
-test("guest goal confirmation is disabled for unplugged or unknown connection and never automatic", async ({ page }) => {
+test("guest goal form stays available with unknown connection and requires explicit confirmation", async ({ page }) => {
   const guest = page.locator("wattnav-charger-card").nth(1);
   const connected = "binary_sensor.wattnav_garage_b_plugged";
   const confirm = guest.locator('[data-action="confirm"]');
@@ -649,22 +683,16 @@ test("guest goal confirmation is disabled for unplugged or unknown connection an
     [entity]: { ...window.hass.states[entity], state: "off" },
   }), connected);
   await expect(guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]')).toBeVisible();
-  await expect(confirm).toBeDisabled();
-  await expect(guest).toContainText("Anslut bilen till laddboxen innan du bekräftar laddmålet.");
-  await confirm.click({ force: true });
-  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+  await expect(confirm).toBeEnabled();
 
   await page.evaluate((entity) => window.updateHass({
     [entity]: { ...window.hass.states[entity], state: "unavailable" },
   }), connected);
-  await expect(confirm).toBeDisabled();
-  await expect(guest).toContainText("Anslutningen är okänd.");
-  await page.evaluate((entity) => window.updateHass({
-    [entity]: { ...window.hass.states[entity], state: "on" },
-  }), connected);
   await expect(confirm).toBeEnabled();
-  await expect(guest).not.toContainText("Anslutningen är okänd.");
-  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+  await confirm.click();
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(1);
+  // Rendering and enabling controls does not create or renew a goal by itself.
+  expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(1);
 });
 
 test("does not show a vehicle-transition note for the guest or unknown charger", async ({ page }) => {

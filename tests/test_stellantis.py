@@ -12,7 +12,8 @@ import types
 package = types.ModuleType("wattnav_provider_tests")
 package.__path__ = [str(ROOT / "custom_components/wattnav/providers")]
 sys.modules[package.__name__] = package
-from wattnav_provider_tests.stellantis.model import normalize_state, read_snapshot, validate_sources
+from wattnav_provider_tests.stellantis.model import (
+    normalize_state, read_snapshot, retain_last_known_soc, validate_sources)
 from wattnav_provider_tests.volkswagen.model import Reading, Snapshot, telemetry_available
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -92,6 +93,15 @@ class StellantisTests(unittest.TestCase):
         self.assertTrue(telemetry_available(snap, "soc", NOW))
         self.assertFalse(telemetry_available(snap, "plugged", NOW + timedelta(minutes=46)))
         self.assertIsNone(normalize_state("plugged", state("on", age=-3), NOW))
+
+    def test_latest_soc_is_retained_when_the_selected_ha_state_disappears(self):
+        previous = self.snapshot()
+        self.states[SOURCES["soc"]] = state("unavailable", "%", age=90)
+        current = self.snapshot()
+        retained = retain_last_known_soc(previous, current)
+        self.assertEqual(retained.readings["soc"].value, 74)
+        self.assertEqual(retained.readings["soc"].observed_at, NOW)
+        self.assertEqual(current.readings["soc"].value if "soc" in current.readings else None, None)
 
     def test_source_removed_or_reassigned(self):
         self.records.pop(SOURCES["soc"])

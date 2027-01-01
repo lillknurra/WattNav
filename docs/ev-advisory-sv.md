@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.26, experimentell)
+# Simulerad laddplan (0.3.27, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -79,9 +79,13 @@ wattnav_prices:
 För sensorformat: inspektera källans attribut via Utvecklarverktyg → Tillstånd före val. Upp till
 300 prisrader läses; saknade perioder förblir saknade. Enbart känd, observerad
 prisrevision används; HA:s observationstid är inte publiceringstiden.
-Källobservationer äldre än 48 timmar eller från framtiden används inte.
-Om alla kända framtida intervall innehåller marginalpris används det; annars
-används spotpris konsekvent över hela planen. Spotkostnad är inte elräkningen.
+En gammal HA-observation av prissensorn kan fortfarande innehålla framtida
+kvartsintervall. WattNav kontrollerar därför intervallens tider mot
+planeringshorisonten i stället för att underkänna hela sensorn efter 48 timmar;
+intervall som saknas eller redan passerat fylls inte i och blir aldrig noll.
+Tidsstämplar i framtiden avvisas. Om alla kända framtida intervall innehåller
+marginalpris används det; annars används spotpris konsekvent över hela planen.
+Spotkostnad är inte elräkningen.
 
 ## Konfigurera
 
@@ -99,25 +103,23 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    aktuell manuellt bekräftad nivå användas som reserv; den blir en
    uppskattning. En äldre VW-gräns behandlas konservativt; mål
    över rapporterad gräns avvisas, bilen ändras aldrig. Bekräfta först när
-   bilen är ansluten och uppgifterna stämmer.
+   WattNav har ett giltigt senast känt laddboxunderlag och uppgifterna stämmer.
+   Det kan vara gammalt; då visas det inte som aktuell fysisk anslutning.
 5. Gästbil/okänd bil: ingen batterikapacitet eller SOC ska anges. På
    laddboxkortet väljer du **Återstående energi** och anger kWh, eller väljer
    **Återstående tid** och anger timmar vid angiven maxeffekt. Behovsfälten kan
-   fyllas i även när bilen inte är inkopplad, men **Bekräfta laddmål** är
-   avstängt tills anslutningen uttryckligen visas som **Inkopplad**. Om
-   anslutningen är **Okänd** visas det separat. När den blir inkopplad skapas
-   eller bekräftas inget mål automatiskt; tryck själv på bekräftelseknappen.
+   fyllas i även när anslutningen är okänd eller observationerna är gamla.
+   Bekräftelsen skapar endast ett lokalt simulerat mål; den startar inte laddning.
 6. För obligatoriskt mål välj lokalt datum och klockslag i datum-/tidsväljaren.
    Tvetydiga eller ogiltiga tider vid sommartidsomställning avvisas. Utelämna
    avresetid för flexibelt mål över vald horisont. Endast hela kvartstider
    som slutar senast vid avresa planeras. Upprepa för övriga bilar.
-7. Bekräfta på nytt efter observerad frånkoppling, ändrad tilldelning,
-   omstart eller utgången bekräftelse. Vid osäker Easee-anslutning gäller
-   reglerna nedan. Manuellt bekräftade
+7. Bekräfta på nytt efter ändrad tilldelning, omstart eller utgången
+   bekräftelse. Ålder på källvärden kräver inte en ny bekräftelse; manuellt bekräftade
    SOC-uppskattningar och gästbilar kräver förnyelse efter 45 minuter. För ett
-   mål som följer rapporterad SOC gäller i stället målets bekräftelse under
-   fortsatt observerad anslutning i upp till 48 timmar (eller avresetiden),
-   även när senaste giltiga rapport saknar mättid. Manuell SOC är reserv och
+   mål som följer rapporterad SOC gäller i stället målets bekräftelse i upp
+   till 48 timmar (eller avresetiden), även när SOC-rapporten är äldre än
+   färskhetsgränsen eller saknar mättid. Manuell SOC är reserv och
    används inte efter sin 45-minutersgräns; om SOC tillfälligt saknas pausas
    planen och den kan återupptas med samma mål när giltig SOC kommer tillbaka,
    så länge målet fortfarande är giltigt. Om bekräftelsen för rapporterad SOC
@@ -128,32 +130,28 @@ används spotpris konsekvent över hela planen. Spotkostnad är inte elräkninge
    Manuellt uppskattat behov avräknas **inte** automatiskt mot levererad energi.
    Ange kvarvarande gästenergi eller tid på nytt vid varje bekräftelse; ändra kvarvarande behov efter faktisk laddning.
 
-## Easee-anslutning och paus
+## Easee-status, senaste värde och simulering
 
-Med konfigurerat **Pilotläge** kan ett redan bekräftat mål fortsätta planeras
-med oförändrad pilot och förenlig laddboxstatus under en obruten anslutning,
-även efter tio minuter. Planerad effekt utgår från simuleringens gränser.
-Dashboardens anslutningsrad kan då visa **Inkopplad** för den aktuella
-tilldelningen. Faktisk effekt bedöms separat och visas som **Okänd** när
-observationen åldras. En rapporterad urkoppling visas direkt. När ett
-fordonsbyte väntar på bekräftelse visas anslutningen som **Okänd** tills
-bytet bekräftas eller en urkoppling rapporteras. Se [dashboardguiden](dashboard-ev-planning-sv.md#innehåll-och-uppdatering).
-Källan **Online** är valfri. När den valts används den för tillgänglighet.
-Enbart Online kan aldrig bekräfta att bilen är inkopplad.
+**Väntar på laddstart**, **Väntar på lastbalansering**, **Väntar på
+schemalagd laddning** och **Väntar på behörighet** är olika rapporterade
+laddboxstatusar. De är inte samma sak som anslutning. **Ansluten, ej laddning**
+är ett separat statusvärde; raden **Anslutning** redovisar den aktuella
+anslutningsindikatorn separat.
 
-Om pilot eller status saknas, signalerna motsäger varandra eller konfigurerad
-Online saknar aktuell tillgänglighet, pausas målet utan tilldelade laddkvartar.
-WattNav behåller målet och dess bekräftelsetid. Återupptagning bedöms mot det
-senaste observerade avbrottet. Med ett tidigare verifierat par krävs förändring
-av både status och pilot efter avbrottet. Gamla värden med nya HA-rapporttider
-häver inte pausen. Om underlaget fortfarande är osäkert kan du bekräfta målet
-på nytt när dashboarden åter visar aktuell anslutning.
-
-En observerad urkoppling kräver ny bekräftelse, även om boxen hinner rapportera
-återanslutning mellan två planberäkningar. För boxar utan valt Pilotläge gäller
-fortsatt färskhetskraven från 0.3.10. Ett rent åldersbortfall kan pausas och
-återupptas. Ett observerat offline- eller källbortfall kräver ny bekräftelse
-när boxen återkommer.
+WattNav använder det senast rapporterade giltiga värdet i en lokal simulering
+oavsett ålder, även efter ett tillfälligt källbortfall under samma körning.
+Samma princip gäller observerad SOC och HA-priser: gamla men giltiga framtida
+prisintervall kan användas, medan saknade intervall förblir saknade. HA:s
+`last_reported` eller `last_updated` är observationstid, inte en fysisk mättid.
+Värdet och dess ursprungliga observationstid behålls och märks som senast
+rapporterat/inaktuellt; det påstår inte att bilen är ansluten eller laddar nu.
+Gamla status-, Pilot- eller Online-värden hindrar inte att ägaren bekräftar ett
+lokalt mål eller att simuleringen räknar på det. En aktuell rapport om
+frånkoppling (Status `disconnected` eller Pilot `a`) stoppar däremot
+bekräftelsen; en aktuell Online-rapport `false` lämnar anslutningen okänd.
+Saknade, ogiltiga, framtidsdaterade och aldrig observerade värden förblir
+okända. Lokal planering är inte ett laddkommando och ändrar inte laddboxens
+eller lastvaktens skydd.
 
 ## Läs planen
 

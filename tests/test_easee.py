@@ -10,7 +10,7 @@ package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components
 sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
     SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot,
-    validate_sources, vehicle_entries,
+    remember_connection_interruption, retain_last_known, validate_sources, vehicle_entries,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -76,6 +76,29 @@ class EaseeTests(unittest.TestCase):
         current = self.snapshot()
         self.assertEqual(current.value("status", NOW), "awaiting_authorization")
         self.assertFalse(current.readings["status"].expired(NOW))
+
+    def test_latest_value_is_plannable_but_not_current_live_evidence(self):
+        self.states[SOURCES["status"]] = state("awaiting_start", age=30 * 24 * 60)
+        self.states[SOURCES["power_kw"]] = state("0", "kW", age=30 * 24 * 60)
+        snapshot = self.snapshot()
+        self.assertIsNone(snapshot.value("status", NOW))
+        self.assertEqual(snapshot.latest_value("status", NOW), "awaiting_start")
+        self.assertEqual(snapshot.latest_value("power_kw", NOW), 0)
+        self.assertEqual(snapshot.quality_for("power_kw", NOW), "stale")
+        self.assertEqual(snapshot.status_quality(NOW), "stale")
+        self.assertEqual(connection_assessment(snapshot, NOW, allow_status_only=True), "unknown")
+
+    def test_source_loss_retains_previous_value_with_original_age(self):
+        previous = self.snapshot()
+        self.states[SOURCES["status"]] = state("unavailable", age=0)
+        self.states[SOURCES["power_kw"]] = state("unavailable", "kW", age=0)
+        lost = read_snapshot(SOURCES, self.records.get, self.states.get, "charger", NOW)
+        retained = retain_last_known(previous, lost)
+        self.assertEqual(retained.latest_value("status", NOW), "charging")
+        self.assertEqual(retained.latest_value("power_kw", NOW), 11)
+        self.assertEqual(retained.quality_for("power_kw", NOW), "stale")
+        self.assertEqual(retained.status_quality(NOW), "stale")
+        self.assertEqual(retained.readings["status"].observed_at, NOW)
 
     def test_paused_connected_and_disconnected(self):
         self.states[SOURCES["status"]] = state("awaiting_start")
@@ -213,7 +236,7 @@ class EaseeTests(unittest.TestCase):
         stale = self.snapshot()
         self.assertEqual(stale.status_quality(NOW), "stale")
         self.assertEqual(stale.readings["status"].value, "awaiting_authorization")
-        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "unavailable")
+        self.assertEqual(stale.status_quality(NOW + timedelta(minutes=11)), "stale")
 
         self.states[SOURCES["online"]] = state("off")
         offline = self.snapshot()
@@ -232,6 +255,26 @@ class EaseeTests(unittest.TestCase):
         self.states[SOURCES["online"]] = state("on")
         self.states[SOURCES["status"]] = state("error")
         self.assertEqual(self.snapshot().status_quality(NOW), "observed")
+
+    def test_stale_disconnect_does_not_create_new_connection_interruption(self):
+        old = 30 * 24 * 60
+        for key, value in (("status", "disconnected"), ("pilot", "a"), ("online", "off")):
+            with self.subTest(key=key):
+                self.states[SOURCES["status"]] = state("awaiting_start", age=old)
+                self.states[SOURCES["pilot"]] = state("b", age=old)
+                self.states[SOURCES["online"]] = state("on", age=old)
+                self.states[SOURCES[key]] = state(value, age=old)
+                observations = {}
+                remember_connection_interruption(observations, "charger", self.snapshot())
+                self.assertEqual(observations, {})
+
+        self.states[SOURCES["status"]] = state("awaiting_start")
+        self.states[SOURCES["pilot"]] = state("b")
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("disconnected")
+        observations = {}
+        remember_connection_interruption(observations, "charger", self.snapshot())
+        self.assertEqual(observations["charger"]["at"], NOW)
 
     def test_missing_status_registry_or_ha_state_is_source_loss_but_unknown_is_missing(self):
         self.states[SOURCES["status"]] = state("unknown")

@@ -7,12 +7,11 @@ from .model import PriceInterval, PriceSnapshot, finite, utc, QUARTER
 from .validation import PriceHorizon, select_price_horizon
 from .ev_planner import EVJob
 from ..providers.easee.model import assignment_state, CONNECTED
+from ..providers.volkswagen.model import SOC_MAX_AGE
 
 UTC = timezone.utc
 CONFIRM_AGE = timedelta(minutes=45)
 MEASURED_SESSION_AGE = timedelta(hours=48)
-REPORTED_SOC_MAX_AGE = MEASURED_SESSION_AGE
-PRICE_AGE = timedelta(hours=48)
 MAX_GOALS = 12
 
 
@@ -150,7 +149,10 @@ def price_horizon(state, settings, now):
     snapshots = []
     if state is not None and state.state not in {"unknown", "unavailable"}:
         seen = utc(getattr(state, "last_reported", None) or state.last_updated)
-        if timedelta(0) <= now - seen <= PRICE_AGE:
+        # A cached HA state can contain valid quarter intervals even when the
+        # sensor itself has not changed recently. Interval timestamps, not HA
+        # state age, determine whether a price can enter this horizon.
+        if seen <= now:
             attributes = state.attributes
             zone = ZoneInfo(settings["market_zone"])
             explicit = settings["price_format"] == "explicit"
@@ -190,7 +192,7 @@ def price_horizon(state, settings, now):
 
 def runtime_snapshot(entry):
     coordinator = getattr(entry, "runtime_data", None)
-    if getattr(entry, "disabled_by", None) or getattr(coordinator, "last_update_success", False) is not True:
+    if getattr(entry, "disabled_by", None):
         return None
     return getattr(coordinator, "data", None)
 
@@ -201,24 +203,58 @@ def charger_entries(entries):
 
 
 def connected(charger, now):
-    from ..providers.easee.model import connection_assessment
+    """Whether known inputs can support a local simulation, not live proof."""
     snapshot = runtime_snapshot(charger)
-    return connection_assessment(snapshot, now, allow_retained=True) == "connected"
+    if snapshot is None:
+        return False
+    if snapshot.confirmed_disconnected(now):
+        return False
+    # A current conflicting value remains a barrier. A stale value cannot
+    # prove the charger is disconnected/offline, so it must not suppress a
+    # clearly labeled historical-input simulation.
+    status = snapshot.value("status", now)
+    pilot = snapshot.value("pilot", now) if snapshot.pilot_required else None
+    online = snapshot.value("online", now) if snapshot.online_required else True
+    if status is not None and status not in CONNECTED:
+        return False
+    if pilot is not None and pilot not in {"b", "c", "d"}:
+        return False
+    if online is False:
+        return False
+    required = {"status"}
+    if snapshot.pilot_required:
+        required.add("pilot")
+    if snapshot.online_required:
+        required.add("online")
+    if not snapshot.pilot_required:
+        required.add("power_kw")
+    return all(snapshot.latest_value(key, now) is not None for key in required)
 
 
 def goal_connection_reason(charger, now):
-    """Distinguish a known unplugged state from incomplete observations."""
+    """Reject current disconnect evidence, but do not gate on stale values."""
     snapshot = runtime_snapshot(charger)
     if snapshot is None:
         return "connection_unknown"
-    plugged = snapshot.signal("plugged", now)
-    status = snapshot.value("status", now)
-    power = snapshot.signal("power_kw", now)
-    if plugged is False or status == "disconnected":
+    if snapshot.confirmed_disconnected(now):
         return "vehicle_not_connected"
-    if plugged is not True or status not in CONNECTED:
+    status = snapshot.value("status", now)
+    pilot = snapshot.value("pilot", now) if snapshot.pilot_required else None
+    online = snapshot.value("online", now) if snapshot.online_required else True
+    if status is not None and status not in CONNECTED:
         return "connection_unknown"
-    if power is None:
+    if pilot is not None and pilot not in {"b", "c", "d"}:
+        return "connection_unknown"
+    if online is False:
+        return "connection_unknown"
+    required = {"status"}
+    if snapshot.pilot_required:
+        required.add("pilot")
+    if snapshot.online_required:
+        required.add("online")
+    if not snapshot.pilot_required:
+        required.add("power_kw")
+    if not all(snapshot.latest_value(key, now) is not None for key in required):
         return "source_unavailable"
     return None
 
@@ -259,11 +295,12 @@ def select_reported_soc(vehicle, now):
                    or reading.observed_at
                    or (snapshot.dataset_time if reading.source != "last_known" else None))
     anchor = reading.measured_at or reported_at
-    if anchor is None:
+    # Age does not disqualify an observed SOC from a clearly labeled local
+    # simulation. A future timestamp is still invalid evidence.
+    if anchor is not None and now - anchor < timedelta(minutes=-2):
         return None
-    age = now - anchor
-    if age < timedelta(minutes=-2) or age > REPORTED_SOC_MAX_AGE:
-        return None
+    if anchor is not None and now - anchor > SOC_MAX_AGE:
+        quality = "stale"
     return {"value": value, "quality": quality, "reading": reading,
             "reported_at": reported_at}
 
@@ -299,7 +336,7 @@ def select_planning_soc(goal, vehicle, now):
 
 def validate_goal(data, charger, entries, now, known, market_zone=None,
                   assignment=None, assignment_generation=0, assignments=None):
-    """Confirm manual intent only for currently observed connection."""
+    """Confirm manual intent from latest known connection data, regardless of age."""
     now = utc(now)
     selected_assignment = (getattr(assignment, "vehicle_id", assignment)
                            if assignment is not None else charger.options.get("assignment"))
@@ -428,7 +465,7 @@ def actual_ev_power(entries, now):
 def prepare_scenario(entries, goals, settings, price_state, now, invalidated=None,
                      assignments=None, paused=None, disconnect_observations=None,
                      connection_interruptions=None):
-    """Return local display data only; no commands or durable telemetry."""
+    """Return a local plan simulation; source age and live connection do not gate it."""
     now = utc(now)
     entries = tuple(entries)
     chargers = charger_entries(entries)
@@ -459,9 +496,6 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
         confirmed = iso_time(goal["confirmed_at"])
         disconnected_at = disconnect_observations.get(charger_id)
         if disconnected_at is not None and disconnected_at > confirmed:
-            # Easee can observe disconnect + reconnect between planner runs.
-            # The marker is scoped to this charger and only invalidates goals
-            # that predate the observed unplug; a later confirmation is valid.
             invalidated.add(token)
         if charger is None:
             invalidated.add(token)
@@ -472,14 +506,8 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 if isinstance(paused, dict):
                     state = paused.get(token)
                     if state is None:
-                        # Without a verified pre-interruption pair, fail closed.
-                        paused[token] = {"at": interruption["at"],
-                                         "status": None, "pilot": None}
-                    elif (state.get("at") is None
-                          or interruption["at"] > state["at"]):
-                        # Move only the proof cutoff. The pair belongs to the
-                        # last successful connection verification, not to the
-                        # potentially conflicting values seen during outage.
+                        paused[token] = {"at": interruption["at"], "status": None, "pilot": None}
+                    elif state.get("at") is None or interruption["at"] > state["at"]:
                         state["at"] = interruption["at"]
             else:
                 invalidated.add(token)
@@ -509,9 +537,6 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 can_pause = (token not in invalidated and (snapshot is None
                              or not snapshot.confirmed_disconnected(now)))
             else:
-                # Preserve v0.3.10 behavior for chargers without a configured
-                # pilot: only an age-only gap pauses; offline/source loss
-                # invalidates the old confirmation.
                 can_pause = (token not in invalidated and snapshot is not None
                              and not snapshot.confirmed_disconnected(now)
                              and snapshot.age_only_connection_gap(now))
@@ -549,9 +574,6 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                           confirmed_at=iso_time(goal["confirmed_at"]).isoformat(),
                           confirmation_basis=goal.get("confirmation_basis", "unknown"))
             continue
-        # A pause is only a transient source-age condition. Once the full
-        # configured contract is current, continue through normal expiry and
-        # planning checks without changing the saved goal or confirmation.
         if isinstance(paused, dict):
             if snapshot.pilot_required:
                 paused[token] = {"at": None,
@@ -599,7 +621,9 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
             invalidated.add(token)
             detail["status"] = "confirmation_expired"
             continue
-        detail["connection_state"] = "connected"
+        from ..providers.easee.model import connection_assessment
+        detail["connection_state"] = connection_assessment(
+            snapshot, now, allow_status_only=True)
         charger_cap = charger.options.get("simulation_max_kw")
         if charger_cap is not None:
             try:

@@ -22,7 +22,11 @@ const TEXT = {
     horizon: "Planeringshorisont", error: "Fel / otillgänglig", unplugged: "Urkopplad",
     priceCoverage: "Tillgängliga kvartpriser",
     plugged: "Inkopplad", auth: "Väntar på behörighet", scheduled: "Väntar på schemalagd laddning",
-    paused: "Pausad", charging: "Aktiv laddning", waiting: "Väntar", ready: "Ansluten, ej laddning",
+    waitingStart: "Väntar på laddstart", waitingLoadBalancing: "Väntar på lastbalansering",
+    waitingSmartStart: "Väntar på smartstart", paused: "Pausad", charging: "Aktiv laddning",
+    authenticating: "Väntar på autentisering", deauthorizing: "Avslutar behörighet",
+    starting: "Startar laddning", stopping: "Avslutar laddning", searching: "Söker huvudenhet",
+    waiting: "Väntar", ready: "Ansluten, ej laddning",
     achieved: "Rapporterad SOC har nått eller passerat målet",
     achievedTrusted: "Målet uppnått enligt tillförlitlig SOC",
     noFurtherNeed: "Inget ytterligare beräknat laddbehov", noNeedManual: "Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC",
@@ -68,8 +72,6 @@ const TEXT = {
     guestControlsStale: "Gästbilens laddkontroller matchar inte den aktuella tilldelningen ännu. Vänta på synkronisering eller ladda om dashboarden.",
     energyMode: "Återstående energi", durationMode: "Återstående tid", guestNeed: "Gästbilens behov",
     guestNeedHelp: "Ange återstående energi eller tid vid maxeffekten. Ingen batterikapacitet eller SOC antas.",
-    guestConfirmUnplugged: "Anslut bilen till laddboxen innan du bekräftar laddmålet.",
-    guestConfirmUnknown: "Anslutningen är okänd. Bekräfta först när WattNav visar Inkopplad.",
     amount: "Återstående behov", maxPowerLabel: "Maxeffekt",
     invalidValue: "Värdet är tomt eller utanför entitetens tillåtna intervall.", actionFailed: "Home Assistant kunde inte bekräfta WattNav-åtgärden.",
     partialPlan: "Delvis planerat", remaining: "Återstår oplanerat", lastPlanned: "Sista planerade laddperiod",
@@ -99,7 +101,11 @@ const TEXT = {
     horizon: "Planning horizon", error: "Error / unavailable", unplugged: "Unplugged",
     priceCoverage: "Available quarter prices",
     plugged: "Connected", auth: "Waiting for authorization", scheduled: "Waiting for scheduled charging",
-    paused: "Paused", charging: "Charging", waiting: "Waiting", ready: "Connected, not charging",
+    waitingStart: "Waiting to start charging", waitingLoadBalancing: "Waiting for load balancing",
+    waitingSmartStart: "Waiting for smart start", paused: "Paused", charging: "Charging",
+    authenticating: "Waiting for authentication", deauthorizing: "Finishing authorization",
+    starting: "Starting charging", stopping: "Stopping charging", searching: "Searching for master charger",
+    waiting: "Waiting", ready: "Connected, not charging",
     achieved: "Reported SOC has reached or exceeded the target",
     achievedTrusted: "Target reached according to reliable SOC",
     noFurtherNeed: "No additional calculated charging need", noNeedManual: "No further calculated charging need according to manually entered SOC",
@@ -145,8 +151,6 @@ const TEXT = {
     guestControlsStale: "Guest charging controls do not match the current assignment yet. Wait for synchronization or reload the dashboard.",
     energyMode: "Remaining energy", durationMode: "Remaining time", guestNeed: "Guest vehicle need",
     guestNeedHelp: "Enter remaining energy or time at the maximum power. No battery capacity or SOC is assumed.",
-    guestConfirmUnplugged: "Connect the vehicle to the charger before confirming the charge goal.",
-    guestConfirmUnknown: "Connection is unknown. Confirm only when WattNav shows Connected.",
     amount: "Remaining need", maxPowerLabel: "Max power",
     invalidValue: "Value is empty or outside the entity's allowed range.", actionFailed: "Home Assistant could not confirm the WattNav action.",
     partialPlan: "Partially planned", remaining: "Unplanned remaining", lastPlanned: "Last planned charging period",
@@ -164,11 +168,16 @@ const QUALITY = {
 
 const STATUS = {
   disconnected: ["unplugged", "muted"], awaiting_authorization: ["auth", "warning"],
-  awaiting_authentication: ["auth", "warning"], awaiting_scheduled_start: ["scheduled", "warning"],
-  awaiting_smart_start: ["waiting", "warning"], awaiting_start: ["waiting", "warning"],
-  awaiting_load_balancing: ["waiting", "warning"], paused_due_to_equalizer: ["paused", "warning"],
+  awaiting_authentication: ["auth", "warning"], authenticating: ["authenticating", "warning"],
+  de_authorizing: ["deauthorizing", "info"], awaiting_scheduled_start: ["scheduled", "warning"],
+  awaiting_smart_start: ["waitingSmartStart", "warning"], awaiting_start: ["waitingStart", "warning"],
+  awaiting_load_balancing: ["waitingLoadBalancing", "warning"], paused_due_to_equalizer: ["paused", "warning"],
+  start_charging: ["starting", "info"], stop_charging: ["stopping", "info"],
+  searching_for_master: ["searching", "warning"], erratic_ev: ["error", "bad"],
+  error_dead_powerboard: ["error", "bad"], error_overcurrent: ["error", "bad"],
+  error_pen_fault: ["error", "bad"], error_temperature_too_high: ["error", "bad"],
   charging: ["charging", "good"], ready_to_charge: ["ready", "info"], completed: ["ready", "info"],
-  error: ["error", "bad"], offline: ["error", "bad"], authenticating: ["waiting", "warning"],
+  error: ["error", "bad"], offline: ["error", "bad"],
 };
 
 const PLAN_STATUS = {
@@ -912,6 +921,12 @@ class WattNavOverviewCard extends WattNavCard {
 }
 
 class WattNavChargerCard extends WattNavCard {
+  chargerValue(entity, precision) {
+    const value = this.value(entity, precision);
+    return this.state(entity)?.attributes?.data_quality === "stale"
+      ? `${this.t("lastReported")}: ${value}` : value;
+  }
+
   physicalStatus() {
     const statusState = this.state(this._config.charger_status);
     const status = statusState?.state;
@@ -921,10 +936,7 @@ class WattNavChargerCard extends WattNavCard {
     if (connected === "off" || (status === "disconnected" && statusQuality !== "stale")) return { key: "unplugged", label: this.t("unplugged"), tone: "muted" };
     if (connected === "on" && statusQuality === "missing") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
     if (statusQuality === "offline" || statusQuality === "unavailable") return { key: "error", label: this.t("error"), tone: "bad" };
-    if (typeof status === "string" && status.startsWith("error")) return { key: "error", label: this.t("error"), tone: "bad" };
-    if (statusQuality === "stale" && connected !== "on") return { key: "unknown", label: this.t("statusUnknown"), tone: "info" };
-    if (connected === "on" && statusQuality === "stale" && status && status !== "unavailable"
-      && status !== "offline" && !status.startsWith("error")) {
+    if (statusQuality === "stale" && typeof status === "string" && status !== "unknown" && status !== "unavailable") {
       const [label] = STATUS[status] || (charging ? ["charging"] : ["ready"]);
       return { key: "last-reported", label: `${this.t("lastReported")}: ${this.t(label)}`, tone: "info" };
     }
@@ -965,7 +977,6 @@ class WattNavChargerCard extends WattNavCard {
     if (!this.shadowRoot || !this._hass) return;
     const c = this._config;
     const status = this.physicalStatus();
-    const connectedState = this.state(c.connected)?.state;
     const assignmentState = this.state(c.assignment);
     const context = this.assignmentContext();
     const socState = this.scopedState(c.assigned_soc, context);
@@ -1044,7 +1055,9 @@ class WattNavChargerCard extends WattNavCard {
       }
     }
     const targetDraggable = known && (this._editing || !confirmed) && c.target;
-    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>`;
+    const socObservationNote = soc !== null && quality.key !== "fresh"
+      ? `<div class="tiny muted">${this.t("lastReported")}: ${escapeText(quality.label)}</div>` : "";
+    const battery = soc === null ? `<div class="row"><span class="muted">${this.t("unknown")}</span><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div>` : `<div class="row"><strong>${escapeText(this.formatNumber(soc, 0))} %</strong><span class="quality muted" title="${this.t("quality")}: ${escapeText(quality.label)}">ⓘ</span></div><div class="battery${targetDraggable ? " target-draggable" : ""}" role="${targetDraggable ? "slider" : "img"}" aria-label="${targetDraggable ? this.t("targetChoices") : this.t("battery")}" ${targetDraggable ? `tabindex="0" aria-valuemin="60" aria-valuemax="100" aria-valuenow="${Math.max(60, Math.min(100, target ?? 60))}" aria-valuetext="${target !== null && ![60,70,80,90,100].includes(target) ? `${target}% ${this.t("legacyTarget")}` : `${target ?? 60}% ${this.t("target")}`}" data-target-entity="${escapeText(c.target)}"` : `aria-label="${this.t("battery")} ${soc.toFixed(0)} percent${target !== null ? `, ${this.t("target")} ${target.toFixed(0)} percent` : ""}"`}><span class="battery-fill" style="width:${Math.max(0, Math.min(100, soc))}%"></span>${target !== null ? `<span class="battery-target" style="left:${Math.max(0, Math.min(100, target))}%"></span>` : ""}</div><div class="row tiny muted">${target !== null ? `<span ${targetDraggable ? "data-target-value" : ""}>${this.t("target")} ${this.formatNumber(target, 0)}%</span>` : ""}</div>${socObservationNote}`;
     const strategyDraft = this.selectValue(c.strategy, "economic");
     const strategyField = `<label>${this.t("strategy")}<select data-select="${escapeText(c.strategy || "")}">${["economic", "finish_by", "asap"].map((value) => `<option value="${value}" ${strategyDraft === value ? "selected" : ""}>${value === "economic" ? (this._hass.locale?.language?.startsWith("sv") ? "Ekonomisk" : "Economic") : value === "finish_by" ? (this._hass.locale?.language?.startsWith("sv") ? "Klar senast" : "Finish by") : "ASAP"}</option>`).join("")}</select></label>`;
     const deadlineValue = this.draftValue(c.deadline, inputTime(this.state(c.deadline)?.state, this._hass));
@@ -1063,11 +1076,8 @@ class WattNavChargerCard extends WattNavCard {
     const existingTarget = numeric(targetState);
     const targetOptions = [...(existingTarget !== null && !normalTargets.includes(existingTarget) ? [existingTarget] : []), ...normalTargets];
     const targetControl = `<label>${this.t("targetChoices")}<select aria-label="${this.t("targetChoices")}" data-number="${escapeText(c.target || "")}">${targetOptions.map((value) => `<option value="${value}" ${Number(targetDraft) === value ? "selected" : ""}>${value}%${value === existingTarget && !normalTargets.includes(value) ? ` · ${this.t("legacyTarget")}` : ""}</option>`).join("")}</select></label>`;
-    const guestConnectionReady = connection === "plugged";
     const guestFields = guest ? `<p class="note">${this.t("guestNeedHelp")}</p><label>${this.t("guestNeed")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label><label>${this.t("maxPower")} (kW)<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : "";
-    const connectionRequirement = guest && !guestConnectionReady
-      ? `<p class="note" role="status">${this.t(connection === "unplugged" ? "guestConfirmUnplugged" : "guestConfirmUnknown")}</p>` : "";
-    const editFields = `<div class="form">${known ? `${targetControl}${strategyField}${deadlineField}` : guestFields}</div>${connectionRequirement}<div class="actions"><button class="primary" data-action="confirm" ${guest && !guestConnectionReady ? "disabled" : ""}>${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
+    const editFields = `<div class="form">${known ? `${targetControl}${strategyField}${deadlineField}` : guestFields}</div><div class="actions"><button class="primary" data-action="confirm">${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
     const guestUnavailable = guestUnavailableReason
       ? `<section class="stack"><p class="note" role="status">${this.t(guestUnavailableReason)}</p><div class="actions"><button class="primary" data-action="confirm" disabled>${this.t("confirm")}</button></div></section>` : "";
     const goalTimeline = "";
@@ -1095,7 +1105,7 @@ class WattNavChargerCard extends WattNavCard {
     const alreadySatisfiedTone = outcome === "already_satisfied" && summary?.soc_basis !== "reported_soc" ? "good" : "info";
     const planSummary = confirmed ? `<div class="stack"><div class="pill ${completePlan ? "good" : partialPlan ? "warning" : alreadySatisfiedTone}">${this.t("confirmed")}</div>${goalDraftChanged ? `<div class="note">${this.t("editing")}</div>` : ""}${planningMessage}${socEvidence}${hasPlan ? `<div class="plan-summary"><span title="${this.t("strategy")}">${escapeText(this.strategyLabel(currentGoal?.strategy))}</span><span title="${this.t("planStatus")}">${escapeText(planStatusLabel)}</span><span title="${this.t("planned")}">${escapeText(plannedLabel)}</span>${partialPlan ? `<span title="${this.t("remaining")}">${escapeText(remainingLabel)}</span>` : ""}<span title="${this.t("cost")}">${escapeText(costLabel)}</span>${completePlan && lastPlanned ? `<span title="${this.t("finish")}">${escapeText(lastPlanned)}</span>` : partialPlan && lastPlanned ? `<span title="${this.t("lastPlanned")}">${escapeText(lastPlanned)}</span>` : ""}</div>${goalTimeline}` : ""}${satisfaction ? `<div class="note">${satisfaction}</div>` : ""}<span class="help" tabindex="0" data-help="${this.t("planOnly")}" aria-label="${this.t("planOnly")}">ⓘ</span><div class="actions"><button data-action="edit">${this.t("edit")}</button><button data-action="remove">${this.t("remove")}</button></div></div>` : editFields;
     const assignmentHelp = `<span class="help" tabindex="0" data-help="${this.t("manualAssignment")}" aria-label="${this.t("manualAssignment")}">ⓘ</span>`;
-    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span><div class="row">${assignmentHelp}${this.assignmentControl()}</div></header>${this._assignmentPending && !guest ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${this.t(connection)}</span></div><div class="metrics"><div class="metric"><span class="metric-label">${this.t("power")}${this.helpTooltip(this.t("powerExplanation"), "charger-power-description")}</span><strong aria-describedby="charger-power-description">${escapeText(actualPower)}</strong></div>${c.session_energy ? `<div class="metric"><span class="metric-label">${this.t("session")}${this.helpTooltip(this.t("sessionExplanation"), "charger-session-description")}</span><strong aria-describedby="charger-session-description">${escapeText(this.value(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack">${battery}</section>` : ""}<section class="stack">${this._editing || !confirmed ? editFields : planSummary}</section>` : guestUnavailable}</article>`;
+    this.shadowRoot.innerHTML = `${this.addBaseStyles()}<article class="card stack"><header class="row"><span class="title">${escapeText(c.title || "WattNav")}</span><div class="row">${assignmentHelp}${this.assignmentControl()}</div></header>${this._assignmentPending && !guest ? `<p class="note" role="status" aria-live="polite">${this.t("assignmentPending")}</p>` : ""}<div class="row"><span class="pill ${status.tone}">${escapeText(statusText)}</span><span class="muted tiny">${this.t("connected")}: ${this.t(connection)}</span></div><div class="metrics"><div class="metric"><span class="metric-label">${this.t("power")}${this.helpTooltip(this.t("powerExplanation"), "charger-power-description")}</span><strong aria-describedby="charger-power-description">${escapeText(this.chargerValue(c.charger_power, 2))}</strong></div>${c.session_energy ? `<div class="metric"><span class="metric-label">${this.t("session")}${this.helpTooltip(this.t("sessionExplanation"), "charger-session-description")}</span><strong aria-describedby="charger-session-description">${escapeText(this.chargerValue(c.session_energy, 2))}</strong></div>` : ""}</div>${assigned ? `${known ? `<section class="stack">${battery}</section>` : ""}<section class="stack">${this._editing || !confirmed ? editFields : planSummary}</section>` : guestUnavailable}</article>`;
     this.bindControls();
     this.shadowRoot.querySelectorAll("[data-action]").forEach((button) => button.addEventListener("click", async () => {
       const action = button.dataset.action;

@@ -48,9 +48,14 @@ class ChargerEntity(CoordinatorEntity):
             }
         # For derived signals show all relevant observation times, never device times.
         keys = ("status", "pilot", "online") if self.key in {"plugged", "charging"} else (self.key, "status", "online")
-        return {"ha_observed_at": {k: d.readings[k].observed_at.isoformat()
-                                  for k in keys if k in d.readings},
-                "timestamp_source": "ha_observation"}
+        attributes = {"ha_observed_at": {k: d.readings[k].observed_at.isoformat()
+                                         for k in keys if k in d.readings},
+                      "timestamp_source": "ha_observation"}
+        if self.key in {"power_kw", "session_kwh", "equalizer_limit_a"}:
+            attributes["data_quality"] = d.quality_for(self.key)
+            reading = d.readings.get(self.key)
+            attributes["observed_at"] = reading.observed_at.isoformat() if reading else None
+        return attributes
 
 
 class ChargerSensor(ChargerEntity, SensorEntity):
@@ -99,6 +104,8 @@ class ChargerSensor(ChargerEntity, SensorEntity):
             if quality == "missing":
                 return "unknown"
             return reading.value if reading and quality in {"observed", "stale"} else None
+        if self.key in {"power_kw", "session_kwh", "equalizer_limit_a"}:
+            return d.latest_value(self.key)
         return d.signal(self.key)
 
     @property
@@ -272,7 +279,7 @@ class AssignedVehicleSoc(ChargerEntity, SensorEntity):
         from datetime import datetime, timezone
         reading = self._reading()
         if reading is None or reading.quality(datetime.now(timezone.utc)) in {
-                "ambiguous", "invalid_timestamp", "stale", "missing"}:
+                "ambiguous", "invalid_timestamp", "missing"}:
             return None
         return reading.value
 

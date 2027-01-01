@@ -104,11 +104,33 @@ class ChargerSnapshot:
     online_required: bool
     pilot_required: bool
     status_source_state: str | None = None
+    source_states: dict | None = None
 
     def value(self, key, now=None):
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
         return reading.value if reading and reading.current(now) else None
+
+    def latest_value(self, key, now=None):
+        """Return the latest valid observation for local simulation only.
+
+        This intentionally ignores age. Callers must not use it as evidence of
+        current physical state; the observation timestamp remains attached.
+        """
+        now = now or datetime.now(timezone.utc)
+        reading = self.readings.get(key)
+        return reading.value if reading and reading.observed_at <= now else None
+
+    def quality_for(self, key, now=None):
+        now = now or datetime.now(timezone.utc)
+        reading = self.readings.get(key)
+        if reading is None:
+            return "missing"
+        if (self.source_states or {}).get(key) in {"unknown", "unavailable", "source_missing"}:
+            return "stale"
+        if reading.observed_at > now:
+            return "invalid_timestamp"
+        return "observed" if reading.current(now) else "stale"
 
     def confirmed_disconnected(self, now=None):
         """Whether a current Easee field explicitly reports an unplugged car."""
@@ -158,16 +180,18 @@ class ChargerSnapshot:
         status = self.readings.get("status")
         if self.online_required and self.value("online", now) is False:
             return "offline"
+        if status is not None and self.status_source_state in {"unknown", "unavailable", "source_missing"}:
+            return "stale"
         if status is None:
             if self.status_source_state in {"unavailable", "source_missing"}:
                 return "unavailable"
             return "missing"
-        if status.value == "offline" or (self.online_required and self.value("online", now) is False):
+        if status.current(now) and status.value == "offline":
             return "offline"
         if status.current(now):
-            return "observed" if not self.online_required or self.value("online", now) is True else "unavailable"
+            return "observed"
         if status.expired(now):
-            return "stale" if not self.online_required or self.value("online", now) is True else "unavailable"
+            return "stale"
         return "unavailable"
 
     def signal(self, key, now=None):
@@ -273,44 +297,94 @@ def remember_disconnection(observations, charger_id, snapshot):
 
 
 def remember_connection_interruption(observations, charger_id, snapshot):
-    """Latch missing or conflicting connection evidence for configured-pilot boxes."""
+    """Latch a real missing/conflicting connection, not a mere age threshold."""
     # This stricter interruption latch is only meaningful with a configured
     # pilot. Online is optional; when configured, confirmed_connection checks it.
-    # Pilot-less chargers retain their previous age/offline semantics.
+    # Pilot-less chargers have no pilot-specific continuity latch; age alone
+    # still does not create an interruption.
     if not snapshot.pilot_required:
         return
     observed_at = snapshot.checked_at
-    if snapshot.confirmed_connection(observed_at):
+    # Explicit, current unplug evidence is a hard barrier. Historical values
+    # can inform simulation, but polling an old negative value must not create
+    # a new interruption at the current poll time.
+    if snapshot.confirmed_disconnected(observed_at):
+        status_reading = snapshot.readings.get("status")
+        pilot_reading = snapshot.readings.get("pilot")
+        previous = observations.get(charger_id)
+        if previous is None or observed_at > previous["at"]:
+            observations[charger_id] = {
+                "at": observed_at,
+                "status": status_reading.value if status_reading is not None else None,
+                "pilot": pilot_reading.value if pilot_reading is not None else None,
+            }
         return
-    status = snapshot.readings.get("status")
-    pilot = snapshot.readings.get("pilot") if snapshot.pilot_required else None
+    status = snapshot.value("status", observed_at)
+    pilot = snapshot.value("pilot", observed_at)
+    online = snapshot.value("online", observed_at) if snapshot.online_required else True
+    if status in CONNECTED and pilot in {"b", "c", "d"} and online is True:
+        return
+    current_conflict = ((status is not None and status not in CONNECTED)
+                        or (pilot is not None and pilot not in {"b", "c", "d"})
+                        or online is False)
+    if not current_conflict:
+        keys = {"status", "pilot"}
+        if snapshot.online_required:
+            keys.add("online")
+        if any((reading := snapshot.readings.get(key)) is not None
+               and reading.expired(observed_at) for key in keys):
+            return
+    status_reading = snapshot.readings.get("status")
+    pilot_reading = snapshot.readings.get("pilot")
     previous = observations.get(charger_id)
     if previous is None or observed_at > previous["at"]:
         observations[charger_id] = {
             "at": observed_at,
-            "status": status.value if status is not None else None,
-            "pilot": pilot.value if pilot is not None else None,
+            "status": status_reading.value if status_reading is not None else None,
+            "pilot": pilot_reading.value if pilot_reading is not None else None,
         }
 
 
 def read_snapshot(sources, lookup, get_state, device_id, now=None):
     now = now or datetime.now(timezone.utc)
     readings = {}
+    source_states = {}
     status_source_state = None
     for key, entity_id in sources.items():
+        source_states[key] = "source_missing"
         record = lookup(entity_id)
         if not valid_record(key, entity_id, record, device_id):
             if key == "status":
                 status_source_state = "source_missing"
             continue
         state = get_state(entity_id)
+        source_states[key] = state.state if state is not None else "source_missing"
         if key == "status":
             status_source_state = state.state if state is not None else "source_missing"
         reading = normalize(key, state, now)
         if reading is not None:
             readings[key] = reading
     return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources,
-                           status_source_state)
+                           status_source_state, source_states)
+
+
+def retain_last_known(previous, current):
+    """Keep valid prior observations when HA temporarily loses a source state.
+
+    The cache is owned by the coordinator and is intentionally not persisted.
+    Values retain their original timestamps and therefore remain stale in UI.
+    """
+    if previous is None:
+        return current
+    readings = dict(current.readings)
+    for key, reading in previous.readings.items():
+        if key not in readings and reading.value is not None:
+            readings[key] = reading
+    if readings == current.readings:
+        return current
+    return ChargerSnapshot(readings, current.checked_at, current.online_required,
+                           current.pilot_required, current.status_source_state,
+                           current.source_states)
 
 
 def vehicle_entries(entries):
