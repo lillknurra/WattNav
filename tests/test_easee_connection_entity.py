@@ -125,7 +125,9 @@ class ConnectionEntityTests(unittest.IsolatedAsyncioTestCase):
                                          observed_at=datetime(2027, 1, 1, tzinfo=timezone.utc))
                    if status is not None else None)
         data = types.SimpleNamespace(readings={"status": reading} if reading else {},
-                                     status_quality=lambda: quality)
+                                     status_quality=lambda: quality,
+                                     source_reason_for=lambda key: (
+                                         "missing" if status is None else "observed"))
         coordinator = types.SimpleNamespace(entry=entry, data=data, hass=hass)
         return load_module(hass).ChargerSensor(coordinator, "status")
 

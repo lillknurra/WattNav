@@ -86,11 +86,17 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
         language = "en"
     labels = ({"source_quality": "Källkvalitet", "checked_at": "Senaste källkontroll",
                "equalizer_limit_a": "Rapporterad strömgräns", "plan_status": "Planstatus",
-               "price_coverage": "Pristäckning", "checked": "Senaste planberäkning"}
+               "price_coverage": "Pristäckning", "checked": "Senaste planberäkning",
+               "charger_status": "Laddboxstatus", "charger_power": "Faktisk laddeffekt",
+               "session_energy": "Sessionsenergi", "connected": "Anslutning",
+               "network_import": "Nätimport", "actual_ev_power": "Faktisk total laddeffekt"}
               if language == "sv" else
               {"source_quality": "Source quality", "checked_at": "Latest source check",
                "equalizer_limit_a": "Reported current limit", "plan_status": "Plan status",
-               "price_coverage": "Price coverage", "checked": "Latest plan calculation"})
+               "price_coverage": "Price coverage", "checked": "Latest plan calculation",
+               "charger_status": "Charger status", "charger_power": "Actual charging power",
+               "session_energy": "Session energy", "connected": "Connection",
+               "network_import": "Grid import", "actual_ev_power": "Actual total charging power"})
     active = [entry for entry in entries if entry.domain == DOMAIN
               and not getattr(entry, "disabled_by", None)
               and getattr(entry, "state", None) == ConfigEntryState.LOADED]
@@ -124,14 +130,17 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
         # identifiers or labels are included in the response.
         if len(values) > 2:
             values["diagnostics"] = [
-                {"entity": entity_id, "name": label}
-                for key in ("source_quality", "checked_at", "equalizer_limit_a")
-                for label in (labels[key],)
-                if (entity_id := _lookup(
-                    registry,
-                    "sensor",
-                    f"{entry.unique_id}_{key}", user, entry.entry_id,
-                )) is not None
+                {"entity": entity_id, "name": labels[key]}
+                for key, entity_id in (
+                    ("charger_status", values.get("charger_status")),
+                    ("charger_power", values.get("charger_power")),
+                    ("session_energy", values.get("session_energy")),
+                    ("connected", values.get("connected")),
+                    ("source_quality", _entry_entity(registry, entry, "sensor", "unique_source_quality", user)),
+                    ("checked_at", _entry_entity(registry, entry, "sensor", "unique_checked_at", user)),
+                    ("equalizer_limit_a", _entry_entity(registry, entry, "sensor", "unique_equalizer_limit_a", user)),
+                )
+                if entity_id is not None
             ]
             chargers.append(values)
 
@@ -148,6 +157,8 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                                 user, entry.entry_id)
             if entity_id:
                 lastvakt[key] = {"entity": entity_id, "name": label}
+                if key in {"current_l1", "current_l2", "current_l3", "import_kw", "export_kw"}:
+                    diagnostics.append({"entity": entity_id, "name": label, "group": "load"})
         for key in ("source_quality", "checked_at", "max_current_a"):
             entity_id = _lookup(registry, "sensor", f"{entry.unique_id}_{key}",
                                 user, entry.entry_id)
@@ -156,7 +167,8 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                 diagnostics.append({"entity": entity_id, "name": f"{entry.title} · {labels[label_key]}"})
 
     if planning_entry:
-        for key, label_key in (("status", "plan_status"), ("price_coverage", "price_coverage"),
+        for key, label_key in (("status", "plan_status"), ("network_import", "network_import"),
+                               ("actual_ev_power", "actual_ev_power"), ("price_coverage", "price_coverage"),
                                ("checked", "checked")):
             entity_id = _lookup(registry, "sensor", f"{planning_entry.unique_id}_{key}",
                                 user, planning_entry.entry_id)

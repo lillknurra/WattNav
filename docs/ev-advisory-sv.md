@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.29, experimentell)
+# Simulerad laddplan (0.3.30, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -159,6 +159,16 @@ bekräftelsen; en aktuell Online-rapport `false` lämnar anslutningen okänd.
 Saknade, ogiltiga, framtidsdaterade och aldrig observerade värden förblir
 okända. Lokal planering är inte ett laddkommando och ändrar inte laddboxens
 eller lastvaktens skydd.
+
+Dashboarden visar även senast kända, giltiga Equalizer/Lastvakt-mätvärden utan
+att nollställa dem efter tio minuter. Datakvaliteten och HA-observationstiden
+finns i Diagnostik. Online-status redovisas separat och döljer inte ett senast
+känt mätvärde. Faktisk total
+laddeffekt summerar senaste giltiga effektvärde från varje laddbox och markeras
+som senast känd om minst ett värde är gammalt. Om aktuell anslutning är okänd
+kan **Anslutning** visa en separat historisk etikett när gammal status och
+Pilot-data ger en entydig senast känd anslutning. Den etiketten är inte en
+aktuell anslutningsbekräftelse.
 
 ## Läs planen
 

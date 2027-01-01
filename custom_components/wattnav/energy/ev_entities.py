@@ -52,7 +52,7 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             return round(100 * data.result.usable_price_slots / total, 1) if total else None
         if self.key == "actual_ev_power":
             observation = (data.site_context or {}).get("actual_ev_power", {})
-            return observation.get("power_kw") if observation.get("status") == "observed" else None
+            return observation.get("power_kw") if observation.get("status") in {"observed", "stale"} else None
         if self.key == "network_import":
             # prepare_scenario supplies the Equalizer context directly;
             # display_attributes nests it only on the aggregate status entity.

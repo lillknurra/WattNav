@@ -43,6 +43,7 @@ class ChargerEntity(CoordinatorEntity):
             reading = d.readings.get("status")
             return {
                 "data_quality": d.status_quality(),
+                "source_reason": d.source_reason_for("status"),
                 "observed_at": reading.observed_at.isoformat() if reading else None,
                 "timestamp_source": "ha_observation",
             }
@@ -53,6 +54,7 @@ class ChargerEntity(CoordinatorEntity):
                       "timestamp_source": "ha_observation"}
         if self.key in {"power_kw", "session_kwh", "equalizer_limit_a"}:
             attributes["data_quality"] = d.quality_for(self.key)
+            attributes["source_reason"] = d.source_reason_for(self.key)
             reading = d.readings.get(self.key)
             attributes["observed_at"] = reading.observed_at.isoformat() if reading else None
         return attributes
@@ -112,6 +114,15 @@ class ChargerSensor(ChargerEntity, SensorEntity):
     def extra_state_attributes(self):
         if self.key == "assignment":
             return {"vehicle": self.assignment()[1], "identity_confirmed": False}
+        if self.key == "plugged":
+            d = self.coordinator.data
+            attributes = super().extra_state_attributes
+            if d is not None:
+                attributes = {**attributes,
+                              "last_known_connection": d.last_known_connection(),
+                              "last_known_connection_observed_at":
+                                  d.last_known_connection_observed_at()}
+            return attributes
         return super().extra_state_attributes
 
     @property

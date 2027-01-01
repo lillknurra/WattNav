@@ -101,6 +101,16 @@ class EVPlanSensorTests(unittest.TestCase):
             self.assertIsNone(sensor.native_value)
             self.assertIsNone(sensor.extra_state_attributes["observed_at"])
 
+    def test_stale_total_charger_power_remains_visible(self):
+        entry = types.SimpleNamespace(unique_id="planner", entry_id="planner-entry", title="Synthetic planner")
+        data = types.SimpleNamespace(site_context={
+            "actual_ev_power": {"status": "stale", "power_kw": 3.2,
+                                "observed_at": ["2026-12-27T12:15:00+00:00"]},
+        }, result=None)
+        sensor = self.module.EVPlanSensor(types.SimpleNamespace(entry=entry, data=data), "actual_ev_power")
+        self.assertEqual(sensor.native_value, 3.2)
+        self.assertEqual(sensor.extra_state_attributes["status"], "stale")
+
     def test_48_hour_plan_timeline_stays_live_but_exceeds_recorder_field_budget_only_if_recorded(self):
         from datetime import datetime, timedelta, timezone
         package = types.ModuleType("offline_ev_sensor")

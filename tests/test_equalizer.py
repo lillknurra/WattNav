@@ -80,16 +80,68 @@ class EqualizerTests(unittest.TestCase):
         self.assertEqual(self.snapshot().quality(NOW), "unavailable")
 
     def test_offline_missing_future_and_expiry(self):
-        for online in [state("off"), state("unavailable"), state("on", age=11),
-                       state("on", age=-1), None]:
-            self.states[SOURCES["online"]] = online
-            self.assertIsNone(self.snapshot().signal("import_kw", NOW))
         self.states[SOURCES["online"]] = state("off")
         self.assertEqual(self.snapshot().quality(NOW), "offline")
+        self.assertEqual(self.snapshot().signal("import_kw", NOW), 7)
+
+        for online in [state("unavailable"), state("on", age=11),
+                       state("on", age=-1), None]:
+            self.states[SOURCES["online"]] = online
+            self.assertEqual(self.snapshot().signal("import_kw", NOW), 7)
+
         self.states[SOURCES["online"]] = state("on")
-        self.assertIsNone(self.snapshot().signal("import_kw", NOW + timedelta(minutes=11)))
+        self.assertEqual(self.snapshot().signal("import_kw", NOW + timedelta(minutes=11)), 7)
         self.states[SOURCES["import_kw"]] = state("2", "kW", age=11)
-        self.assertIsNone(self.snapshot().signal("import_kw", NOW))
+        self.assertEqual(self.snapshot().signal("import_kw", NOW), 2)
+        self.assertEqual(self.snapshot().quality_for("import_kw", NOW), "stale")
+
+    def test_old_valid_values_are_retained_and_marked_stale(self):
+        self.states[SOURCES["import_kw"]] = state("2.5", "kW", age=11)
+        self.states[SOURCES["export_kw"]] = state("0", "kW", age=11)
+        self.states[SOURCES["current"]] = state("14", "A", age=11,
+                                                state_currentL1=1.3,
+                                                state_currentL2=6.5,
+                                                state_currentL3=0.7)
+        self.states[SOURCES["online"]] = state("on", age=11)
+        d = self.snapshot()
+        self.assertEqual(d.signal("import_kw", NOW), 2.5)
+        self.assertEqual(d.signal("current_l2", NOW), 6.5)
+        self.assertEqual(d.quality_for("import_kw", NOW), "stale")
+        self.assertEqual(d.quality(NOW), "stale")
+
+    def test_ten_minute_boundary_changes_quality_not_value_visibility(self):
+        self.states[SOURCES["import_kw"]] = state("2.5", "kW", age=10)
+        current = self.snapshot()
+        self.assertEqual(current.signal("import_kw", NOW), 2.5)
+        self.assertEqual(current.quality_for("import_kw", NOW), "observed")
+
+        old = state("2.5", "kW", age=10)
+        old.last_updated = NOW - timedelta(minutes=10, seconds=1)
+        self.states[SOURCES["import_kw"]] = old
+        stale = self.snapshot()
+        self.assertEqual(stale.signal("import_kw", NOW), 2.5)
+        self.assertEqual(stale.quality_for("import_kw", NOW), "stale")
+
+    def test_diagnostics_distinguish_old_missing_and_invalid_sources(self):
+        self.states[SOURCES["import_kw"]] = state("2.5", "kW", age=11)
+        d = self.snapshot()
+        self.assertEqual(d.quality_for("import_kw", NOW), "stale")
+        self.assertEqual(d.source_reason_for("import_kw"), "stale")
+
+        self.states[SOURCES["import_kw"]] = state("unknown", "kW")
+        d = self.snapshot()
+        self.assertEqual(d.quality_for("import_kw", NOW), "missing")
+        self.assertEqual(d.source_reason_for("import_kw"), "unknown")
+
+        self.states[SOURCES["import_kw"]] = state("2.5", "Watt")
+        d = self.snapshot()
+        self.assertEqual(d.quality_for("import_kw", NOW), "missing")
+        self.assertEqual(d.source_reason_for("import_kw"), "invalid_value_or_unit")
+
+        self.states[SOURCES["current"]] = state("14", "A", state_currentL2=14)
+        d = self.snapshot()
+        self.assertEqual(d.quality_for("current_l1", NOW), "missing")
+        self.assertEqual(d.source_reason_for("current_l1"), "missing_field")
 
     def test_reject_other_device_semantic_key_and_non_easee(self):
         self.assertEqual(validate_sources(SOURCES, self.records.get, self.devices.get), "meter")

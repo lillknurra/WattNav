@@ -230,7 +230,8 @@ class DashboardStrategyTests(unittest.TestCase):
         self.assertEqual(result["chargers"], [{"title": "Box", "charger_id": "entry-a",
                                                 "assignment": "select.entry_a_assignment",
                                                 "charger_status": "sensor.entry_a_charger_status",
-                                                "diagnostics": []}])
+                                                "diagnostics": [{"entity": "sensor.entry_a_charger_status",
+                                                                 "name": "Laddboxstatus"}]}])
         self.assertNotIn("sensor.entry_a_charger_power", str(result))
 
     def test_real_websocket_handler_allows_admin_and_restricted_and_denies_missing_access(self):
@@ -272,20 +273,23 @@ class DashboardStrategyTests(unittest.TestCase):
     def test_planner_and_equalizer_maps_use_loaded_entry_ids_and_actual_unique_id_contracts(self):
         planner = entry("ev_advisory", "ev_advisory", "planner-entry", "Planner")
         load = entry("equalizer", "meter-device", "meter-entry", "Load monitor")
-        registry = registry_for_entries(self.module, [planner, load])
+        charger = entry("easee", "charger-device", "charger-entry", "Box")
+        registry = registry_for_entries(self.module, [planner, load, charger])
         result = self.module.build_dashboard_data(
-            [planner, load], registry, types.SimpleNamespace(permissions=Permission()))
+            [planner, load, charger], registry, types.SimpleNamespace(permissions=Permission()))
         self.assertIn("status", result["planning"])
         self.assertEqual(result["lastvakt"]["current_l1"]["entity"], "sensor.meter_entry_current_l1")
         self.assertEqual(result["lastvakt"]["export_kw"]["entity"], "sensor.meter_entry_export_kw")
         self.assertIn("Load monitor · Senaste källkontroll", [item["name"] for item in result["diagnostics"]])
         self.assertIn("Senaste planberäkning", [item["name"] for item in result["diagnostics"]])
+        self.assertIn("Import", [item["name"] for item in result["diagnostics"]])
+        self.assertIn("Faktisk laddeffekt", [item["name"] for item in result["chargers"][0]["diagnostics"]])
 
     def test_frontend_strategy_is_packaged_and_uses_native_registration(self):
         integration = ROOT / "custom_components/wattnav"
         source = (integration / "www/dashboard-strategy.js").read_text()
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
-        self.assertEqual(manifest["version"], "0.3.29")
+        self.assertEqual(manifest["version"], "0.3.30")
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))
         self.assertTrue((integration / "dashboard_generator.py").is_file())
         services = (integration / "services.yaml").read_text()
@@ -297,7 +301,7 @@ class DashboardStrategyTests(unittest.TestCase):
         self.assertIn('registryDependencies = ["entities"]', source)
         self.assertIn('wattnav:compass', source)
         self.assertIn('window.customIconsets.wattnav', source)
-        self.assertIn('import "./dashboard-cards.js?v=0.3.29"', source)
+        self.assertIn('import "./dashboard-cards.js?v=0.3.30"', source)
         self.assertIn('type: "wattnav/dashboard/config"', source)
         cards = (integration / "www/dashboard-cards.js").read_text()
         for tag in ("wattnav-overview-card", "wattnav-charger-card", "wattnav-planner-card",

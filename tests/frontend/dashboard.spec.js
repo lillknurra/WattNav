@@ -144,7 +144,8 @@ test("shows readable charger values without freshness annotations while preservi
   await expect(card).toContainText("Ansluten, ej laddning");
 
   await page.evaluate((config) => window.updateHass({
-    [config.connected]: { ...window.hass.states[config.connected], state: "unknown" },
+    [config.connected]: { ...window.hass.states[config.connected], state: "unknown",
+      attributes: { ...window.hass.states[config.connected].attributes, last_known_connection: "connected" } },
     [config.charger_status]: { ...window.hass.states[config.charger_status],
       state: "awaiting_start", attributes: { ...window.hass.states[config.charger_status].attributes,
         data_quality: "stale" } },
@@ -156,7 +157,7 @@ test("shows readable charger values without freshness annotations while preservi
   await expect(card).toContainText("Väntar på laddstart");
   await expect(card).toContainText("0 kW");
   await expect(card).toContainText("34,15 kWh");
-  await expect(card).toContainText("Anslutning: Okänd");
+  await expect(card).toContainText("Anslutning: Senast inkopplad");
   await expect(card).not.toContainText("Senast rapporterat");
   await expect(card).not.toContainText("Inaktuell");
 });

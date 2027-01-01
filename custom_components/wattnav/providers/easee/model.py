@@ -106,9 +106,28 @@ class ChargerSnapshot:
     status_source_state: str | None = None
     source_states: dict | None = None
 
+    def source_reason_for(self, key, now=None):
+        now = now or datetime.now(timezone.utc)
+        state = (self.source_states or {}).get(key)
+        if state is None or state == "source_missing":
+            return "source_missing"
+        if state == "source_mismatch":
+            return "source_mismatch"
+        if state in {"invalid_timestamp", "invalid_value_or_unit"}:
+            return state
+        if state in {"unknown", "unavailable"}:
+            return "source_unavailable" if key in self.readings else state
+        if key not in self.readings:
+            return "invalid_timestamp" if state == "invalid_timestamp" else "invalid_value_or_unit"
+        if state in {"observed", "stale"}:
+            return "stale" if self.readings[key].expired(now) else "observed"
+        return "invalid_value_or_unit"
+
     def value(self, key, now=None):
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
+        if self.source_states is not None and self.source_reason_for(key, now) != "observed":
+            return None
         return reading.value if reading and reading.current(now) else None
 
     def latest_value(self, key, now=None):
@@ -119,15 +138,43 @@ class ChargerSnapshot:
         """
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
+        if (self.source_states is not None
+                and self.source_reason_for(key, now) not in {"observed", "stale"}):
+            return None
         return reading.value if reading and reading.observed_at <= now else None
+
+    def last_known_connection(self, now=None):
+        """Return a historical connection assessment without calling it live."""
+        now = now or datetime.now(timezone.utc)
+        status = self.latest_value("status", now)
+        pilot = self.latest_value("pilot", now) if self.pilot_required else None
+        if status == "disconnected":
+            if not self.pilot_required:
+                return "disconnected"
+            return "disconnected" if pilot == "a" else "unknown"
+        if status not in CONNECTED:
+            return "unknown"
+        if not self.pilot_required:
+            return "connected"
+        physical = {"a": False, "b": True, "c": True, "d": True}.get(pilot)
+        return "connected" if physical is True else "unknown"
+
+    def last_known_connection_observed_at(self):
+        readings = [self.readings.get("status")]
+        if self.pilot_required:
+            readings.append(self.readings.get("pilot"))
+        if any(reading is None for reading in readings):
+            return None
+        return max(reading.observed_at for reading in readings).isoformat()
 
     def quality_for(self, key, now=None):
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
         if reading is None:
             return "missing"
-        if (self.source_states or {}).get(key) in {"unknown", "unavailable", "source_missing"}:
-            return "stale"
+        if (self.source_states is not None
+                and self.source_reason_for(key, now) not in {"observed", "stale"}):
+            return "unavailable"
         if reading.observed_at > now:
             return "invalid_timestamp"
         return "observed" if reading.current(now) else "stale"
@@ -180,10 +227,13 @@ class ChargerSnapshot:
         status = self.readings.get("status")
         if self.online_required and self.value("online", now) is False:
             return "offline"
-        if status is not None and self.status_source_state in {"unknown", "unavailable", "source_missing"}:
-            return "stale"
+        if status is not None and self.latest_value("status", now) is None:
+            return "unavailable"
         if status is None:
-            if self.status_source_state in {"unavailable", "source_missing"}:
+            if self.status_source_state in {
+                "unavailable", "source_missing", "source_mismatch", "invalid_timestamp",
+                "invalid_value_or_unit",
+            }:
                 return "unavailable"
             return "missing"
         if status.current(now) and status.value == "offline":
@@ -354,16 +404,30 @@ def read_snapshot(sources, lookup, get_state, device_id, now=None):
         source_states[key] = "source_missing"
         record = lookup(entity_id)
         if not valid_record(key, entity_id, record, device_id):
+            source_states[key] = "source_mismatch" if record is not None else "source_missing"
             if key == "status":
-                status_source_state = "source_missing"
+                status_source_state = source_states[key]
             continue
         state = get_state(entity_id)
-        source_states[key] = state.state if state is not None else "source_missing"
+        source_states[key] = "source_missing" if state is None else state.state
         if key == "status":
-            status_source_state = state.state if state is not None else "source_missing"
+            status_source_state = source_states[key]
+        observed = ((getattr(state, "last_reported", None) or state.last_updated)
+                    if state is not None else None)
+        if (state is not None and (not isinstance(observed, datetime)
+                                   or observed.tzinfo is None or observed > now)):
+            source_states[key] = "invalid_timestamp"
+            if key == "status":
+                status_source_state = source_states[key]
         reading = normalize(key, state, now)
         if reading is not None:
             readings[key] = reading
+            source_states[key] = "stale" if reading.expired(now) else "observed"
+        elif (state is not None
+              and source_states[key] not in {"unknown", "unavailable", "invalid_timestamp"}):
+            source_states[key] = "invalid_value_or_unit"
+        if key == "status":
+            status_source_state = source_states[key]
     return ChargerSnapshot(readings, now, "online" in sources, "pilot" in sources,
                            status_source_state, source_states)
 

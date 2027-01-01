@@ -454,22 +454,24 @@ def equalizer_context(entries, now):
 
 
 def actual_ev_power(entries, now):
-    """Sum current AC charger readings only when every configured charger is known."""
+    """Sum latest valid AC readings only when every configured charger is known."""
     chargers = [entry for entry in entries if entry.data.get("provider") == "easee"
                 and not getattr(entry, "disabled_by", None)]
     if not chargers:
         return {"status": "missing", "power_kw": None, "sources": 0, "observed_at": []}
     values, times = [], []
+    stale = False
     for charger in chargers:
         snapshot = runtime_snapshot(charger)
-        power = snapshot.signal("power_kw", now) if snapshot else None
+        power = snapshot.latest_value("power_kw", now) if snapshot else None
         reading = snapshot.readings.get("power_kw") if snapshot else None
         if power is None or reading is None:
             return {"status": "partial", "power_kw": None, "sources": len(values),
                     "chargers": len(chargers), "observed_at": times}
+        stale = stale or not reading.current(now)
         values.append(power)
         times.append(reading.observed_at.isoformat())
-    return {"status": "observed", "power_kw": fsum(values), "sources": len(values),
+    return {"status": "stale" if stale else "observed", "power_kw": fsum(values), "sources": len(values),
             "chargers": len(chargers), "observed_at": times}
 
 
