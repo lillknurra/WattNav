@@ -1,7 +1,7 @@
-# WattNav — installation (v0.3.31, experimentell prerelease)
+# WattNav — installation (v0.3.32, experimentell prerelease)
 
-Den här installationsguiden beskriver den experimentella v0.3.31-versionen.
-Välj den publicerade taggen 0.3.31 när den finns i Marketplace.
+Den här installationsguiden beskriver den experimentella v0.3.32-versionen.
+Välj den publicerade taggen 0.3.32 när den finns i Marketplace.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -15,10 +15,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.3.31 har publicerats väljer du taggen 0.3.31, inte ett
+slå på reglaget. När v0.3.32 har publicerats väljer du taggen 0.3.32, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.3.31.
+installerad och senaste version båda visar 0.3.32.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Efter uppdatering
@@ -294,7 +294,7 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (experimentell v0.3.31)
+## Simulerad laddplanering (experimentell v0.3.32)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin
