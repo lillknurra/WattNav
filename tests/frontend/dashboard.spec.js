@@ -85,7 +85,7 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(cards.nth(1)).toContainText("Återstående energi");
   await expect(cards.nth(2)).toContainText("Väntar på schemalagd laddning");
   await expect(cards.nth(3)).toContainText("Aktiv laddning");
-  await expect(cards.nth(3).locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
+  await expect(cards.nth(3).locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
   await expect(cards.nth(3)).toContainText("Anslutning: Inkopplad");
   await expect(cards.nth(3)).toContainText("6,72 kW");
   await expect(cards.nth(3)).toContainText("65 %");
@@ -805,12 +805,12 @@ test("failed and timed-out assignments recover without stale vehicle fields whil
   await selector.selectOption("Second vehicle");
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
   await expect(card.locator(".battery")).toBeVisible();
-  await expect(card.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
+  await expect(card.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
   await page.evaluate(() => { window.hass.callService = async () => new Promise((resolve) => { window.resolveLateAssignment = resolve; }); });
   const pending = selector.selectOption("Third vehicle");
   await expect(card.locator(".battery")).toHaveCount(0);
   await expect(card).toContainText("Väntar på schemalagd laddning");
-  await expect(card.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
+  await expect(card.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
   await page.clock.fastForward(15000);
   await expect(card.locator(".battery")).toBeVisible();
   await expect(selector).toHaveValue("Vehicle — exceptionally long registered name for readability checks");
@@ -847,8 +847,8 @@ test("hides vehicle data on both boxes of an externally reported assignment swap
   }));
   await expect(first.locator(".battery")).toHaveCount(0);
   await expect(second.locator(".battery")).toHaveCount(0);
-  await expect(first.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
-  await expect(second.locator(".metric strong").first()).toHaveAttribute("title", "Faktisk laddeffekt");
+  await expect(first.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
+  await expect(second.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
 });
 
 test("groups diagnostics, localizes technical states, and keeps quarter details out of diagnostics", async ({ page }) => {
@@ -880,7 +880,7 @@ test("keeps phase bars on a fixed 25 A scale when phase values or reported limit
   expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("13.6%");
   expect(await overview.locator(".phase .track i").nth(2).evaluate((node) => node.style.width)).toBe("6.8%");
-  await expect(overview.locator(".phase .track").nth(0)).toHaveAttribute("aria-label", "L1: 1,3 A / 25 A; Källtid saknas");
+  await expect(overview.locator(".phase .track").nth(0)).toHaveAttribute("aria-label", "L1: 1,3 A / 25 A");
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l3": { entity_id: "sensor.wattnav_load_l3", state: "5.7", attributes: { unit_of_measurement: "A" } },
     "sensor.wattnav_load_limit": { entity_id: "sensor.wattnav_load_limit", state: "32", attributes: { unit_of_measurement: "A" } },
@@ -893,16 +893,38 @@ test("keeps phase bars on a fixed 25 A scale when phase values or reported limit
   }));
   await expect(overview.locator(".phase").nth(1)).toContainText("Okänd");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("0%");
-  await expect(overview.locator(".phase .track").nth(1)).toHaveAttribute("aria-label", /Källtid saknas/);
+  await expect(overview.locator(".phase .track").nth(1)).toHaveAttribute("aria-label", "L2: Okänd / 25 A");
 });
 
-test("explains independent Lastvakt observations and updates each value and source time independently", async ({ page }) => {
+test("keeps Lastvakt labels and readings visible while source explanations stay in hover and focus tooltips", async ({ page }) => {
   const overview = page.locator("wattnav-overview-card");
-  await expect(overview).toContainText("Värdena kommer från separata HA-entiteter");
-  await expect(overview).toContainText("Källkvalitet: Observerad");
-  await expect(overview.locator(".phase .track").first()).toHaveAttribute("aria-label", /Senast observerad:.*CET/);
-  await expect(overview.locator(".phase").first()).toContainText("23:54");
+  await expect(overview.locator(".metrics .metric-label")).toHaveText([
+    "Nätimport", "Faktisk total laddeffekt", "Pristäckning", "Simulerad effektgräns", "Planeringshorisont", "Planstatus",
+  ]);
+  await expect(overview.locator(".phase-label")).toHaveText(["L1", "L2", "L3"]);
+  await expect(overview.locator(".phase .track").first()).toHaveCSS("height", "20px");
+  await expect(overview.locator(".phase .track").first()).toHaveAttribute("aria-label", "L1: 16,3 A / 25 A");
+  await expect(overview).toContainText("Källkvalitet");
+  await expect(overview).toContainText("Observerad");
 
+  const timingHelp = overview.locator('.help[aria-describedby="overview-load-timing-description"]');
+  await expect(timingHelp).toHaveAttribute("tabindex", "0");
+  await expect(timingHelp).toHaveAccessibleDescription(/separata HA-entiteter/);
+  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("hidden");
+  await timingHelp.hover();
+  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("visible");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.mouse.move(0, 0);
+  await timingHelp.focus();
+  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("visible");
+  for (const width of [390, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await timingHelp.focus();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+
+  await expect(overview.locator("#overview-phase-l1-description")).toBeHidden();
+  await expect(overview.locator(".phase .help").first()).toHaveAttribute("data-help", /23:54/);
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l1": {
       ...window.hass.states["sensor.wattnav_load_l1"], state: "1.3",
@@ -910,11 +932,11 @@ test("explains independent Lastvakt observations and updates each value and sour
     },
   }));
   await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
-  await expect(overview.locator(".phase").nth(0)).toContainText("01:02");
+  await expect(overview.locator("#overview-phase-l1-description")).toBeHidden();
+  await expect(overview.locator(".phase .help").nth(0)).toHaveAttribute("data-help", /01:02/);
   expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
   await expect(overview.locator(".phase").nth(1)).toContainText("12,6 A");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("50.4%");
-  await expect(overview.locator(".load-metrics > span").first()).toContainText("1,42 kW");
 
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_import": {
@@ -922,12 +944,27 @@ test("explains independent Lastvakt observations and updates each value and sour
       attributes: { ...window.hass.states["sensor.wattnav_load_import"].attributes, ha_observed_at: "2027-03-28T00:03:00Z" },
     },
   }));
-  await expect(overview.locator(".load-metrics > span").first()).toContainText("2,03 kW");
-  await expect(overview.locator(".load-metrics > span").first()).toContainText("01:03");
+  await expect(overview.locator(".load-metric").first()).toContainText("2,03 kW");
+  await expect(overview.locator(".load-metric .help").first()).toHaveAttribute("data-help", /01:03/);
   await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
 });
 
-test("shows available source observation times on the dedicated Lastvakt card", async ({ page }) => {
+test("shows labeled charger observations and keeps guest explanations available without showing them persistently", async ({ page }) => {
+  const card = page.locator("wattnav-charger-card").nth(3);
+  await expect(card.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
+  await expect(card.locator(".metric-label").nth(1)).toContainText("Sessionsenergi");
+  await expect(card.locator(".metric strong").first()).toHaveText("6,72 kW");
+  const powerHelp = card.locator('.help[aria-describedby="charger-power-description"]');
+  await expect(powerHelp).toHaveAttribute("data-help", /inte ett laddmål/);
+  await expect(card.locator("#charger-power-description")).toBeHidden();
+
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  await expect(guest.locator(".metric-label").first()).toContainText("Faktisk laddeffekt");
+  await expect(guest.locator(".metric strong").first()).toHaveText("0 kW");
+  await expect(guest.locator('.help[aria-describedby="charger-power-description"]')).toHaveAccessibleDescription(/inte ett laddmål/);
+});
+
+test("shows source explanations on the dedicated Lastvakt card only through focusable help", async ({ page }) => {
   await page.evaluate(() => {
     const card = document.createElement("wattnav-lastvakt-card");
     card.dataset.testLastvakt = "true";
@@ -936,9 +973,12 @@ test("shows available source observation times on the dedicated Lastvakt card", 
     document.body.append(card);
   });
   const load = page.locator('wattnav-lastvakt-card[data-test-lastvakt="true"]');
-  await expect(load).toContainText("Värdena kommer från separata HA-entiteter");
-  await expect(load.locator(".phase").first()).toContainText("23:54");
-  await expect(load.locator(".metric").first()).toContainText("23:57");
+  await expect(load.locator(".phase-label")).toHaveText(["L1", "L2", "L3"]);
+  await expect(load.locator(".phase .track").first()).toHaveAttribute("aria-label", "L1: 16,3 A / 25 A");
+  await expect(load.locator("#lastvakt-phase-l1-description")).toBeHidden();
+  await expect(load.locator(".phase .help").first()).toHaveAttribute("data-help", /23:54/);
+  await expect(load.locator(".metric-label").first()).toContainText("Import");
+  await expect(load.locator(".metric .help").first()).toHaveAccessibleDescription(/Import/);
   await expect(load).toContainText("Källkvalitet: Observerad");
 });
 

@@ -151,7 +151,11 @@ laddström eller ledig kapacitet. En eventuell rapporterad maxström visas
 separat. Okända/inaktuella fasvärden visas som okända och inte som noll.
 Fasströmmar och import/export kommer från separata HA-entiteter och kan ha
 olika rapporteringstider; de ska därför inte läsas som en garanterat synkron
-mätbild eller räknas av mot varandra. En mappad källa visar `ha_observed_at`
+mätbild eller räknas av mot varandra. Etiketter, värden, fasnamn och staplar är
+synliga även när hjälptipsen inte är öppna. Förklaringar om observationer,
+källtid och skala visas vid hovring eller tangentbordsfokus på informationsikonen;
+ikonen är fokuserbar och har en tillgänglig beskrivning. Källkvalitet och
+rapporterad maxström förblir synliga som separata värden. En mappad källa visar `ha_observed_at`
 eller `observed_at` när attributet finns. Utan sådant attribut är källtiden
 okänd; HA:s `last_updated` används inte som bevis för när källmätningen gjordes.
 
