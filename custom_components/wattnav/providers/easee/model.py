@@ -305,11 +305,35 @@ def remember_connection_interruption(observations, charger_id, snapshot):
     if not snapshot.pilot_required:
         return
     observed_at = snapshot.checked_at
-    status = snapshot.latest_value("status", observed_at)
-    pilot = snapshot.latest_value("pilot", observed_at)
-    online = snapshot.latest_value("online", observed_at) if snapshot.online_required else True
+    # Explicit, current unplug evidence is a hard barrier. Historical values
+    # can inform simulation, but polling an old negative value must not create
+    # a new interruption at the current poll time.
+    if snapshot.confirmed_disconnected(observed_at):
+        status_reading = snapshot.readings.get("status")
+        pilot_reading = snapshot.readings.get("pilot")
+        previous = observations.get(charger_id)
+        if previous is None or observed_at > previous["at"]:
+            observations[charger_id] = {
+                "at": observed_at,
+                "status": status_reading.value if status_reading is not None else None,
+                "pilot": pilot_reading.value if pilot_reading is not None else None,
+            }
+        return
+    status = snapshot.value("status", observed_at)
+    pilot = snapshot.value("pilot", observed_at)
+    online = snapshot.value("online", observed_at) if snapshot.online_required else True
     if status in CONNECTED and pilot in {"b", "c", "d"} and online is True:
         return
+    current_conflict = ((status is not None and status not in CONNECTED)
+                        or (pilot is not None and pilot not in {"b", "c", "d"})
+                        or online is False)
+    if not current_conflict:
+        keys = {"status", "pilot"}
+        if snapshot.online_required:
+            keys.add("online")
+        if any((reading := snapshot.readings.get(key)) is not None
+               and reading.expired(observed_at) for key in keys):
+            return
     status_reading = snapshot.readings.get("status")
     pilot_reading = snapshot.readings.get("pilot")
     previous = observations.get(charger_id)

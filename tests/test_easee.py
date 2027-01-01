@@ -9,8 +9,8 @@ package = types.ModuleType("wattnav_easee_tests")
 package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components/wattnav/providers")]
 sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
-    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot, retain_last_known,
-    validate_sources, vehicle_entries,
+    SOURCE_KEYS, assignment_state, connection_assessment, read_snapshot,
+    remember_connection_interruption, retain_last_known, validate_sources, vehicle_entries,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -255,6 +255,26 @@ class EaseeTests(unittest.TestCase):
         self.states[SOURCES["online"]] = state("on")
         self.states[SOURCES["status"]] = state("error")
         self.assertEqual(self.snapshot().status_quality(NOW), "observed")
+
+    def test_stale_disconnect_does_not_create_new_connection_interruption(self):
+        old = 30 * 24 * 60
+        for key, value in (("status", "disconnected"), ("pilot", "a"), ("online", "off")):
+            with self.subTest(key=key):
+                self.states[SOURCES["status"]] = state("awaiting_start", age=old)
+                self.states[SOURCES["pilot"]] = state("b", age=old)
+                self.states[SOURCES["online"]] = state("on", age=old)
+                self.states[SOURCES[key]] = state(value, age=old)
+                observations = {}
+                remember_connection_interruption(observations, "charger", self.snapshot())
+                self.assertEqual(observations, {})
+
+        self.states[SOURCES["status"]] = state("awaiting_start")
+        self.states[SOURCES["pilot"]] = state("b")
+        self.states[SOURCES["online"]] = state("on")
+        self.states[SOURCES["status"]] = state("disconnected")
+        observations = {}
+        remember_connection_interruption(observations, "charger", self.snapshot())
+        self.assertEqual(observations["charger"]["at"], NOW)
 
     def test_missing_status_registry_or_ha_state_is_source_loss_but_unknown_is_missing(self):
         self.states[SOURCES["status"]] = state("unknown")
