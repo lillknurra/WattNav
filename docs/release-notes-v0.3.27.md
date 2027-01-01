@@ -7,6 +7,9 @@
   are not presented as current physical evidence. An old price-sensor report
   is usable only for valid future quarter-hour intervals; missing intervals
   remain missing.
+- Old Easee Status, Pilot and Online values do not block owner confirmation of
+  a local plan; a current disconnect still blocks confirmation, and stale
+  connection evidence remains unknown in the dashboard.
 - Replace generic waiting labels with specific Easee states such as waiting to
   start charging or waiting for load balancing. Connection remains a separate
   indicator.

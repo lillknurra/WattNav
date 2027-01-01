@@ -8,6 +8,8 @@
   values as last reported; they do not prove current physical connection or
   charging. Old price-sensor reports remain usable only for valid future
   quarter-hour intervals.
+- Old Status, Pilot and Online readings no longer block a local goal or
+  simulation; current disconnect evidence still blocks confirmation.
 - Replace generic waiting labels with specific Easee status explanations and
   keep connection state separate from charger status.
 - Keep charging plans as WattNav-local simulations; no physical device control

@@ -145,6 +145,10 @@ prisintervall kan användas, medan saknade intervall förblir saknade. HA:s
 `last_reported` eller `last_updated` är observationstid, inte en fysisk mättid.
 Värdet och dess ursprungliga observationstid behålls och märks som senast
 rapporterat/inaktuellt; det påstår inte att bilen är ansluten eller laddar nu.
+Gamla status-, Pilot- eller Online-värden hindrar inte att ägaren bekräftar ett
+lokalt mål eller att simuleringen räknar på det. En aktuell rapport om
+frånkoppling (Status `disconnected` eller Pilot `a`) stoppar däremot
+bekräftelsen; en aktuell Online-rapport `false` lämnar anslutningen okänd.
 Saknade, ogiltiga, framtidsdaterade och aldrig observerade värden förblir
 okända. Lokal planering är inte ett laddkommando och ändrar inte laddboxens
 eller lastvaktens skydd.

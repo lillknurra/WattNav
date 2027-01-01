@@ -922,6 +922,32 @@ class AdapterTests(unittest.TestCase):
         self.assertGreater(detail["required_kwh"], 0)
         self.assertTrue(any(allocation.kwh > 0 for allocation in result.result.allocations))
 
+    def test_stale_negative_easee_signals_do_not_block_local_goal_or_plan(self):
+        old = NOW - timedelta(days=30)
+        times = {key: old for key in ("status", "pilot", "online", "power_kw")}
+        for overrides in ({"status": "disconnected"}, {"pilot": "a"}, {"online": False}):
+            with self.subTest(overrides=overrides):
+                c = charger("A", seen=old)
+                c.runtime_data.data = easee_observations(times, **overrides)
+                goal = validate_goal(guest_input(), c, [c], NOW, False)
+                result = simulate([c], {"A": goal}, settings(), price_state(), NOW)
+                self.assertEqual(result.details[0]["connection_state"], "unknown")
+                self.assertGreater(result.details[0]["required_kwh"], 0)
+                self.assertTrue(any(allocation.kwh > 0 for allocation in result.result.allocations))
+
+    def test_current_easee_disconnect_evidence_still_blocks_confirmation(self):
+        for values, reason in (
+                ({"status": "disconnected"}, "vehicle_not_connected"),
+                ({"pilot": "a"}, "vehicle_not_connected"),
+                ({"online": False}, "connection_unknown")):
+            with self.subTest(values=values):
+                c = charger("A")
+                for key, value in values.items():
+                    c.runtime_data.data.readings[key] = Observation(value, NOW)
+                with self.assertRaises(GoalValidationError) as rejected:
+                    validate_goal(guest_input(), c, [c], NOW, False)
+                self.assertEqual(rejected.exception.reason, reason)
+
     def test_reported_soc_older_than_48_hours_remains_a_labeled_planning_input(self):
         old = NOW - timedelta(days=90)
         v = vehicle("V", "field_timestamp", old, reported_at=old)

@@ -203,34 +203,58 @@ def charger_entries(entries):
 
 
 def connected(charger, now):
-    """Whether last-known inputs suffice for simulation, regardless of age."""
+    """Whether known inputs can support a local simulation, not live proof."""
     snapshot = runtime_snapshot(charger)
     if snapshot is None:
         return False
-    status = snapshot.latest_value("status", now)
-    pilot = snapshot.latest_value("pilot", now) if snapshot.pilot_required else None
-    online = snapshot.latest_value("online", now) if snapshot.online_required else True
-    power = snapshot.latest_value("power_kw", now)
-    return (status in CONNECTED and online is True
-            and (not snapshot.pilot_required or pilot in {"b", "c", "d"})
-            and (snapshot.pilot_required or power is not None))
+    if snapshot.confirmed_disconnected(now):
+        return False
+    # A current conflicting value remains a barrier. A stale value cannot
+    # prove the charger is disconnected/offline, so it must not suppress a
+    # clearly labeled historical-input simulation.
+    status = snapshot.value("status", now)
+    pilot = snapshot.value("pilot", now) if snapshot.pilot_required else None
+    online = snapshot.value("online", now) if snapshot.online_required else True
+    if status is not None and status not in CONNECTED:
+        return False
+    if pilot is not None and pilot not in {"b", "c", "d"}:
+        return False
+    if online is False:
+        return False
+    required = {"status"}
+    if snapshot.pilot_required:
+        required.add("pilot")
+    if snapshot.online_required:
+        required.add("online")
+    if not snapshot.pilot_required:
+        required.add("power_kw")
+    return all(snapshot.latest_value(key, now) is not None for key in required)
 
 
 def goal_connection_reason(charger, now):
-    """Validate available connection inputs without imposing an age cutoff."""
+    """Reject current disconnect evidence, but do not gate on stale values."""
     snapshot = runtime_snapshot(charger)
     if snapshot is None:
         return "connection_unknown"
-    status = snapshot.latest_value("status", now)
-    pilot = snapshot.latest_value("pilot", now) if snapshot.pilot_required else None
-    online = snapshot.latest_value("online", now) if snapshot.online_required else True
-    power = snapshot.latest_value("power_kw", now)
-    if status == "disconnected" or (snapshot.pilot_required and pilot == "a"):
+    if snapshot.confirmed_disconnected(now):
         return "vehicle_not_connected"
-    if (status not in CONNECTED or online is not True
-            or snapshot.pilot_required and pilot not in {"b", "c", "d"}):
+    status = snapshot.value("status", now)
+    pilot = snapshot.value("pilot", now) if snapshot.pilot_required else None
+    online = snapshot.value("online", now) if snapshot.online_required else True
+    if status is not None and status not in CONNECTED:
         return "connection_unknown"
-    if not snapshot.pilot_required and power is None:
+    if pilot is not None and pilot not in {"b", "c", "d"}:
+        return "connection_unknown"
+    if online is False:
+        return "connection_unknown"
+    required = {"status"}
+    if snapshot.pilot_required:
+        required.add("pilot")
+    if snapshot.online_required:
+        required.add("online")
+    if not snapshot.pilot_required:
+        required.add("power_kw")
+    if not all(snapshot.latest_value(key, now) is not None for key in required):
         return "source_unavailable"
     return None
 
