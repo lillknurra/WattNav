@@ -239,8 +239,10 @@ async def confirm_goal(hass, charger, expected_assignment=None):
         # A manual value is an explicit input to this confirmation only.
         payload["manual_soc"] = draft.get("manual_soc")
     else:
-        payload = {"max_kw": draft.get("max_kw"), "guest_mode": draft.get("guest_mode"),
-                   "guest_amount": draft.get("guest_amount")}
+        payload = {"max_kw": draft.get("max_kw")}
+        if draft.get("strategy", "economic") != "asap":
+            payload.update(guest_mode=draft.get("guest_mode"),
+                           guest_amount=draft.get("guest_amount"))
     strategy = draft.get("strategy", "economic")
     departure = draft.get("departure") if strategy == "finish_by" else None
     payload.update(strategy=strategy, required=(strategy == "finish_by"), departure=departure,

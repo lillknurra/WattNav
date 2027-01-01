@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.28, experimentell prerelease)
+# WattNav-dashboard (v0.3.29, experimentell prerelease)
 
-WattNav 0.3.28 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.29 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -61,12 +61,25 @@ målmarkering samt WattNav-lokala planinställningar sammanhängande. Aktuell
 laddström visas bara om en korrekt WattNav-källa finns; sessionsenergi visas när
 den valts och är tillgänglig. Manuell bilmatchning är inte fysisk identifiering.
 
+Fordonsväljaren erbjuder de konfigurerade fordonen och **Gästbil / okänd**; den
+erbjuder inte **Ej tilldelad**. En ny eller tidigare ej tilldelad box visas utan
+fordonsinställningar tills ett fordon eller gästbil väljs. Befintliga
+ej-tilldelade lagrade värden lämnas oförändrade och visas inte som ett annat
+fordon. Tilldelning är manuell och är skild från bilens anslutningstillstånd.
+
 För **Gästbil / okänd** finns ingen fordonsprofil med batterikapacitet eller SOC.
-I laddboxkortet anger ägaren i stället återstående energi i kWh eller återstående
-tid vid vald maxeffekt. Fälten kan förberedas även när bilen är urkopplad, men
-bekräftelse är avstängd tills anslutningen visas som **Inkopplad**; **Okänd**
-anslutning förklaras separat. En senare anslutning bekräftar aldrig målet
-automatiskt. Gästbilens behov är en manuell uppskattning och behöver anges på
+För **Ekonomisk** och **Klar senast** anger ägaren återstående energi i kWh eller
+återstående tid vid vald maxeffekt; dessa strategier behöver en mängd för att
+prioritera och kontrollera behovet. **ASAP** kräver däremot ingen mängd. Den
+öppna ASAP-simuleringen lägger gästbilen i de tidigaste pris-kända kvartar som
+ryms inom planeringshorisontens effektbudget och laddboxens antagna maxeffekt.
+Detta beskriver simulerade tillgängliga kvartar, inte bilens faktiska behov,
+batterikapacitet, färdigtid eller ett laddkommando.
+
+För alla mål styr anslutningstillståndet om bekräftelse får göras: endast en
+verifierad **Inkopplad** bil kan bekräfta. **Urkopplad** eller **Okänd** kan inte
+bekräfta, oavsett vald fordonstilldelning. En senare anslutning bekräftar aldrig
+ett mål automatiskt. Gästbehov som bygger på en manuell mängd behöver anges på
 nytt vid nästa bekräftelse efter faktisk laddning.
 
 Om laddformuläret inte kan visas eftersom en WattNav-kontroll saknas eller inte
@@ -276,7 +289,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.28: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.29: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

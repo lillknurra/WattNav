@@ -176,6 +176,19 @@ class VehicleProfilePersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("manual_soc", moved_draft)
         self.assertIsNone(moved_draft.get("guest_amount"))
 
+    async def test_guest_asap_confirmation_does_not_send_or_require_a_need_amount(self):
+        await self.store.async_assign("charger-b", "guest")
+        controls.get_draft(self.hass, self.second)
+        controls.set_draft(self.hass, "charger-b", "strategy", "asap")
+        controls.set_draft(self.hass, "charger-b", "guest_amount", None)
+
+        await controls.confirm_goal(self.hass, self.second)
+
+        goal = self.ev.options["goals"]["charger-b"]
+        self.assertEqual(goal["strategy"], "asap")
+        self.assertEqual(goal["confirmation_basis"], "open_ended_asap")
+        self.assertNotIn("guest_amount", goal)
+
     async def test_profile_button_path_uses_shared_validated_profile_contract(self):
         from datetime import datetime, timedelta, timezone
         departure = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()

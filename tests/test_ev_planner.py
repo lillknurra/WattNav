@@ -101,6 +101,22 @@ class EVPlannerTests(unittest.TestCase):
         self.assertEqual(result.missing_price_slots, 1)
         self.assert_limits(result, (asap,), 4, prices)
 
+    def test_open_ended_asap_uses_earliest_quarters_without_inventing_unmet_energy(self):
+        prices = horizon([3, 2, 1, 0])
+        asap = EVJob("guest", None, START + 4 * QUARTER, 4, False, "asap")
+        result = plan_ev(prices, (asap,), 4)
+        self.assertEqual([a.start for a in result.allocations], [
+            START, START + QUARTER, START + 2 * QUARTER, START + 3 * QUARTER,
+        ])
+        self.assertAlmostEqual(sum(a.kwh for a in result.allocations), 4)
+        self.assertEqual(dict(result.unmet_kwh), {})
+
+    def test_unknown_energy_is_only_valid_for_flexible_asap(self):
+        with self.assertRaises(ValueError):
+            EVJob("economic", None, START + QUARTER, 4, False, "economic")
+        with self.assertRaises(ValueError):
+            EVJob("required", None, START + QUARTER, 4, True, "finish_by")
+
     def test_asap_cannot_reduce_mandatory_delivery_and_is_deterministic(self):
         prices = horizon([8, 1, 7])
         mandatory = job("must-finish", 2, 2, required=True)

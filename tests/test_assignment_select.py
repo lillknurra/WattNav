@@ -108,11 +108,18 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
     def labels(self, entity):
         return entity.options
 
-    async def test_no_registered_vehicles_localizes_reserved_options(self):
+    async def test_only_guest_and_registered_vehicles_are_offered(self):
         entity = (await self.entities())["a"]
-        self.assertEqual(self.labels(entity), ["Unassigned", "Guest / unknown"])
+        self.assertEqual(self.labels(entity), ["Guest / unknown"])
         self.hass.config.language = "sv"
-        self.assertEqual(self.labels(entity), ["Ej tilldelad", "Gästbil / okänd"])
+        self.assertEqual(self.labels(entity), ["Gästbil / okänd"])
+
+    async def test_legacy_unassigned_assignment_is_not_rewritten_or_mapped(self):
+        entity = (await self.entities())["a"]
+        self.assertEqual(self.store.assignment("a").vehicle_id, "unassigned")
+        self.assertNotIn("Unassigned", entity.options)
+        self.assertIsNone(entity.current_option)
+        self.assertEqual(self.store.assignment("a").vehicle_id, "unassigned")
 
     async def test_single_registered_vehicle_is_offered_without_disambiguation(self):
         self.entries.append(car("only", "Only vehicle"))
@@ -135,13 +142,12 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(names, ["Same (vehicle 1)", "Same (vehicle 2)"])
         self.assertEqual({entity._options_map[name] for name in names}, {"a-car", "b-car"})
 
-    async def test_reserved_label_collisions_do_not_hide_or_alias_a_vehicle(self):
+    async def test_guest_label_collision_does_not_hide_or_alias_a_vehicle(self):
         self.entries.extend([car("one", "Unassigned"), car("two", "Guest / unknown")])
         entity = (await self.entities())["a"]
         self.assertEqual(len(entity.options), len(set(entity.options)))
-        self.assertEqual(entity._options_map["Unassigned"], "unassigned")
         self.assertEqual(entity._options_map["Guest / unknown"], "guest")
-        self.assertEqual(entity._options_map["Unassigned (vehicle 1)"], "one")
+        self.assertEqual(entity._options_map["Unassigned"], "one")
         self.assertEqual(entity._options_map["Guest / unknown (vehicle 2)"], "two")
 
     async def test_swedish_collision_options_and_current_assignment(self):
@@ -149,7 +155,7 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
         self.entries[0].options["assignment"] = "v"
         self.hass.config.language = "sv"
         entity = (await self.entities())["a"]
-        self.assertEqual(entity.current_option, "Ej tilldelad (bil 1)")
+        self.assertEqual(entity.current_option, "Ej tilldelad")
         self.assertEqual(entity._options_map["Gästbil / okänd"], "guest")
 
     async def test_all_registered_cars_remain_selectable_when_already_assigned(self):

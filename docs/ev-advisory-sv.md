@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.28, experimentell)
+# Simulerad laddplan (0.3.29, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -28,6 +28,13 @@ blandning skyddas först obligatorisk energileverans, sedan maximeras tidig
 ASAP-leverans, därefter ekonomisk energi; tidigaste ASAP-intervall väljs före
 kostnadsminimering. Saknade priser fortsätter vara okända och aldrig noll.
 Detta är en simuleringsprioritet, inte fysisk laddstyrning.
+
+Gästbilens **Snarast möjligt** kan bekräftas utan uppskattat behov. Det är en
+öppen simuleringsavsikt: planeringen använder de tidigaste pris-kända kvartar
+inom horisonten, begränsade av den manuella site-budgeten och gästboxens
+antagna maxeffekt. Ingen uppskattad totalenergi, batterikapacitet, SOC eller
+färdigtid skapas. Ekonomiska och deadline-bundna gästplaner kräver fortfarande
+att ägaren anger återstående energi eller tid.
 
 ## Förbered priskällan
 
