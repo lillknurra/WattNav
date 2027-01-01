@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.28 - 2027-01-01 (experimental prerelease)
+
+- Issue #77: show usable charger, vehicle and Lastvakt values without stale,
+  observation-time or source-quality annotations on the default dashboard.
+  Unknown and unavailable readings remain unknown; observation timestamps and
+  quality details remain available in Diagnostics. No source, planning or
+  connection semantics change.
+- Keep charging plans as WattNav-local simulations; no physical device control
+  is included. No live Home Assistant or physical-device validation is claimed.
+
 ## 0.3.27 - 2027-01-01 (experimental prerelease)
 
 - Issue #75: use the latest valid charger and vehicle observations in local EV

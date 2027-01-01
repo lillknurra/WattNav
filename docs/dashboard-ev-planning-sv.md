@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.27, experimentell prerelease)
+# WattNav-dashboard (v0.3.28, experimentell prerelease)
 
-WattNav 0.3.27 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.28 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -89,12 +89,12 @@ förenlig status fortsätta bära ett bekräftat mål under en obruten anslutnin
 Kortet visar **Anslutning: Inkopplad** när WattNav fortfarande bedömer
 anslutningen som giltig för den aktuella tilldelningen. Det gäller även om
 planen saknar tilldelade laddkvartar eller **Faktisk laddeffekt** visas som
-**Okänd** på grund av en gammal effektobservation. En status som har åldrats
-visas separat som **Senast rapporterat: …**; saknat tidigare statusvärde visas
-som **Status okänd**. En ny giltig statusrapport uppdaterar kortet automatiskt.
-En äldre effekt- eller sessionsenergiobservation visas med **Senast
-rapporterat**; den får inte läsas som ett aktuellt värde. Senaste kända SOC kan
-fortfarande användas i simuleringen och kvaliteten visas separat. Tio minuter
+**Okänd** när effektvärdet saknas eller är otillgängligt. En äldre känd status,
+effekt, sessionsenergi eller SOC visas direkt utan åldersetikett; saknat
+tidigare statusvärde visas som **Status okänd**. En ny giltig statusrapport
+uppdaterar kortet automatiskt. Källornas observationstid, datakvalitet och
+tekniska tillstånd finns kvar i WattNavs **Diagnostik**-vy, inte på
+standardvyn eller dess hjälptips. Tio minuter
 är gränsen för att kalla live-anslutning/status/effekt aktuell, inte en spärr
 mot att skapa en lokal simulering. Saknade eller ogiltiga data förblir okända.
 En rapporterad urkoppling visas som **Urkopplad** när observationen är aktuell;
@@ -150,14 +150,14 @@ alltid en fast visningsskala på 25 A, så deras längd jämförs på samma sät
 ett vanligt `bar-card` med `max: 25`; den rapporterade maxströmmen kan inte
 ändra skalan. Stapelskalan är endast visuell och säger inget om tillgänglig
 laddström eller ledig kapacitet. En eventuell rapporterad maxström visas
-separat. Okända/inaktuella fasvärden visas som okända och inte som noll.
+separat. Saknade eller ogiltiga fasvärden visas som okända och inte som noll;
+äldre kända värden visas utan färskhetsmärkning, med källdetaljer i Diagnostik.
 Fasströmmar och import/export kommer från separata HA-entiteter och kan ha
 olika rapporteringstider; de ska därför inte läsas som en garanterat synkron
 mätbild eller räknas av mot varandra. Etiketter, värden, fasnamn och staplar är
-synliga även när hjälptipsen inte är öppna. Förklaringar om observationer,
-källtid och skala visas vid hovring eller tangentbordsfokus på informationsikonen;
-ikonen är fokuserbar och har en tillgänglig beskrivning. Källkvalitet och
-rapporterad maxström förblir synliga som separata värden. En mappad källa visar `ha_observed_at`
+synliga även när hjälptipsen inte är öppna. Hjälptips förklarar skalan, inte
+observationstid eller källkvalitet. De tekniska uppgifterna finns i
+**Diagnostik**; rapporterad maxström visas som ett separat värde. En mappad källa visar `ha_observed_at`
 eller `observed_at` när attributet finns. Utan sådant attribut är källtiden
 okänd; HA:s `last_updated` används inte som bevis för när källmätningen gjordes.
 
@@ -276,7 +276,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.27: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.28: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

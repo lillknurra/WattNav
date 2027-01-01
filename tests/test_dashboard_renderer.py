@@ -22,7 +22,7 @@ def config(count=2):
     for i in range(count):
         fields = (
             ("assignment", "select"), ("assignment_status", "sensor"),
-            ("charger_status", "sensor"), ("charger_power", "sensor"),
+            ("charger_status", "sensor"), ("charger_power", "sensor"), ("session_energy", "sensor"),
             ("connected", "binary_sensor"), ("assigned_soc", "sensor"),
             ("target", "number"), ("strategy", "select"), ("deadline", "datetime"),
             ("confirm", "button"), ("save_profile", "button"), ("remove_goal", "button"),
@@ -148,6 +148,7 @@ class DashboardRendererTests(unittest.TestCase):
         self.assertIn("sensor.test_l1", str(dashboard["views"][0]["sections"][0]))
         self.assertNotIn("sensor.test_quality", str(dashboard["views"][0]))
         self.assertIn("sensor.test_quality", str(dashboard["views"][3]))
+        self.assertIn("sensor.test_session_energy_1", str(dashboard["views"][3]))
         diagnostic_card = dashboard["views"][3]["sections"][0]["cards"][0]
         self.assertEqual(dashboard["views"][3]["sections"][0]["column_span"], 3)
         groups = {item["group"] for item in diagnostic_card["items"]}

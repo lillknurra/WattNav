@@ -92,7 +92,7 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(cards.nth(3).locator(".plan-summary span").nth(2)).toHaveAttribute("title", "Planerad AC-energi");
   await expect(cards.nth(4)).toContainText("Pausad");
   await expect(cards.nth(4)).toContainText("Ingen genomförbar plan");
-  await expect(cards.nth(5)).toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(cards.nth(5)).toContainText("Målet uppnått");
   await expect(cards.nth(5)).toContainText("Anslutning: Inkopplad");
   await expect(cards.nth(4)).toContainText("Anslutning: Okänd");
   await expect(cards.nth(6)).toContainText("Fel / otillgänglig");
@@ -124,7 +124,7 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
-test("explains distinct waiting statuses and labels old charger values as last reported", async ({ page }) => {
+test("shows readable charger values without freshness annotations while preserving unknown values", async ({ page }) => {
   const config = await page.evaluate(() => window.chargerConfig[3]);
   const card = page.locator("wattnav-charger-card").nth(3);
   const updateStatus = async (value, quality = "observed") => page.evaluate(({ config, value, quality }) => {
@@ -153,10 +153,75 @@ test("explains distinct waiting statuses and labels old charger values as last r
     [config.session_energy]: { ...window.hass.states[config.session_energy], state: "34.15",
       attributes: { ...window.hass.states[config.session_energy].attributes, data_quality: "stale" } },
   }), config);
-  await expect(card).toContainText("Senast rapporterat: Väntar på laddstart");
-  await expect(card).toContainText("Senast rapporterat: 0 kW");
-  await expect(card).toContainText("Senast rapporterat: 34,15 kWh");
+  await expect(card).toContainText("Väntar på laddstart");
+  await expect(card).toContainText("0 kW");
+  await expect(card).toContainText("34,15 kWh");
   await expect(card).toContainText("Anslutning: Okänd");
+  await expect(card).not.toContainText("Senast rapporterat");
+  await expect(card).not.toContainText("Inaktuell");
+});
+
+test("keeps stale values simple on the default view and exposes source evidence in Diagnostics", async ({ page }) => {
+  const config = await page.evaluate(() => window.chargerConfig[3]);
+  const charger = page.locator("wattnav-charger-card").nth(3);
+  const overview = page.locator("wattnav-overview-card");
+  const diagnostics = page.locator("wattnav-diagnostics-card");
+  await page.evaluate((config) => window.updateHass({
+    [config.charger_status]: { ...window.hass.states[config.charger_status], state: "awaiting_start",
+      attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "observed" } },
+    [config.charger_power]: { ...window.hass.states[config.charger_power], state: "0",
+      attributes: { ...window.hass.states[config.charger_power].attributes, data_quality: "observed" } },
+    [config.session_energy]: { ...window.hass.states[config.session_energy], state: "34.15",
+      attributes: { ...window.hass.states[config.session_energy].attributes, data_quality: "observed" } },
+    [config.assigned_soc]: { ...window.hass.states[config.assigned_soc], state: "65",
+      attributes: { ...window.hass.states[config.assigned_soc].attributes, data_quality: "fresh" } },
+  }), config);
+  let chargerText = await charger.evaluate((node) => node.shadowRoot.textContent);
+  expect(chargerText).toContain("Väntar på laddstart");
+  expect(chargerText).toContain("0 kW");
+  expect(chargerText).toContain("34,15 kWh");
+  const freshStatusAndValues = [await charger.locator(".pill").first().innerText(), ...await charger.locator(".metric strong").allTextContents()];
+  await page.evaluate((config) => {
+    const observed = "2026-12-30T21:24:00Z";
+    const updates = {
+      [config.charger_status]: { ...window.hass.states[config.charger_status], state: "awaiting_start",
+        attributes: { ...window.hass.states[config.charger_status].attributes, data_quality: "stale", observed_at: observed } },
+      [config.charger_power]: { ...window.hass.states[config.charger_power], state: "0",
+        attributes: { ...window.hass.states[config.charger_power].attributes, data_quality: "stale", observed_at: observed } },
+      [config.session_energy]: { ...window.hass.states[config.session_energy], state: "34.15",
+        attributes: { ...window.hass.states[config.session_energy].attributes, data_quality: "stale", observed_at: observed } },
+      [config.assigned_soc]: { ...window.hass.states[config.assigned_soc], state: "65",
+        attributes: { ...window.hass.states[config.assigned_soc].attributes, data_quality: "stale", observed_at: observed } },
+      "sensor.wattnav_load_l1": { ...window.hass.states["sensor.wattnav_load_l1"], state: "16.3",
+        attributes: { ...window.hass.states["sensor.wattnav_load_l1"].attributes, data_quality: "stale", ha_observed_at: observed } },
+    };
+    window.updateHass(updates);
+  }, config);
+  chargerText = await charger.evaluate((node) => node.shadowRoot.textContent);
+  expect(chargerText).toContain("Väntar på laddstart");
+  expect(chargerText).toContain("0 kW");
+  expect(chargerText).toContain("34,15 kWh");
+  expect([await charger.locator(".pill").first().innerText(), ...await charger.locator(".metric strong").allTextContents()]).toEqual(freshStatusAndValues);
+  expect(chargerText).not.toContain("Senast rapporterat");
+  expect(chargerText).not.toContain("Inaktuell");
+  expect(chargerText).not.toContain("2026-12-30");
+  const overviewText = await overview.evaluate((node) => node.shadowRoot.textContent);
+  expect(overviewText).not.toContain("Källkvalitet");
+  expect(overviewText).not.toContain("2026-12-30");
+  const diagnosticsText = await diagnostics.evaluate((node) => node.shadowRoot.textContent);
+  expect(diagnosticsText).toContain("Inaktuell");
+  expect(diagnosticsText).toContain("HA-observation");
+  expect(diagnosticsText).toContain("2026");
+  expect(diagnosticsText).toContain("data_quality");
+
+  await page.evaluate((config) => window.updateHass({
+    [config.charger_power]: { ...window.hass.states[config.charger_power], state: "unavailable", attributes: {} },
+    [config.charger_status]: { ...window.hass.states[config.charger_status], state: "unknown", attributes: { data_quality: "missing" } },
+  }), config);
+  chargerText = await charger.evaluate((node) => node.shadowRoot.textContent);
+  expect(chargerText).toContain("Okänd");
+  expect(chargerText).toContain("Status okänd");
+  expect(chargerText).not.toContain("Senast rapporterat");
 });
 
 test("keeps two connected chargers readable when only their Easee status and pilot age", async ({ page }) => {
@@ -192,7 +257,8 @@ test("keeps two connected chargers readable when only their Easee status and pil
   }, configs);
   for (const index of [3, 5]) {
     await expect(cards.nth(index)).toContainText("Anslutning: Inkopplad");
-    await expect(cards.nth(index)).toContainText("Senast rapporterat: Väntar på behörighet");
+    await expect(cards.nth(index)).toContainText("Väntar på behörighet");
+    await expect(cards.nth(index)).not.toContainText("Senast rapporterat");
     await expect(cards.nth(index).locator(".pill.bad")).toHaveCount(0);
     await expect(cards.nth(index).locator(".metric").first()).toContainText("Okänd");
   }
@@ -204,7 +270,8 @@ test("keeps two connected chargers readable when only their Easee status and pil
   } }), configs[0]);
   await expect(cards.nth(3)).toContainText("Aktiv laddning");
   await expect(cards.nth(3)).not.toContainText("Senast rapporterat");
-  await expect(cards.nth(5)).toContainText("Senast rapporterat: Väntar på behörighet");
+  await expect(cards.nth(5)).toContainText("Väntar på behörighet");
+  await expect(cards.nth(5)).not.toContainText("Senast rapporterat");
 
   await page.evaluate((config) => window.updateHass({ [config.charger_status]: {
     ...window.hass.states[config.charger_status], state: "awaiting_scheduled_start",
@@ -231,7 +298,8 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
   await expect(card.locator(".pill.bad")).toHaveCount(0);
 
   await setStatus("error_overcurrent", "stale");
-  await expect(card).toContainText("Senast rapporterat: Fel / otillgänglig");
+  await expect(card).toContainText("Fel / otillgänglig");
+  await expect(card).not.toContainText("Senast rapporterat");
   await setStatus("offline", "offline", "unavailable");
   await expect(card.locator(".pill.bad")).toContainText("Fel / otillgänglig");
   await setStatus("unavailable", "unavailable");
@@ -243,15 +311,16 @@ test("distinguishes unknown status, explicit faults, offline, source loss and un
 
   for (const status of ["awaiting_authorization", "charging", "disconnected"]) {
     await setStatus(status, "stale", "unavailable");
-    await expect(card).toContainText("Senast rapporterat");
+    await expect(card).not.toContainText("Senast rapporterat");
     await expect(card.locator(".pill.bad")).toHaveCount(0);
   }
 
   await setStatus("error_overcurrent", "stale", "unavailable");
-  await expect(card).toContainText("Senast rapporterat: Fel / otillgänglig");
+  await expect(card).toContainText("Fel / otillgänglig");
 
   await setStatus("awaiting_authorization", "stale", "on");
-  await expect(card).toContainText("Senast rapporterat: Väntar på behörighet");
+  await expect(card).toContainText("Väntar på behörighet");
+  await expect(card).not.toContainText("Senast rapporterat");
 });
 
 test("keeps missing Easee status source distinct from an existing source reporting unknown", async ({ page }) => {
@@ -924,7 +993,7 @@ test("keeps phase bars on a fixed 25 A scale when phase values or reported limit
   await expect(overview.locator(".phase .track").nth(1)).toHaveAttribute("aria-label", "L2: Okänd / 25 A");
 });
 
-test("keeps Lastvakt labels and readings visible while source explanations stay in hover and focus tooltips", async ({ page }) => {
+test("keeps Lastvakt labels and readings visible without freshness or source-quality annotations", async ({ page }) => {
   const overview = page.locator("wattnav-overview-card");
   await expect(overview.locator(".metrics .metric-label")).toHaveText([
     "Nätimport", "Faktisk total laddeffekt", "Pristäckning", "Simulerad effektgräns", "Planeringshorisont", "Planstatus",
@@ -932,27 +1001,16 @@ test("keeps Lastvakt labels and readings visible while source explanations stay 
   await expect(overview.locator(".phase-label")).toHaveText(["L1", "L2", "L3"]);
   await expect(overview.locator(".phase .track").first()).toHaveCSS("height", "20px");
   await expect(overview.locator(".phase .track").first()).toHaveAttribute("aria-label", "L1: 16,3 A / 25 A");
-  await expect(overview).toContainText("Källkvalitet");
-  await expect(overview).toContainText("Observerad");
-
-  const timingHelp = overview.locator('.help[aria-describedby="overview-load-timing-description"]');
-  await expect(timingHelp).toHaveAttribute("tabindex", "0");
-  await expect(timingHelp).toHaveAccessibleDescription(/separata HA-entiteter/);
-  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("hidden");
-  await timingHelp.hover();
-  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("visible");
+  await expect(overview).not.toContainText("Källkvalitet");
+  await expect(overview).not.toContainText("Observerad");
+  await expect(overview).not.toContainText("Senast rapporterat");
+  await expect(overview.locator(".phase-heading .help")).toHaveAttribute("data-help", /fast 25 A-skala/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.mouse.move(0, 0);
-  await timingHelp.focus();
-  await expect.poll(() => timingHelp.evaluate((node) => getComputedStyle(node, "::after").visibility)).toBe("visible");
   for (const width of [390, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 1000 });
-    await timingHelp.focus();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 
-  await expect(overview.locator("#overview-phase-l1-description")).toBeHidden();
-  await expect(overview.locator(".phase .help").first()).toHaveAttribute("data-help", /23:54/);
   await page.evaluate(() => window.updateHass({
     "sensor.wattnav_load_l1": {
       ...window.hass.states["sensor.wattnav_load_l1"], state: "1.3",
@@ -960,8 +1018,7 @@ test("keeps Lastvakt labels and readings visible while source explanations stay 
     },
   }));
   await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
-  await expect(overview.locator("#overview-phase-l1-description")).toBeHidden();
-  await expect(overview.locator(".phase .help").nth(0)).toHaveAttribute("data-help", /01:02/);
+  await expect(overview).not.toContainText("01:02");
   expect(await overview.locator(".phase .track i").nth(0).evaluate((node) => node.style.width)).toBe("5.2%");
   await expect(overview.locator(".phase").nth(1)).toContainText("12,6 A");
   expect(await overview.locator(".phase .track i").nth(1).evaluate((node) => node.style.width)).toBe("50.4%");
@@ -973,7 +1030,7 @@ test("keeps Lastvakt labels and readings visible while source explanations stay 
     },
   }));
   await expect(overview.locator(".load-metric").first()).toContainText("2,03 kW");
-  await expect(overview.locator(".load-metric .help").first()).toHaveAttribute("data-help", /01:03/);
+  await expect(overview).not.toContainText("01:03");
   await expect(overview.locator(".phase").nth(0)).toContainText("1,3 A");
 });
 
@@ -992,7 +1049,7 @@ test("shows labeled charger observations and keeps guest explanations available 
   await expect(guest.locator('.help[aria-describedby="charger-power-description"]')).toHaveAccessibleDescription(/inte ett laddmål/);
 });
 
-test("shows source explanations on the dedicated Lastvakt card only through focusable help", async ({ page }) => {
+test("keeps the dedicated Lastvakt card free of observation details", async ({ page }) => {
   await page.evaluate(() => {
     const card = document.createElement("wattnav-lastvakt-card");
     card.dataset.testLastvakt = "true";
@@ -1003,11 +1060,11 @@ test("shows source explanations on the dedicated Lastvakt card only through focu
   const load = page.locator('wattnav-lastvakt-card[data-test-lastvakt="true"]');
   await expect(load.locator(".phase-label")).toHaveText(["L1", "L2", "L3"]);
   await expect(load.locator(".phase .track").first()).toHaveAttribute("aria-label", "L1: 16,3 A / 25 A");
-  await expect(load.locator("#lastvakt-phase-l1-description")).toBeHidden();
-  await expect(load.locator(".phase .help").first()).toHaveAttribute("data-help", /23:54/);
+  await expect(load.locator(".phase-heading .help").first()).toHaveAttribute("data-help", /fast 25 A-skala/);
   await expect(load.locator(".metric-label").first()).toContainText("Import");
-  await expect(load.locator(".metric .help").first()).toHaveAccessibleDescription(/Import/);
-  await expect(load).toContainText("Källkvalitet: Observerad");
+  await expect(load.locator(".metric .help")).toHaveCount(0);
+  await expect(load).not.toContainText("Källkvalitet");
+  await expect(load).not.toContainText("23:54");
 });
 
 test("renders the custom compass geometry and transparent bolt at 16, 24 and 48 px", async ({ page }) => {
@@ -1101,8 +1158,8 @@ test("distinguishes measured, manual, stale and guest already-satisfied goals", 
       ? { ...goal, confirmation_basis: "manual_estimate" } : goal);
     window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
   });
-  await expect(card).toContainText("Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC");
-  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).toContainText("Inget ytterligare beräknat laddbehov");
+  await expect(card).not.toContainText("Målet uppnått");
   await page.evaluate(() => {
     const plan = window.hass.states["sensor.wattnav_plan"];
     const goals = plan.attributes.goals.map((goal) => goal.charger_id === "entry-achieved"
@@ -1114,7 +1171,7 @@ test("distinguishes measured, manual, stale and guest already-satisfied goals", 
       "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } },
     });
   });
-  await expect(card).toContainText("Senaste planen visade inget behov; aktuell SOC är inte verifierad");
+  await expect(card).toContainText("Ingen ytterligare beräknad laddning behövs – ej verifierat");
   const guest = page.locator("wattnav-charger-card").nth(1);
   await page.evaluate(() => {
     const plan = window.hass.states["sensor.wattnav_plan"];
@@ -1136,8 +1193,8 @@ test("follows the current SOC basis after a manually confirmed goal is recalcula
         plan_outcome: "already_satisfied", planned_kwh: 0, unmet_kwh: 0 } : goal);
     window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
   });
-  await expect(card).toContainText("Planen använder manuellt uppskattad SOC");
-  await expect(card).toContainText("Inget ytterligare beräknat laddbehov enligt manuellt angiven SOC");
+  await expect(card).not.toContainText("Planen använder manuellt uppskattad SOC");
+  await expect(card).toContainText("Inget ytterligare beräknat laddbehov");
 
   await page.evaluate(() => {
     const plan = window.hass.states["sensor.wattnav_plan"];
@@ -1149,8 +1206,8 @@ test("follows the current SOC basis after a manually confirmed goal is recalcula
         planned_kwh: 0, unmet_kwh: 0 } : goal);
     window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
   });
-  await expect(card).toContainText("Planen använder färskt uppmätt SOC");
-  await expect(card).toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).not.toContainText("Planen använder");
+  await expect(card).toContainText("Målet uppnått");
   await expect(card).not.toContainText("manuellt angiven SOC");
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
 });
@@ -1167,10 +1224,10 @@ test("latest reported SOC can yield zero planned energy without claiming verifie
         plan_outcome: "already_satisfied", planned_kwh: 0, unmet_kwh: 0 } : goal);
     window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
   });
-  await expect(card).toContainText("Planen använder senast rapporterad SOC (inte färskt uppmätt)");
-  await expect(card).toContainText("Ingen ytterligare laddning ingår utifrån senast rapporterad SOC");
+  await expect(card).not.toContainText("senast rapporterad SOC");
+  await expect(card).toContainText("Inget ytterligare beräknat laddbehov");
   await expect(card).toContainText("ej verifierat");
-  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).not.toContainText("Målet uppnått");
   await expect(card.locator(".stack > .pill").first()).not.toHaveClass(/good/);
 });
 
@@ -1192,7 +1249,7 @@ test("does not claim verified achievement when the plan rejects future-dated SOC
     });
   });
   await expect(card).toContainText("Ingen genomförbar plan: SOC saknas eller är otillgänglig");
-  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).not.toContainText("Målet uppnått");
 
   await page.evaluate(() => {
     const plan = window.hass.states["sensor.wattnav_plan"];
@@ -1203,7 +1260,7 @@ test("does not claim verified achievement when the plan rejects future-dated SOC
         soc_measured_at: "2027-03-27T23:59:00Z", planned_kwh: 0, unmet_kwh: 0 } : goal);
     window.updateHass({ "sensor.wattnav_plan": { ...plan, attributes: { ...plan.attributes, goals, goal_summary } } });
   });
-  await expect(card).toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).toContainText("Målet uppnått");
 });
 
 test("shows that an aged Easee connection pauses but retains the confirmed goal", async ({ page }) => {
@@ -1219,7 +1276,7 @@ test("shows that an aged Easee connection pauses but retains the confirmed goal"
       attributes: { ...plan.attributes, goals, goal_summary } } });
   });
   await expect(card).toContainText("Ingen genomförbar plan: Laddmålet finns kvar och väntar på aktuella Easee-värden");
-  await expect(card).not.toContainText("Målet uppnått enligt tillförlitlig SOC");
+  await expect(card).not.toContainText("Målet uppnått");
 });
 
 test("omits the repeated reconfirmation note from the charger summary", async ({ page }) => {
