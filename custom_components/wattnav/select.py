@@ -7,7 +7,7 @@ from .const import DOMAIN
 from .energy.assignment_store import get_assignment_store
 from .energy.control_entities import ChargerControl
 from .energy.controls import refresh_planning, set_draft
-from .providers.easee.model import ASSIGNMENT_GUEST, ASSIGNMENT_NONE, assignment_state, vehicle_entries
+from .providers.easee.model import ASSIGNMENT_GUEST, assignment_state, vehicle_entries
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -41,10 +41,8 @@ class AssignmentSelect(SelectEntity):
         vehicles = vehicle_entries(entries)
         language = getattr(self.hass.config, "language", "en")
         swedish = isinstance(language, str) and language.startswith("sv")
-        reserved = (("Ej tilldelad", ASSIGNMENT_NONE),
-                    ("Gästbil / okänd", ASSIGNMENT_GUEST)) if swedish else (
-                    ("Unassigned", ASSIGNMENT_NONE),
-                    ("Guest / unknown", ASSIGNMENT_GUEST))
+        reserved = (("Gästbil / okänd", ASSIGNMENT_GUEST) if swedish else
+                    ("Guest / unknown", ASSIGNMENT_GUEST),)
         vehicle_name_counts = {}
         for vehicle in vehicles.values():
             vehicle_name_counts[vehicle.title] = vehicle_name_counts.get(vehicle.title, 0) + 1
@@ -68,7 +66,7 @@ class AssignmentSelect(SelectEntity):
         _ = self.options
         selected = get_assignment_store(self.hass).assignment(self.charger.entry_id).vehicle_id
         return next((label for label, value in self._options_map.items() if value == selected),
-                    next(iter(self._options_map)))
+                    None)
 
     @property
     def extra_state_attributes(self):

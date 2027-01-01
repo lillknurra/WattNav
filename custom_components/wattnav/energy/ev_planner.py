@@ -33,7 +33,7 @@ _EPS = 1e-9
 @dataclass(frozen=True, slots=True)
 class EVJob:
     alias: str
-    required_kwh: float
+    required_kwh: float | None
     deadline: datetime
     max_kw: float
     required: bool = True
@@ -43,22 +43,25 @@ class EVJob:
         nonempty(self.alias)
         if len(self.alias) > 200:
             raise ValueError("EV alias too long")
-        for field in ("required_kwh", "max_kw"):
-            object.__setattr__(self, field, finite(getattr(self, field)))
-        if not 0 <= self.required_kwh <= MAX_ENERGY_KWH:
-            raise ValueError("Energy requirement outside supported range")
-        if not 0 < self.max_kw <= MAX_POWER_KW:
-            raise ValueError("EV power outside supported range")
-        if not isinstance(self.required, bool):
-            raise ValueError("Required priority must be a boolean")
         strategy = self.strategy
         if strategy is None:
             strategy = "finish_by" if self.required else "economic"
         if strategy not in {"economic", "finish_by", "asap"}:
             raise ValueError("Unknown EV charging strategy")
+        object.__setattr__(self, "strategy", strategy)
+        if self.required_kwh is not None:
+            object.__setattr__(self, "required_kwh", finite(self.required_kwh))
+        object.__setattr__(self, "max_kw", finite(self.max_kw))
+        if self.required_kwh is None and (self.required or strategy != "asap"):
+            raise ValueError("Only flexible ASAP jobs may have unknown energy")
+        if self.required_kwh is not None and not 0 <= self.required_kwh <= MAX_ENERGY_KWH:
+            raise ValueError("Energy requirement outside supported range")
+        if not 0 < self.max_kw <= MAX_POWER_KW:
+            raise ValueError("EV power outside supported range")
+        if not isinstance(self.required, bool):
+            raise ValueError("Required priority must be a boolean")
         if (strategy == "finish_by") != self.required:
             raise ValueError("Finish-by strategy and required priority must agree")
-        object.__setattr__(self, "strategy", strategy)
         object.__setattr__(self, "deadline", utc(self.deadline))
 
 
@@ -249,14 +252,19 @@ def plan_ev(horizon: PriceHorizon, jobs: tuple[EVJob, ...], site_kw: float) -> E
     sink = slot_start + len(known)
     graph = _Network(sink + 1)
     allocation_edges: list[tuple[EVJob, int, _Edge]] = []
+    job_limits: dict[str, float] = {}
     for index, job in enumerate(jobs):
         node = job_start + index
+        open_ended_limit = 0.0
         for t, slot in enumerate(known):
             if slot.end <= job.deadline:
                 time_weight = float(t) if job.strategy == "asap" else 0.0
                 edge = graph.add(node, slot_start + t, job.max_kw / 4,
                                  (time_weight, prices[t]))
                 allocation_edges.append((job, t, edge))
+                open_ended_limit += min(job.max_kw, site_kw) / 4
+        job_limits[job.alias] = (job.required_kwh if job.required_kwh is not None
+                                 else min(open_ended_limit, MAX_ENERGY_KWH))
     for t in range(len(known)):
         graph.add(slot_start + t, sink, site_kw / 4)
 
@@ -265,15 +273,15 @@ def plan_ev(horizon: PriceHorizon, jobs: tuple[EVJob, ...], site_kw: float) -> E
     # later source cannot reduce the net flow already sent from earlier ones.
     for index, job in enumerate(jobs):
         if job.required:
-            graph.add(mandatory_source, job_start + index, job.required_kwh)
+            graph.add(mandatory_source, job_start + index, job_limits[job.alias])
     graph.maximize(mandatory_source, sink)
     for index, job in enumerate(jobs):
         if not job.required and job.strategy == "asap":
-            graph.add(asap_source, job_start + index, job.required_kwh)
+            graph.add(asap_source, job_start + index, job_limits[job.alias])
     graph.maximize(asap_source, sink)
     for index, job in enumerate(jobs):
         if not job.required and job.strategy == "economic":
-            graph.add(economic_source, job_start + index, job.required_kwh)
+            graph.add(economic_source, job_start + index, job_limits[job.alias])
     graph.maximize(economic_source, sink)
 
     allocations = []
@@ -285,7 +293,8 @@ def plan_ev(horizon: PriceHorizon, jobs: tuple[EVJob, ...], site_kw: float) -> E
             allocations.append(Allocation(job.alias, slot.start, slot.end, amount, prices[t]))
             delivered[job.alias].append(amount)
     allocations.sort(key=lambda allocation: (allocation.start, allocation.alias))
-    unmet = {job.alias: max(0.0, job.required_kwh - fsum(delivered[job.alias])) for job in jobs}
+    unmet = {job.alias: max(0.0, job.required_kwh - fsum(delivered[job.alias]))
+             for job in jobs if job.required_kwh is not None}
     unmet = {alias: 0.0 if value <= _EPS else value for alias, value in unmet.items()}
     return EVPlan(
         tuple(allocations), MappingProxyType(unmet),

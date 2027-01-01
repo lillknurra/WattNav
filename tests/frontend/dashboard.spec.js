@@ -584,7 +584,7 @@ test("keeps controls keyboard-focusable and local WattNav actions only", async (
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(2);
   expect(await page.evaluate(() => window.serviceEvents[1])).toMatchObject({
     domain: "wattnav", service: "apply_ev_control",
-    data: { entity_id: "number.wattnav_garage_c_target", action: "set_value", value: 80, assignment_id: "vehicle-3", assignment_generation: 2 },
+      data: { entity_id: "number.wattnav_garage_c_target", action: "set_value", value: 80, assignment_id: "vehicle-2", assignment_generation: 2 },
   });
 });
 
@@ -684,6 +684,28 @@ test("explains guest planning without battery capacity and offers remaining ener
   await expect(guest).toContainText("Återstående behov (h)");
   await expect(amount).toHaveAttribute("max", "48");
   expect(await page.evaluate(() => window.serviceEvents.filter((event) => event.data?.action === "press").length)).toBe(0);
+});
+
+test("guest ASAP needs no amount control and confirms only an open-ended local plan", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  const strategy = guest.locator('select[data-select="select.wattnav_garage_b_strategy"]');
+  await strategy.selectOption("asap");
+  await expect(guest).toContainText("ASAP simulerar tidigast möjliga laddkvartar");
+  await expect(guest.locator('select[data-select="select.wattnav_garage_b_guest_mode"]')).toHaveCount(0);
+  await expect(guest.locator('input[data-number="number.wattnav_garage_b_guest_amount"]')).toHaveCount(0);
+  await expect(guest.locator('input[data-number="number.wattnav_garage_b_max_power"]')).toBeVisible();
+  await guest.locator('[data-action="confirm"]').click();
+  await expect.poll(() => page.evaluate(() => window.serviceEvents.filter((event) =>
+    event.data?.action === "press").length)).toBe(1);
+  expect(await page.evaluate(() => window.serviceEvents.some((event) =>
+    event.data?.entity_id === "number.wattnav_garage_b_guest_amount"))).toBe(false);
+});
+
+test("assignment selector has no unassigned option while preserving its legacy empty selection", async ({ page }) => {
+  const legacy = page.locator("wattnav-charger-card").nth(0).locator("select.assignment");
+  const options = await legacy.locator("option").allTextContents();
+  expect(options).not.toContain("Unassigned");
+  await expect(legacy).toHaveValue("");
 });
 
 test("guest planning does not require the known-vehicle target control to be scoped", async ({ page }) => {
@@ -1101,7 +1123,7 @@ test("keeps confirmed plan identity tied to the current assignment and generatio
   const card = page.locator("wattnav-charger-card").nth(3);
   await expect(card).toContainText("8,60 kWh");
   await page.evaluate(() => window.updateHass({
-    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
   }));
   await expect(card).not.toContainText("Byter fordon … fordonsdata visas när tilldelningen har bekräftats.");
   await expect(card).not.toContainText("8,60 kWh");
@@ -1109,7 +1131,7 @@ test("keeps confirmed plan identity tied to the current assignment and generatio
   await expect(planner).toContainText("Biltilldelningen har ändrats. Laddmålet behöver bekräftas på nytt.");
   expect(await planner.locator("svg.chart text title").allTextContents()).not.toContain("EV 1");
   await page.evaluate(() => window.updateHass({
-    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Vehicle — exceptionally long registered name for readability checks", attributes: { options: ["Unassigned", "Vehicle — exceptionally long registered name for readability checks"], wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 3 } },
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Vehicle — exceptionally long registered name for readability checks", attributes: { options: ["Vehicle — exceptionally long registered name for readability checks"], wattnav_assignment_id: "vehicle-3", wattnav_assignment_generation: 3 } },
   }));
   await expect(card).not.toContainText("8,60 kWh");
 });
@@ -1124,7 +1146,7 @@ test("does not continue confirmation after an in-flight draft write crosses an a
   await finish.click();
   await page.waitForTimeout(15);
   await page.evaluate(() => window.updateHass({
-    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+    "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Second vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
   }));
   await expect.poll(() => page.evaluate(() => window.serviceEvents.length)).toBe(1);
   expect(await page.evaluate(() => window.serviceEvents.map((event) => [event.domain, event.service, event.data.entity_id, event.data.assignment_id, event.data.assignment_generation]))).toEqual([
@@ -1396,7 +1418,7 @@ test("preserves pending drafts across dependent updates and drops them on assign
     const target = document.querySelectorAll("wattnav-charger-card")[3].shadowRoot.querySelector('select[data-number="number.wattnav_garage_d_target"]');
     target.dispatchEvent(new Event("change", { bubbles: true }));
     window.updateHass({
-      "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Unassigned", "Guest / unknown", "Vehicle — exceptionally long registered name for readability checks", "Second vehicle", "Third vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
+      "select.wattnav_garage_d_assignment": { entity_id: "select.wattnav_garage_d_assignment", state: "Second vehicle", attributes: { options: ["Guest / unknown", "Vehicle — exceptionally long registered name for readability checks", "Second vehicle", "Third vehicle"], wattnav_assignment_id: "vehicle-new", wattnav_assignment_generation: 2 } },
     });
   });
   expect(await page.evaluate(() => window.serviceEvents.length)).toBe(0);
@@ -1438,7 +1460,7 @@ test("renders a three-box overview with readable synthetic vehicle assignments",
   await expect(page.locator("wattnav-charger-card")).toHaveCount(3);
   await expect(page.locator("wattnav-charger-card").nth(0)).toContainText("Volkswagen ID.4");
   await expect(page.locator("wattnav-charger-card").nth(1)).toContainText("Peugeot e-2008");
-  await expect(page.locator("wattnav-charger-card").nth(2)).toContainText("Unassigned");
+  await expect(page.locator("wattnav-charger-card").nth(2)).toContainText("Guest / unknown");
   await page.setViewportSize({ width: 390, height: 1000 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

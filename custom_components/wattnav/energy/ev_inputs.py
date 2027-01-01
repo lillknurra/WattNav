@@ -400,11 +400,22 @@ def validate_goal(data, charger, entries, now, known, market_zone=None,
             raise GoalValidationError("missing_soc")
         goal["confirmation_basis"] = selected_soc["basis"]
     else:
-        mode = data["guest_mode"]
-        if mode not in {"energy", "duration"}:
-            raise ValueError("Invalid guest mode")
-        goal.update(guest_mode=mode, guest_amount=bounded(data["guest_amount"], .1, 250 if mode == "energy" else 48))
-        goal["confirmation_basis"] = "manual_estimate"
+        if strategy == "asap" and data.get("guest_amount") in (None, ""):
+            # With no requested amount, ASAP is an open-ended simulation intent:
+            # allocate earliest known quarters without inventing a battery need.
+            goal["confirmation_basis"] = "open_ended_asap"
+        else:
+            mode = data.get("guest_mode")
+            if mode not in {"energy", "duration"}:
+                raise GoalValidationError("invalid_input")
+            if data.get("guest_amount") in (None, ""):
+                raise GoalValidationError("missing_guest_need")
+            try:
+                amount = bounded(data["guest_amount"], .1, 250 if mode == "energy" else 48)
+            except (ValueError, TypeError, OverflowError) as err:
+                raise GoalValidationError("invalid_input") from err
+            goal.update(guest_mode=mode, guest_amount=amount)
+            goal["confirmation_basis"] = "manual_estimate"
     return goal
 
 
@@ -608,8 +619,13 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                                            if selected_soc["reported_at"] else None),
                           soc_timestamp_source=selected_soc["timestamp_source"])
         else:
-            need = goal["guest_amount"] * goal["max_kw"] if goal["guest_mode"] == "duration" else goal["guest_amount"]
-            quality = "manual_estimate"
+            if goal.get("confirmation_basis") == "open_ended_asap":
+                need = None
+                quality = "open_ended_asap"
+            else:
+                need = (goal["guest_amount"] * goal["max_kw"]
+                        if goal["guest_mode"] == "duration" else goal["guest_amount"])
+                quality = "manual_estimate"
         # A telemetry-confirmed goal may wait through a temporary SOC gap
         # without turning the missing value into an estimate or invalidating
         # the owner's confirmation. Manual estimates and guest goals still
@@ -632,13 +648,15 @@ def prepare_scenario(entries, goals, settings, price_state, now, invalidated=Non
                 detail["status"] = "invalid_charger_power_limit"
                 continue
         effective_kw = min(goal["max_kw"], charger_cap) if charger_cap is not None else goal["max_kw"]
-        detail.update(status=quality, required_kwh=need, departure=deadline.isoformat(),
+        open_ended_asap = quality == "open_ended_asap"
+        detail.update(status=quality, required_kwh=need, open_ended_asap=open_ended_asap,
+                      departure=deadline.isoformat(),
                       confirmed_at=confirmed.isoformat(), required=goal["required"],
                       strategy=goal.get("strategy", "finish_by" if goal["required"] else "economic"),
                       target_pct=goal.get("target_pct") if status == "known" else None,
                       confirmation_basis=goal.get("confirmation_basis", "unknown"),
                       max_kw=effective_kw)
-        if need is not None:
+        if need is not None or open_ended_asap:
             strategy = goal.get("strategy", "finish_by" if goal["required"] else "economic")
             jobs.append(EVJob(alias, need, deadline, effective_kw, goal["required"], strategy))
     if isinstance(price_state, PriceHorizon):

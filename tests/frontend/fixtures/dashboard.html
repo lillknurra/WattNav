@@ -12,7 +12,7 @@
     [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--primary-background-color:#121916;--text-primary-color:#10201c}
     *{box-sizing:border-box}body{margin:0;background:var(--primary-background-color,#f3f6f4);color:var(--primary-text-color)}header.page{padding:18px 20px;max-width:1840px;margin:auto}h1{font-size:1.35rem;margin:0}.overview{max-width:1800px;margin:0 auto 16px;padding:0 16px}.charger-grid{max-width:1800px;margin:auto;padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.secondary{max-width:1800px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr;gap:14px}.icon-checks{display:flex;align-items:center;gap:12px;padding:8px 0}.icon-checks svg{color:var(--primary-color)}@media(max-width:1023px){.charger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.charger-grid{grid-template-columns:minmax(0,1fr);padding:0 10px}.overview,.secondary{padding:0 10px}header.page{padding:14px 12px}}
   </style>
-  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.28"></script>
+  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.29"></script>
 </head>
 <body data-theme="light">
   <header class="page"><h1>WattNav</h1><p>Visual regression fixture · synthetic Home Assistant state</p><div id="icons" class="icon-checks" aria-label="WattNav compass icon sizes"></div></header>
@@ -58,11 +58,11 @@
     add(id("number", "budget"), "11", { unit_of_measurement: "kW", min: 0.1, max: 100, step: 0.1 });
     add(id("select", "horizon"), "48", { options: ["24", "48"] });
     add(planId, "partial", { simulation_only: true, price_basis: "spot_only", timeline, goal_summary: goalSummary, goals, missing_price_slots: 2, price_summary: { spot_min_sek_kwh: -0.15, spot_max_sek_kwh: 0.25, latest_price_observed_at_utc: "2027-03-27T22:55:00Z", oldest_price_observed_at_utc: "2027-03-27T20:00:00Z" } });
-    const options = ["Unassigned", "Guest / unknown", "Vehicle — exceptionally long registered name for readability checks", "Second vehicle", "Third vehicle"];
+    const options = ["Guest / unknown", "Vehicle — exceptionally long registered name for readability checks", "Second vehicle", "Third vehicle"];
     const configs = [
       { title: "Garage A", assignment: "Unassigned", assignment_status: "unassigned", status: "disconnected", connected: "off", power: "0", soc: "unavailable", quality: "missing" },
       { title: "Garage B", assignment: "Guest / unknown", assignment_status: "guest", status: "awaiting_authorization", connected: "on", power: "0", soc: "unavailable", quality: "missing" },
-      { title: "Garage C", assignment: options[2], assignment_status: "known", status: "awaiting_scheduled_start", connected: "on", power: "0", soc: "62", quality: "fresh", target: 75, strategy: "finish_by" },
+      { title: "Garage C", assignment: options[1], assignment_status: "known", status: "awaiting_scheduled_start", connected: "on", power: "0", soc: "62", quality: "fresh", target: 75, strategy: "finish_by" },
       { title: "Garage D", assignment: "Second vehicle", assignment_status: "known", status: "charging", connected: "on", power: "6.72", soc: "65", quality: "fresh", target: 75, strategy: "economic", session: 8.2 },
       { title: "Garage E", assignment: "Third vehicle", assignment_status: "known", status: "paused_due_to_equalizer", connected: "unavailable", power: "0", soc: "unavailable", quality: "stale", target: 80, strategy: "finish_by" },
       { title: "Garage F", assignment: options[2], assignment_status: "known", status: "completed", connected: "on", power: "0", soc: "88", quality: "fresh", target: 80, strategy: "asap" },
@@ -182,7 +182,7 @@
       const showcase = [
         [all[3], "Garage North", "Volkswagen ID.4"],
         [all[4], "Garage East", "Peugeot e-2008"],
-        [all[0], "Garage West", "Unassigned"],
+        [all[0], "Garage West", "Gästbil / okänd"],
       ];
       const states = { ...window.hass.states };
       const keep = new Set(showcase.map(([element]) => element));
@@ -191,7 +191,7 @@
         element._config.title = title;
         const entity = element._config.assignment;
         const state = states[entity];
-        states[entity] = { ...state, state: vehicle, attributes: { ...state.attributes, options: ["Unassigned", "Guest / unknown", "Volkswagen ID.4", "Peugeot e-2008", "Vehicle — exceptionally long registered name for readability checks"] } };
+        states[entity] = { ...state, state: vehicle, attributes: { ...state.attributes, options: ["Guest / unknown", "Volkswagen ID.4", "Peugeot e-2008", "Vehicle — exceptionally long registered name for readability checks"] } };
         document.querySelector("#chargers").append(element);
       });
       window.hass = { ...window.hass, states };

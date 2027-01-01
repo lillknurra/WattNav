@@ -29,7 +29,7 @@ def solve(prepared, now):
         status = "no_goals"
     elif not result.usable_price_slots:
         status = "waiting_for_prices"
-    elif (any(d["required_kwh"] is None for d in details)
+    elif (any(d["required_kwh"] is None and not d.get("open_ended_asap") for d in details)
           or any(v > 1e-6 for v in result.unmet_kwh.values())
           or result.missing_price_slots):
         status = "partial"
@@ -123,14 +123,17 @@ def display_attributes(data):
         alias = detail["alias"]
         rows = [a for a in result.allocations if a.alias == alias]
         has_plan_inputs = alias in result.unmet_kwh
+        open_ended_asap = bool(detail.get("open_ended_asap"))
         required_kwh = detail.get("required_kwh")
         remaining_kwh = result.unmet_kwh.get(alias)
         already_satisfied = (required_kwh is not None and remaining_kwh is not None
                              and required_kwh <= 1e-6 and remaining_kwh <= 1e-6
                              and detail.get("status") in {
                                  "measured", "reported_soc", "manual_estimate"})
-        eligible = has_plan_inputs and (result.usable_price_slots > 0 or already_satisfied)
-        if not has_plan_inputs or required_kwh is None or remaining_kwh is None:
+        eligible = (has_plan_inputs or open_ended_asap) and (result.usable_price_slots > 0 or already_satisfied)
+        if open_ended_asap and eligible:
+            outcome = "open_ended_asap"
+        elif not has_plan_inputs or required_kwh is None or remaining_kwh is None:
             outcome = "unavailable"
         elif already_satisfied:
             outcome = "already_satisfied"
@@ -143,6 +146,7 @@ def display_attributes(data):
                         "assignment_generation": detail.get("assignment_generation", 0),
                         "charger": detail["charger"], "vehicle": detail.get("vehicle"),
                         "status": detail["status"], "strategy": detail.get("strategy"),
+                        "open_ended_asap": open_ended_asap,
                         "connection_state": detail.get("connection_state", "unknown"),
                         "target_pct": detail.get("target_pct"),
                         "confirmation_basis": detail.get("confirmation_basis"),
@@ -196,12 +200,14 @@ def redacted(data):
     for detail in data.details:
         alias = detail["alias"]
         rows = [a for a in result.allocations if a.alias == alias]
-        eligible = alias in result.unmet_kwh
+        open_ended_asap = bool(detail.get("open_ended_asap"))
+        eligible = alias in result.unmet_kwh or open_ended_asap
         priced = eligible and bool(result.usable_price_slots)
         goal = {
             "alias": aliases[alias],
             "status": detail["status"],
             "strategy": detail.get("strategy", "finish_by" if detail.get("required") else "economic"),
+            "open_ended_asap": open_ended_asap,
             "confirmation_basis": detail.get("confirmation_basis", "unknown"),
             "soc_basis": detail.get("soc_basis"),
             "soc_quality": detail.get("soc_quality"),
@@ -212,7 +218,7 @@ def redacted(data):
             "required": detail.get("required"),
             "max_kw": detail.get("max_kw"),
             "planned_kwh": fsum(a.kwh for a in rows) if priced else None,
-            "unmet_kwh": result.unmet_kwh[alias] if eligible else None,
+            "unmet_kwh": result.unmet_kwh.get(alias) if eligible else None,
             "estimated_cost_sek": fsum(a.kwh * a.price_sek_kwh for a in rows) if priced else None,
         }
         # The number of eligible whole quarters suffices to check a deadline.
@@ -228,8 +234,10 @@ def redacted(data):
     report["plan"] = {
         "assumed_ev_budget_kw": data.site_kw,
         "price_basis": result.price_basis,
-        "planned_kwh": fsum(a.kwh for a in result.allocations) if result.usable_price_slots and result.unmet_kwh else None,
-        "estimated_cost_sek": result.total_cost_sek if result.usable_price_slots and result.unmet_kwh else None,
+        "planned_kwh": fsum(a.kwh for a in result.allocations)
+        if result.usable_price_slots and (result.unmet_kwh or any(d.get("open_ended_asap") for d in data.details)) else None,
+        "estimated_cost_sek": result.total_cost_sek
+        if result.usable_price_slots and (result.unmet_kwh or any(d.get("open_ended_asap") for d in data.details)) else None,
         "goals": goals,
         "schedule_kwh_by_slot": dict(sorted(schedule.items(), key=lambda item: int(item[0]))),
     }

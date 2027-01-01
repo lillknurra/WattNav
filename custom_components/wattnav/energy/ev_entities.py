@@ -60,7 +60,9 @@ class EVPlanSensor(CoordinatorEntity, SensorEntity):
             return observation.get("import_kw")
         if self.key == "status":
             return data.status
-        if data.result is None or data.result.usable_price_slots == 0 or not data.result.unmet_kwh:
+        if (data.result is None or data.result.usable_price_slots == 0
+                or not (data.result.unmet_kwh
+                        or any(detail.get("open_ended_asap") for detail in data.details))):
             return None
         if self.key == "energy":
             return round(sum(a.kwh for a in data.result.allocations), 3)

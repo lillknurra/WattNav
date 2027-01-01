@@ -911,6 +911,43 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result.details[0]["required_kwh"], 2)
         self.assertEqual(result.details[0]["status"], "manual_estimate")
 
+    def test_guest_asap_needs_no_amount_and_simulates_without_inventing_demand(self):
+        c = charger("A")
+        data = guest_input(strategy="asap", required=False, departure=None,
+                           guest_mode=None, guest_amount=None)
+        goal = validate_goal(data, c, [c], NOW, False)
+        self.assertNotIn("guest_amount", goal)
+        self.assertEqual(goal["confirmation_basis"], "open_ended_asap")
+        result = simulate([c], {"A": goal}, settings(), price_state(n=96), NOW)
+        self.assertEqual(result.status, "simulated")
+        self.assertIsNone(result.details[0]["required_kwh"])
+        self.assertTrue(result.details[0]["open_ended_asap"])
+        self.assertNotIn("A", result.result.unmet_kwh)
+        self.assertGreater(len(result.result.allocations), 0)
+        attrs = display_attributes(result)
+        summary = attrs["goal_summary"][0]
+        self.assertEqual(summary["plan_outcome"], "open_ended_asap")
+        self.assertIsNone(summary["unmet_kwh"])
+        self.assertGreater(summary["planned_kwh"], 0)
+
+        disconnected = charger("A", plugged=False)
+        with self.assertRaises(GoalValidationError) as rejected:
+            validate_goal(data, disconnected, [disconnected], NOW, False)
+        self.assertEqual(rejected.exception.reason, "vehicle_not_connected")
+
+    def test_guest_economic_or_finish_by_still_requires_explicit_need(self):
+        c = charger("A")
+        for data in (
+            guest_input(strategy="economic", required=False, departure=None,
+                        guest_mode="energy", guest_amount=None),
+            guest_input(strategy="finish_by", required=True, guest_mode="duration",
+                        guest_amount=None),
+        ):
+            with self.subTest(strategy=data["strategy"]):
+                with self.assertRaises(GoalValidationError) as rejected:
+                    validate_goal(data, c, [c], NOW, False)
+                self.assertEqual(rejected.exception.reason, "missing_guest_need")
+
     def test_stale_easee_inputs_can_confirm_and_plan_without_claiming_live_connection(self):
         old = NOW - timedelta(days=30)
         c = charger("A", seen=old)
@@ -1657,7 +1694,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.28")
+        self.assertEqual(output["version"], "0.3.29")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

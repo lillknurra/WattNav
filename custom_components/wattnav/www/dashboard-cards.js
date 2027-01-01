@@ -65,6 +65,9 @@ const TEXT = {
     guestControlsStale: "Gästbilens laddkontroller matchar inte den aktuella tilldelningen ännu. Vänta på synkronisering eller ladda om dashboarden.",
     energyMode: "Återstående energi", durationMode: "Återstående tid", guestNeed: "Gästbilens behov",
     guestNeedHelp: "Ange återstående energi eller tid vid maxeffekten. Ingen batterikapacitet eller SOC antas.",
+    guestAsapHelp: "ASAP simulerar tidigast möjliga laddkvartar inom planeringshorisonten. Behov och batteridata är okända; planen anger därför ingen färdigtid.",
+    openEndedPlan: "ASAP · behov okänt",
+    goalErrorMissingGuestNeed: "Ange gästbilens återstående energi eller tid för den valda strategin.",
     amount: "Återstående behov", maxPowerLabel: "Maxeffekt",
     invalidValue: "Värdet är tomt eller utanför entitetens tillåtna intervall.", actionFailed: "Home Assistant kunde inte bekräfta WattNav-åtgärden.",
     partialPlan: "Delvis planerat", remaining: "Återstår oplanerat", lastPlanned: "Sista planerade laddperiod",
@@ -137,6 +140,9 @@ const TEXT = {
     guestControlsStale: "Guest charging controls do not match the current assignment yet. Wait for synchronization or reload the dashboard.",
     energyMode: "Remaining energy", durationMode: "Remaining time", guestNeed: "Guest vehicle need",
     guestNeedHelp: "Enter remaining energy or time at the maximum power. No battery capacity or SOC is assumed.",
+    guestAsapHelp: "ASAP simulates the earliest possible charging quarters within the planning horizon. Need and battery data are unknown, so the plan has no completion time.",
+    openEndedPlan: "ASAP · need unknown",
+    goalErrorMissingGuestNeed: "Enter the guest vehicle's remaining energy or time for the selected strategy.",
     amount: "Remaining need", maxPowerLabel: "Max power",
     invalidValue: "Value is empty or outside the entity's allowed range.", actionFailed: "Home Assistant could not confirm the WattNav action.",
     partialPlan: "Partially planned", remaining: "Unplanned remaining", lastPlanned: "Last planned charging period",
@@ -405,6 +411,7 @@ class WattNavCard extends HTMLElement {
     const reason = typeof error?.message === "string" ? error.message.match(/WATTNAV_CONTROL:([a-z_]+)/)?.[1] : null;
     const key = ({ missing_assignment: "goalErrorMissingAssignment", assignment_changed: "goalErrorAssignmentChanged",
       vehicle_not_connected: "goalErrorNotConnected", connection_unknown: "goalErrorConnectionUnknown",
+      missing_guest_need: "goalErrorMissingGuestNeed",
       source_unavailable: "goalErrorSourceUnavailable", missing_capacity: "goalErrorCapacity",
       missing_soc: "goalErrorSoc", invalid_deadline: "goalErrorDeadline", missing_deadline: "goalErrorDeadline",
       invalid_target: "goalErrorInvalid", invalid_input: "goalErrorInvalid", permission_denied: "goalErrorPermission",
@@ -666,7 +673,7 @@ class WattNavCard extends HTMLElement {
       input.addEventListener("change", () => {
         const entity = input.dataset.number || input.dataset.datetime || input.dataset.select;
         void this.commitControl(input).then(() => {
-          if (entity === this._config.guest_mode) this.renderPreservingInteraction();
+          if (entity === this._config.guest_mode || entity === this._config.strategy) this.renderPreservingInteraction();
         });
       });
     });
@@ -961,10 +968,12 @@ class WattNavChargerCard extends WattNavCard {
     const requiredDeadline = strategyState?.state === "finish_by" ? c.deadline : null;
     const guestRequiresDeadline = guest && strategyState?.state === "finish_by";
     const knownRequiredControls = [c.target, c.strategy, requiredDeadline, c.confirm].filter(Boolean);
+    const guestRequiresQuantity = guest && strategyState?.state !== "asap";
     const guestRequiredControlEntries = guest
-      ? [["strategy", c.strategy], ["confirm", c.confirm], ["guest_mode", c.guest_mode],
-        ["guest_amount", c.guest_amount], ["max_power", c.max_power]]
+      ? [["strategy", c.strategy], ["confirm", c.confirm], ["max_power", c.max_power]]
       : [];
+    if (guestRequiresQuantity) guestRequiredControlEntries.push(["guest_mode", c.guest_mode],
+      ["guest_amount", c.guest_amount]);
     if (guestRequiresDeadline) guestRequiredControlEntries.push(["deadline", c.deadline]);
     const missingControls = guestRequiredControlEntries.filter(([, entity]) => !entity || !this.state(entity));
     const mismatchedControls = guestRequiredControlEntries.filter(([, entity]) =>
@@ -1040,12 +1049,14 @@ class WattNavChargerCard extends WattNavCard {
     const existingTarget = numeric(targetState);
     const targetOptions = [...(existingTarget !== null && !normalTargets.includes(existingTarget) ? [existingTarget] : []), ...normalTargets];
     const targetControl = `<label>${this.t("targetChoices")}<select aria-label="${this.t("targetChoices")}" data-number="${escapeText(c.target || "")}">${targetOptions.map((value) => `<option value="${value}" ${Number(targetDraft) === value ? "selected" : ""}>${value}%${value === existingTarget && !normalTargets.includes(value) ? ` · ${this.t("legacyTarget")}` : ""}</option>`).join("")}</select></label>`;
-    const guestFields = guest ? `<p class="note">${this.t("guestNeedHelp")}</p><label>${this.t("guestNeed")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label><label>${this.t("maxPower")} (kW)<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : "";
+    const guestFields = guest ? `<p class="note">${this.t(strategyDraft === "asap" ? "guestAsapHelp" : "guestNeedHelp")}</p>${strategyDraft === "asap" ? "" : `<label>${this.t("guestNeed")}<select data-select="${escapeText(c.guest_mode || "")}"><option value="energy" ${guestMode === "energy" ? "selected" : ""}>${this.t("energyMode")}</option><option value="duration" ${guestMode === "duration" ? "selected" : ""}>${this.t("durationMode")}</option></select></label><label>${this.t("amount")} (${guestMode === "duration" ? "h" : "kWh"})<input type="number" min="0.1" max="${guestMode === "duration" ? 48 : 250}" step="0.1" value="${escapeText(this.draftValue(c.guest_amount, numeric(this.state(c.guest_amount)) ?? ""))}" data-number="${escapeText(c.guest_amount || "")}" /></label>`}<label>${this.t("maxPower")} (kW)<input type="number" min="0.1" max="100" step="0.1" value="${escapeText(this.draftValue(c.max_power, numeric(this.state(c.max_power)) ?? ""))}" data-number="${escapeText(c.max_power || "")}" /></label>${strategyField}${deadlineField}` : "";
     const editFields = `<div class="form">${known ? `${targetControl}${strategyField}${deadlineField}` : guestFields}</div><div class="actions"><button class="primary" data-action="confirm">${this.t("confirm")}</button>${confirmed ? `<button data-action="close">${this.t("cancel")}</button>` : ""}</div>`;
     const guestUnavailable = guestUnavailableReason
       ? `<section class="stack"><p class="note" role="status">${this.t(guestUnavailableReason)}</p><div class="actions"><button class="primary" data-action="confirm" disabled>${this.t("confirm")}</button></div></section>` : "";
     const goalTimeline = "";
-    const planStatusLabel = partialPlan ? this.t("partialPlan") : completePlan ? this.t("completedPlan") : outcome === "already_satisfied" ? this.t("noNeed") : this.t("noPlan");
+    const planStatusLabel = outcome === "open_ended_asap" ? this.t("openEndedPlan")
+      : partialPlan ? this.t("partialPlan") : completePlan ? this.t("completedPlan")
+        : outcome === "already_satisfied" ? this.t("noNeed") : this.t("noPlan");
     const costLabel = summary?.estimated_cost_sek == null ? this.t("unknown") : `${this.formatNumber(Number(summary.estimated_cost_sek), 2)} kr`;
     const plannedLabel = summary?.planned_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.planned_kwh), 2)} kWh`;
     const remainingLabel = summary?.unmet_kwh == null ? this.t("unknown") : `${this.formatNumber(Number(summary.unmet_kwh), 3)} kWh`;

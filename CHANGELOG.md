@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.29 - 2027-01-01 (experimental prerelease)
+
+- Issue #79: offer configured vehicles and Guest/unknown, but not an
+  unassigned choice. Existing unassigned assignments remain unchanged until
+  the owner selects a vehicle.
+- Allow a guest ASAP goal without a guessed energy or duration. Its open-ended
+  local simulation uses earliest price-known quarters within the planning
+  horizon and reports no invented total need or completion time. Economic and
+  finish-by guest goals still require an explicit need estimate.
+- Keep goal confirmation gated by verified connection; assignment alone does
+  not imply a connected vehicle. Plans remain local simulations with no
+  physical charger control.
+
 ## 0.3.28 - 2027-01-01 (experimental prerelease)
 
 - Issue #77: show usable charger, vehicle and Lastvakt values without stale,

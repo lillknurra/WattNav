@@ -565,8 +565,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
             return self.async_abort(reason="options_not_supported")
         entries = self.hass.config_entries.async_entries(DOMAIN)
         errors = {}
-        options = [SelectOptionDict(value=easee.ASSIGNMENT_NONE, label="Unassigned / Ej tilldelad"),
-                   SelectOptionDict(value=easee.ASSIGNMENT_GUEST, label="Guest / Okänd bil")]
+        options = [SelectOptionDict(value=easee.ASSIGNMENT_GUEST, label="Guest / Okänd bil")]
         options.extend(SelectOptionDict(value=entry.entry_id, label=entry.title)
                        for entry in easee.vehicle_entries(entries).values())
         if user_input is not None:
@@ -586,9 +585,10 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         store = get_assignment_store(self.hass)
         await store.async_load()
         selected = store.assignment(self.config_entry.entry_id).vehicle_id
-        if selected not in {option["value"] for option in options}:
-            selected = easee.ASSIGNMENT_NONE
+        option_values = {option["value"] for option in options}
+        assignment_field = (vol.Required("assignment", default=selected)
+                            if selected in option_values else vol.Required("assignment"))
         return self.async_show_form(step_id="assignment", errors=errors, data_schema=vol.Schema({
-            vol.Required("assignment", default=selected): SelectSelector(
+            assignment_field: SelectSelector(
                 SelectSelectorConfig(options=options)),
         }))
