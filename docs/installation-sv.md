@@ -21,6 +21,23 @@ versionsväljaren för att installera taggen uttryckligen. Kontrollera att
 installerad och senaste version båda visar 0.3.31.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
+## Efter uppdatering
+
+Om dashboarden fortfarande visar gammal text eller funktion efter en WattNav-
+uppdatering, gör först en hård omladdning av Home Assistant-sidan så att
+webbläsaren hämtar frontendfilerna på nytt. I Windows: prova **Ctrl+F5** eller
+**Ctrl+Shift+R** (genvägen beror på webbläsaren). På Mac i Chrome eller Edge:
+tryck **⌘+Shift+R**. I Safari: öppna **Safari → Inställningar → Avancerat**
+och aktivera **Visa funktioner för webbutvecklare** om menyn Utvecklare saknas.
+Välj sedan **Utvecklare → Töm cacheminnen** och ladda om sidan med **⌘+R**.
+
+En hård omladdning hämtar om webbläsarens frontendfiler; den ändrar inte
+Home Assistants konfiguration eller WattNav-data. Den ersätter inte en
+omstart av HA när en uppdatering ändrar integrationens Python-/backendkod.
+Starta om Home Assistant normalt om den nya integrationsversionen inte har
+laddats eller om HA-loggen visar ett installations-/startfel. För enbart
+gammal dashboardtext räcker det normalt med omladdningen.
+
 ## Manuell installation (reservväg)
 
 1. Ta en vanlig Home Assistant-backup. Låt Dyness EV Protection, befintlig
@@ -107,9 +124,9 @@ laddboxen väljer du Ändra källentiteter (Tilldela bil är ett separat menyval
 Välj om eller lägg till en entitet från samma ursprungliga enhet. Rensa
 valfria fält om de inte ska användas. Befintliga identifierare, fordonstilldelning
 och användarinaktiverade entiteter bevaras; posten laddas om automatiskt.
-Om dialogen visar tekniska fältnamn efter uppdatering: starta om HA och gör
-en hård omladdning av webbläsaren (på Mac Cmd+Shift+R). Översättningar kan vara
-cachade. Om problemet kvarstår, rapportera skärmbild och HA-version.
+Om dialogen visar tekniska fältnamn efter uppdatering, följ instruktionen
+[Efter uppdatering](#efter-uppdatering) ovan. Om problemet kvarstår, rapportera
+skärmbild och HA-version.
 
 ## Sensorer
 

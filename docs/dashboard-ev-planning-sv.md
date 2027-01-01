@@ -276,7 +276,9 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   planen. Se [planens attribut](ev-advisory-sv.md#läs-planen).
 
 - Om WattNav inte visas bland Community dashboards: kontrollera att minst en
-  WattNav-post är laddad, starta om HA och gör en hård omladdning av webbläsaren.
+  WattNav-post är laddad. Följ annars instruktionen [Efter uppdatering i
+  installationsguiden](installation-sv.md#efter-uppdatering); starta om HA om
+  den nya integrationsversionen inte har laddats.
 - En laddbox visas så länge minst en entitet som hör till dess laddade
   WattNav-konfigurationspost är läsbar. Saknade kontroller utelämnas; kontrollera
   att posten är laddad och att relevanta entiteter är aktiva. Namnändrade
