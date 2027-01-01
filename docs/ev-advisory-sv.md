@@ -168,16 +168,26 @@ laddeffekt summerar senaste giltiga effektvärde från varje laddbox och markera
 som senast känd om minst ett värde är gammalt. Om aktuell anslutning är okänd
 kan **Anslutning** visa en separat historisk etikett när gammal status och
 Pilot-data ger en entydig senast känd anslutning. Den etiketten är inte en
-aktuell anslutningsbekräftelse.
+aktuell anslutningsbekräftelse. När en anslutning har bekräftats under den
+aktuella HA-körningen behåller WattNav just klassificeringen (inkopplad eller
+frånkopplad) som historik även om samma Easee-källor blir äldre än tio minuter
+eller tillfälligt rapporterar `unknown`/`unavailable`. Det gör inte de gamla
+värdena till aktuell mätdata och påverkar inte planens aktuella
+anslutningsbedömning. Historiken finns bara i minnet, återställs till okänd vid
+HA-omstart och rensas om de konfigurerade källentiteterna ändras, saknas eller
+inte längre matchar laddboxen. En ny aktuell frånkopplingsrapport ersätter
+omedelbart en tidigare inkopplad klassificering.
 
 På Diagnostik-vyn finns **Anslutningsdiagnostik** per Easee-laddbox. Den visar
 aktuell bedömning, vilka konfigurerade källfält som saknas, är otillgängliga,
 felmatchade eller inaktuella, deras HA-observationstider samt den senaste
 ändringen av bedömning/status under den här HA-körningen. En ändring till
 **Okänd** beskriver rapporteringsunderlaget, inte att bilen säkert kopplats ur.
-Övergångsnoteringen hålls endast i integrationens minne och försvinner vid
-omstart eller omladdning av integrationen; WattNav sparar ingen permanent
-övergångshistorik. Om källan inte längre finns går det inte att fastställa
+Diagnostiken visar både aktuell bedömning och eventuell senast bekräftad
+anslutningsklassificering så att den kan jämföras med laddboxkortet.
+Övergångsnoteringen och anslutningshistoriken hålls endast i integrationens
+minne och försvinner vid omstart eller omladdning av integrationen; WattNav
+sparar ingen permanent övergångshistorik. Om källan inte längre finns går det inte att fastställa
 orsaken till en äldre övergång enbart från skärmbilder eller den aktuella
 ögonblicksbilden.
 

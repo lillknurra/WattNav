@@ -11,7 +11,7 @@ sys.modules[package.__name__] = package
 from wattnav_easee_tests.easee.model import (
     SOURCE_KEYS, assignment_state, connection_assessment, connection_diagnosis,
     connection_transition, read_snapshot, remember_connection_interruption,
-    retain_last_known, validate_sources, vehicle_entries,
+    retain_last_known, retain_last_known_connection, validate_sources, vehicle_entries,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -105,6 +105,43 @@ class EaseeTests(unittest.TestCase):
         stale = connection_diagnosis(self.snapshot(), NOW)
         self.assertEqual(stale["reason"], "stale")
         self.assertEqual(stale["state"], "unknown")
+
+    def test_connection_history_survives_age_but_not_cold_start_or_source_change(self):
+        connected = connection_diagnosis(self.snapshot(), NOW)
+        connected["source_entities"] = {"status": SOURCES["status"], "pilot": SOURCES["pilot"]}
+        history = retain_last_known_connection(None, connected)
+        self.assertEqual(history["state"], "connected")
+
+        # Once the live source crosses the ten-minute threshold, retain only
+        # the historical classification; current diagnosis remains unknown.
+        self.states[SOURCES["status"]] = state("awaiting_start", age=11)
+        self.states[SOURCES["pilot"]] = state("c", age=11)
+        stale = connection_diagnosis(self.snapshot(), NOW)
+        stale["source_entities"] = connected["source_entities"]
+        self.assertEqual(stale["state"], "unknown")
+        self.assertEqual(retain_last_known_connection(history, stale)["state"], "connected")
+        self.assertEqual(retain_last_known_connection(None, stale)["state"], "unknown")
+
+        # A newer explicit disconnect replaces the previous connected state.
+        self.states[SOURCES["status"]] = state("disconnected")
+        self.states[SOURCES["pilot"]] = state("a")
+        disconnected = connection_diagnosis(self.snapshot(), NOW)
+        disconnected["source_entities"] = connected["source_entities"]
+        history = retain_last_known_connection(history, disconnected)
+        self.assertEqual(history["state"], "disconnected")
+
+        # A current explicit disconnect is decisive even if another optional
+        # source is unavailable in the same snapshot.
+        disconnected["source_reasons"] = {"status": "observed", "pilot": "source_unavailable"}
+        self.assertEqual(retain_last_known_connection(None, disconnected)["state"], "disconnected")
+
+        unavailable = {**stale, "reason": "source_unavailable"}
+        self.assertEqual(retain_last_known_connection(history, unavailable)["state"], "disconnected")
+        remapped = {**stale, "source_entities": {"status": "sensor.other", "pilot": SOURCES["pilot"]}}
+        self.assertEqual(retain_last_known_connection(history, remapped)["state"], "unknown")
+
+        missing = {**stale, "reason": "source_missing"}
+        self.assertEqual(retain_last_known_connection(history, missing)["state"], "unknown")
 
     def test_validate_one_device_and_semantic_keys(self):
         self.assertEqual(validate_sources(SOURCES, self.records.get), "charger")

@@ -239,6 +239,10 @@ test("explains Easee connection transitions only in Diagnostics", async ({ page 
         source_entities: { status: "sensor.easee_test_status", pilot: "sensor.easee_test_pilot" },
         source_reasons: { status: "source_unavailable", pilot: "observed" },
         source_observed_at: { status: "2027-03-27T23:40:00Z", pilot: "2027-03-27T23:41:00Z" },
+        last_known_connection: "connected",
+        last_known_connection_observed_at: {
+          status: "2027-03-27T23:40:00Z", pilot: "2027-03-27T23:41:00Z",
+        },
         last_transition: {
           from_state: "connected", to_state: "unknown", reason: "source_unavailable",
           changed_at: "2027-03-27T23:42:00Z", previous_status: "awaiting_start", current_status: null,
@@ -246,6 +250,11 @@ test("explains Easee connection transitions only in Diagnostics", async ({ page 
         retention: "runtime_only",
       },
     };
+    const connected = window.chargerConfig[3].connected;
+    window.updateHass({
+      [connected]: { ...window.hass.states[connected], state: "unknown",
+        attributes: { ...window.hass.states[connected].attributes, last_known_connection: "connected" } },
+    });
     const card = document.querySelector("wattnav-diagnostics-card");
     card.setConfig({ ...card._config, items: [...card._config.items,
       { entity, name: "Laddbox · Anslutningsdiagnostik", group: "boxes" }] });
@@ -260,6 +269,8 @@ test("explains Easee connection transitions only in Diagnostics", async ({ page 
   await expect(diagnostics).toContainText("pilot: Källan har en aktuell HA-observation.");
   await expect(diagnostics).not.toContainText("pilot: Orsaken kan inte fastställas från aktuella källor.");
   await expect(diagnostics).toContainText("Inkopplad");
+  await expect(diagnostics).toContainText("Senast kända anslutning");
+  await expect(charger).toContainText("Anslutning: Senast inkopplad");
   await expect(diagnostics).toContainText("Senaste övergång");
   await expect(diagnostics).toContainText("Endast under aktuell HA-körning");
   await expect(charger).not.toContainText("HA-källan rapporterar");
