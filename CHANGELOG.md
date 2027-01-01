@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.26 - 2027-01-01 (experimental prerelease)
+
+- Restore visible overview metric labels and compact Lastvakt phase bars while
+  keeping explanatory context in hover/focus tooltips. Preserve the fixed 25 A
+  visual scale and existing sensor quality semantics (#65, #71).
+- Keep charging plans as WattNav-local simulations; no physical device control
+  is included.
+
 ## 0.3.25 - 2026-12-31 (experimental prerelease)
 
 - Keep the finish-by time picker inline in its charger card. The hour cycles

@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.25, experimentell prerelease)
+# WattNav-dashboard (v0.3.26, experimentell prerelease)
 
-WattNav 0.3.25 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.26 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -151,7 +151,11 @@ laddström eller ledig kapacitet. En eventuell rapporterad maxström visas
 separat. Okända/inaktuella fasvärden visas som okända och inte som noll.
 Fasströmmar och import/export kommer från separata HA-entiteter och kan ha
 olika rapporteringstider; de ska därför inte läsas som en garanterat synkron
-mätbild eller räknas av mot varandra. En mappad källa visar `ha_observed_at`
+mätbild eller räknas av mot varandra. Etiketter, värden, fasnamn och staplar är
+synliga även när hjälptipsen inte är öppna. Förklaringar om observationer,
+källtid och skala visas vid hovring eller tangentbordsfokus på informationsikonen;
+ikonen är fokuserbar och har en tillgänglig beskrivning. Källkvalitet och
+rapporterad maxström förblir synliga som separata värden. En mappad källa visar `ha_observed_at`
 eller `observed_at` när attributet finns. Utan sådant attribut är källtiden
 okänd; HA:s `last_updated` används inte som bevis för när källmätningen gjordes.
 
@@ -270,7 +274,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.25: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.26: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
