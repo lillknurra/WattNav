@@ -46,7 +46,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         return
     if entry.data.get("provider") == "easee":
         from .providers.easee.entities import AssignedVehicleSoc, ChargerSensor
-        keys = ["status", "power_kw", "assignment", "checked_at", "source_quality"]
+        keys = ["status", "power_kw", "assignment", "checked_at", "source_quality",
+                "connection_diagnosis"]
         optional = {"session_kwh", "equalizer_limit_a"}
         selected = optional & effective_sources(entry).keys()
         reconcile_configured_entities(hass, entry, "sensor", optional, selected)

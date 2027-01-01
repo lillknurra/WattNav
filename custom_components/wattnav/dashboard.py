@@ -88,6 +88,7 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                "equalizer_limit_a": "Rapporterad strömgräns", "plan_status": "Planstatus",
                "price_coverage": "Pristäckning", "checked": "Senaste planberäkning",
                "charger_status": "Laddboxstatus", "charger_power": "Faktisk laddeffekt",
+               "connection_diagnosis": "Anslutningsdiagnostik",
                "session_energy": "Sessionsenergi", "connected": "Anslutning",
                "network_import": "Nätimport", "actual_ev_power": "Faktisk total laddeffekt"}
               if language == "sv" else
@@ -95,6 +96,7 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                "equalizer_limit_a": "Reported current limit", "plan_status": "Plan status",
                "price_coverage": "Price coverage", "checked": "Latest plan calculation",
                "charger_status": "Charger status", "charger_power": "Actual charging power",
+               "connection_diagnosis": "Connection diagnosis",
                "session_energy": "Session energy", "connected": "Connection",
                "network_import": "Grid import", "actual_ev_power": "Actual total charging power"})
     active = [entry for entry in entries if entry.domain == DOMAIN
@@ -133,6 +135,8 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                 {"entity": entity_id, "name": labels[key]}
                 for key, entity_id in (
                     ("charger_status", values.get("charger_status")),
+                    ("connection_diagnosis", _entry_entity(
+                        registry, entry, "sensor", "unique_connection_diagnosis", user)),
                     ("charger_power", values.get("charger_power")),
                     ("session_energy", values.get("session_energy")),
                     ("connected", values.get("connected")),

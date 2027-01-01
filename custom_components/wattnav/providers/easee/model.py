@@ -24,6 +24,10 @@ STATUS_VALUES = CONNECTED | {"disconnected", "error", "offline", "authenticating
     "de_authorizing", "erratic_ev", "error_dead_powerboard", "error_overcurrent",
     "error_pen_fault", "error_temperature_too_high", "searching_for_master",
     "start_charging", "stop_charging"}
+WAITING_STATUSES = {
+    "awaiting_start", "awaiting_load_balancing", "awaiting_scheduled_start",
+    "awaiting_smart_start", "awaiting_authentication", "awaiting_authorization",
+}
 ASSIGNMENT_NONE = "unassigned"
 ASSIGNMENT_GUEST = "guest"
 
@@ -295,6 +299,83 @@ class ChargerSnapshot:
                     or status.changed_at <= after["at"] or pilot.changed_at <= after["at"]):
                 return False
         return True
+
+
+def connection_diagnosis(snapshot, now=None):
+    """Summarize current connection evidence without treating history as live.
+
+    The result is safe to expose in the local Diagnostics view. It contains
+    source keys and HA observation times, but no raw telemetry values beyond
+    the normalized charger status.
+    """
+    now = now or datetime.now(timezone.utc)
+    if snapshot is None:
+        return {"state": "unknown", "reason": "snapshot_missing",
+                "charger_status": None, "source_reasons": {},
+                "source_observed_at": {}}
+
+    keys = ["status"]
+    if snapshot.pilot_required:
+        keys.append("pilot")
+    if snapshot.online_required:
+        keys.append("online")
+    reasons = {key: snapshot.source_reason_for(key, now) for key in keys}
+    observed_at = {
+        key: snapshot.readings[key].observed_at.isoformat()
+        for key in keys if key in snapshot.readings
+    }
+    status = snapshot.value("status", now)
+    pilot = snapshot.value("pilot", now) if snapshot.pilot_required else None
+    if status == "disconnected" or (snapshot.pilot_required and pilot == "a"):
+        return {"state": "disconnected", "reason": "explicit_disconnect",
+                "charger_status": status, "source_reasons": reasons,
+                "source_observed_at": observed_at}
+
+    precedence = (
+        "source_mismatch", "source_missing", "source_unavailable",
+        "unknown", "unavailable", "invalid_timestamp", "invalid_value_or_unit", "stale",
+    )
+    reason = next((candidate for candidate in precedence
+                   if candidate in reasons.values()), None)
+    if reason is not None:
+        if reason in {"unknown", "unavailable"}:
+            reason = "source_unavailable"
+        return {"state": "unknown", "reason": reason,
+                "charger_status": status, "source_reasons": reasons,
+                "source_observed_at": observed_at}
+
+    if status == "offline" or (snapshot.online_required and snapshot.value("online", now) is False):
+        state, reason = "unknown", "charger_offline"
+    elif connection_assessment(snapshot, now, allow_status_only=True) == "connected":
+        state = "connected"
+        reason = "charger_waiting" if status in WAITING_STATUSES else "connection_confirmed"
+    else:
+        state, reason = "unknown", "insufficient_connection_evidence"
+    return {"state": state, "reason": reason, "charger_status": status,
+            "source_reasons": reasons, "source_observed_at": observed_at}
+
+
+def connection_transition(previous, current, changed_at):
+    """Return one bounded runtime-only record when the diagnosis changes."""
+    if previous is not None and all(
+        previous.get(key) == current.get(key)
+        for key in ("state", "reason", "charger_status", "source_entities", "source_reasons")
+    ):
+        return None
+    source_changed = (previous is not None
+                      and previous.get("source_entities", {}) != current.get("source_entities", {}))
+    return {
+        "from_state": previous.get("state", "not_observed") if previous else "not_observed",
+        "to_state": current["state"],
+        "reason": current["reason"],
+        "source_changed": source_changed,
+        "changed_at": changed_at.isoformat(),
+        "previous_status": previous.get("charger_status") if previous else None,
+        "current_status": current.get("charger_status"),
+        "source_entities": dict(current.get("source_entities", {})),
+        "source_reasons": dict(current.get("source_reasons", {})),
+        "source_observed_at": dict(current.get("source_observed_at", {})),
+    }
 
 
 def connection_assessment(snapshot, now=None, *, charger_id=None, assignment_id=None,

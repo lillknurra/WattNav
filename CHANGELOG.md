@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.31 - 2027-01-01 (experimental prerelease)
+
+- Issue #85: add runtime-only Easee connection diagnostics with the current
+  source reasons, HA observation times and latest state/connection transition.
+  Missing, unavailable, mismatched and stale evidence remains uncertain; no
+  permanent telemetry history or physical charger control is added.
+
 ## 0.3.30 - 2027-01-01 (experimental prerelease)
 
 - Issue #83: show latest valid Easee and Equalizer/Lastvakt measurements and

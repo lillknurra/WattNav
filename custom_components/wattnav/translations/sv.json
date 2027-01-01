@@ -284,6 +284,14 @@
           "offline": "Frånkopplad från nätet"
         }
       },
+      "easee_connection_diagnosis": {
+        "name": "Anslutningsdiagnostik",
+        "state": {
+          "connected": "Anslutning bekräftad",
+          "disconnected": "Urkopplad",
+          "unknown": "Anslutning okänd"
+        }
+      },
       "easee_equalizer_limit_a": {
         "name": "Rapporterad Equalizer-gräns för laddbox"
       },

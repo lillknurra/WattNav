@@ -1,4 +1,4 @@
-# Simulerad laddplan (0.3.30, experimentell)
+# Simulerad laddplan (0.3.31, experimentell)
 
 WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
 och befintliga automationer ska fortsätta fungera som vanligt. Ingen
@@ -169,6 +169,17 @@ som senast känd om minst ett värde är gammalt. Om aktuell anslutning är okä
 kan **Anslutning** visa en separat historisk etikett när gammal status och
 Pilot-data ger en entydig senast känd anslutning. Den etiketten är inte en
 aktuell anslutningsbekräftelse.
+
+På Diagnostik-vyn finns **Anslutningsdiagnostik** per Easee-laddbox. Den visar
+aktuell bedömning, vilka konfigurerade källfält som saknas, är otillgängliga,
+felmatchade eller inaktuella, deras HA-observationstider samt den senaste
+ändringen av bedömning/status under den här HA-körningen. En ändring till
+**Okänd** beskriver rapporteringsunderlaget, inte att bilen säkert kopplats ur.
+Övergångsnoteringen hålls endast i integrationens minne och försvinner vid
+omstart eller omladdning av integrationen; WattNav sparar ingen permanent
+övergångshistorik. Om källan inte längre finns går det inte att fastställa
+orsaken till en äldre övergång enbart från skärmbilder eller den aktuella
+ögonblicksbilden.
 
 ## Läs planen
 

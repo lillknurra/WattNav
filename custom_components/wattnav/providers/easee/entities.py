@@ -74,14 +74,15 @@ class ChargerSensor(ChargerEntity, SensorEntity):
         elif key == "session_kwh":
             self._attr_device_class = SensorDeviceClass.ENERGY
             self._attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-        elif key in {"status", "assignment", "source_quality"}:
+        elif key in {"status", "assignment", "source_quality", "connection_diagnosis"}:
             self._attr_device_class = SensorDeviceClass.ENUM
             self._attr_options = {
                 "status": sorted(STATUS_VALUES | {"unknown"}),
                 "assignment": ["unassigned", "guest", "known", "conflict", "missing_vehicle"],
                 "source_quality": ["observed", "unavailable", "offline"],
+                "connection_diagnosis": ["connected", "disconnected", "unknown"],
             }[key]
-            if key == "source_quality":
+            if key in {"source_quality", "connection_diagnosis"}:
                 self._attr_entity_category = EntityCategory.DIAGNOSTIC
         elif key == "checked_at":
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -98,6 +99,9 @@ class ChargerSensor(ChargerEntity, SensorEntity):
             return d.checked_at
         if self.key == "source_quality":
             return d.quality()
+        if self.key == "connection_diagnosis":
+            diagnosis = getattr(self.coordinator, "connection_diagnosis", None)
+            return diagnosis.get("state", "unknown") if diagnosis else "unknown"
         if self.key == "status":
             reading = d.readings.get("status")
             quality = d.status_quality()
@@ -112,6 +116,17 @@ class ChargerSensor(ChargerEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
+        if self.key == "connection_diagnosis":
+            diagnosis = getattr(self.coordinator, "connection_diagnosis", None) or {}
+            return {
+                "reason": diagnosis.get("reason", "snapshot_missing"),
+                "charger_status": diagnosis.get("charger_status"),
+                "source_entities": diagnosis.get("source_entities", {}),
+                "source_reasons": diagnosis.get("source_reasons", {}),
+                "source_observed_at": diagnosis.get("source_observed_at", {}),
+                "last_transition": getattr(self.coordinator, "connection_transition", None),
+                "retention": "runtime_only",
+            }
         if self.key == "assignment":
             return {"vehicle": self.assignment()[1], "identity_confirmed": False}
         if self.key == "plugged":
