@@ -58,6 +58,7 @@ const TEXT = {
     lastTransition: "Senaste övergång", fromState: "Från", toState: "Till",
     transitionTime: "Övergångstid", previousStatus: "Föregående laddboxstatus",
     currentStatus: "Aktuell laddboxstatus", diagnosisReason: "Bedömningsorsak",
+    lastKnownConnection: "Senast kända anslutning", lastKnownConnectionObservationTimes: "Observationstid för senast kända anslutning",
     retention: "Lagring",
     runtimeOnly: "Endast under aktuell HA-körning",
     reasonSourceMissing: "Den konfigurerade HA-källan saknas.",
@@ -154,6 +155,7 @@ const TEXT = {
     lastTransition: "Latest transition", fromState: "From", toState: "To",
     transitionTime: "Transition time", previousStatus: "Previous charger status",
     currentStatus: "Current charger status", diagnosisReason: "Assessment reason",
+    lastKnownConnection: "Last-known connection", lastKnownConnectionObservationTimes: "Last-known connection observation times",
     retention: "Retention",
     runtimeOnly: "Retained only for the current HA runtime",
     reasonSourceMissing: "The configured HA source is missing.",
@@ -1357,6 +1359,8 @@ class WattNavDiagnosticsCard extends WattNavCard {
     const labels = {
       reason: "diagnosisReason", source_entities: "sourceEntities", source_reasons: "sourceReasons",
       source_observed_at: "sourceObservationTimes", last_transition: "lastTransition",
+      last_known_connection: "lastKnownConnection",
+      last_known_connection_observed_at: "lastKnownConnectionObservationTimes",
       from_state: "fromState", to_state: "toState", changed_at: "transitionTime",
       previous_status: "previousStatus", current_status: "currentStatus",
       retention: "retention",
@@ -1372,6 +1376,10 @@ class WattNavDiagnosticsCard extends WattNavCard {
       return Object.entries(value).map(([source, detail]) => `${source}: ${key === "source_reasons" ? this.diagnosticReason(detail) : detail}`).map(escapeText).join(" · ");
     }
     if (key === "source_observed_at" && value && typeof value === "object") {
+      return Object.entries(value).map(([source, time]) => `${source}: ${localDate(time, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")}`).join(" · ");
+    }
+    if (key === "last_known_connection") return this.diagnosticState(value);
+    if (key === "last_known_connection_observed_at" && value && typeof value === "object") {
       return Object.entries(value).map(([source, time]) => `${source}: ${localDate(time, this._hass, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }) || this.t("unknown")}`).join(" · ");
     }
     if (key === "last_transition" && value && typeof value === "object") {

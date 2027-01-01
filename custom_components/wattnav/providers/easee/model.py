@@ -355,6 +355,37 @@ def connection_diagnosis(snapshot, now=None):
             "source_reasons": reasons, "source_observed_at": observed_at}
 
 
+def retain_last_known_connection(previous, current):
+    """Retain only a previously confirmed connection classification in memory.
+
+    This is presentation history, not live evidence. It is scoped to the exact
+    configured source entities and is intentionally not restored after restart.
+    """
+    source_entities = dict(current.get("source_entities", {}))
+    reasons = current.get("source_reasons", {})
+    confirmed = (
+        current.get("state") == "disconnected"
+        and current.get("reason") == "explicit_disconnect"
+    ) or (
+        current.get("state") == "connected"
+        and reasons and all(reason == "observed" for reason in reasons.values())
+    )
+    if confirmed:
+        return {
+            "state": current["state"],
+            "observed_at": current.get("source_observed_at", {}),
+            "source_entities": source_entities,
+        }
+
+    if (previous is not None
+            and previous.get("state") in {"connected", "disconnected"}
+            and previous.get("source_entities") == source_entities
+            and current.get("reason") in {"stale", "source_unavailable"}):
+        return previous
+
+    return {"state": "unknown", "observed_at": {}, "source_entities": source_entities}
+
+
 def connection_transition(previous, current, changed_at):
     """Return one bounded runtime-only record when the diagnosis changes."""
     if previous is not None and all(

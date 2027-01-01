@@ -110,6 +110,7 @@ class EaseeCoordinator(DataUpdateCoordinator):
         from homeassistant.helpers import entity_registry as er
         from .providers.easee.model import (
             connection_diagnosis, connection_transition, read_snapshot,
+            retain_last_known_connection,
             remember_disconnection, remember_connection_interruption, retain_last_known)
 
         sources = effective_sources(self.entry)
@@ -125,6 +126,10 @@ class EaseeCoordinator(DataUpdateCoordinator):
         diagnosis["source_entities"] = {
             key: sources[key] for key in ("status", "pilot", "online") if sources.get(key)
         }
+        self.last_known_connection = retain_last_known_connection(
+            getattr(self, "last_known_connection", None), diagnosis)
+        diagnosis["last_known_connection"] = self.last_known_connection["state"]
+        diagnosis["last_known_connection_observed_at"] = self.last_known_connection["observed_at"]
         prior_diagnosis = getattr(self, "connection_diagnosis", None)
         transition = connection_transition(prior_diagnosis, diagnosis, snapshot.checked_at)
         if transition is not None:

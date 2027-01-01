@@ -124,6 +124,9 @@ class ChargerSensor(ChargerEntity, SensorEntity):
                 "source_entities": diagnosis.get("source_entities", {}),
                 "source_reasons": diagnosis.get("source_reasons", {}),
                 "source_observed_at": diagnosis.get("source_observed_at", {}),
+                "last_known_connection": diagnosis.get("last_known_connection", "unknown"),
+                "last_known_connection_observed_at":
+                    diagnosis.get("last_known_connection_observed_at", {}),
                 "last_transition": getattr(self.coordinator, "connection_transition", None),
                 "retention": "runtime_only",
             }
@@ -133,10 +136,10 @@ class ChargerSensor(ChargerEntity, SensorEntity):
             d = self.coordinator.data
             attributes = super().extra_state_attributes
             if d is not None:
+                retained = getattr(self.coordinator, "last_known_connection", {})
                 attributes = {**attributes,
-                              "last_known_connection": d.last_known_connection(),
-                              "last_known_connection_observed_at":
-                                  d.last_known_connection_observed_at()}
+                              "last_known_connection": retained.get("state", "unknown"),
+                              "last_known_connection_observed_at": retained.get("observed_at", {})}
             return attributes
         return super().extra_state_attributes
 
