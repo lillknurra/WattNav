@@ -187,8 +187,8 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn(("A", confirmed_at), invalidated)
         self.assertTrue(any(a.alias == "EV 1" and a.kwh > 0 for a in paused.result.allocations))
         self.assertEqual(actual_ev_power([easee_entry(easee_observations(stale_times)), vehicle_entry], stale_at),
-                         {"status": "partial", "power_kw": None, "sources": 0,
-                          "chargers": 1, "observed_at": []})
+                         {"status": "stale", "power_kw": 0.0, "sources": 1,
+                          "chargers": 1, "observed_at": [NOW.isoformat()]})
 
         # A repeated unchanged HA status report is fresh, but cannot substitute
         # for stale power or configured pilot evidence.
@@ -1325,14 +1325,16 @@ class AdapterTests(unittest.TestCase):
                           c, [c, v], NOW, True, assignment="V",
                           assignment_generation=4, assignments=assignments)
 
-    def test_actual_ev_power_requires_all_current_configured_chargers(self):
+    def test_actual_ev_power_requires_latest_value_from_all_configured_chargers(self):
         from offline_ev_advisory.energy.ev_inputs import actual_ev_power
         first, second = charger("A"), charger("B")
         first.runtime_data.data.readings["power_kw"] = Observation(3.2, NOW)
         second.runtime_data.data.readings["power_kw"] = Observation(1.1, NOW)
         self.assertAlmostEqual(actual_ev_power([first, second], NOW)["power_kw"], 4.3)
         second.runtime_data.data.readings["power_kw"] = Observation(1.1, NOW - timedelta(minutes=11))
-        self.assertIsNone(actual_ev_power([first, second], NOW)["power_kw"])
+        result = actual_ev_power([first, second], NOW)
+        self.assertAlmostEqual(result["power_kw"], 4.3)
+        self.assertEqual(result["status"], "stale")
 
     def test_charger_simulation_cap_is_independent_of_vehicle_power_limit(self):
         c = charger("A")
@@ -1694,7 +1696,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.29")
+        self.assertEqual(output["version"], "0.3.30")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

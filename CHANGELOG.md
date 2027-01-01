@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.30 - 2027-01-01 (experimental prerelease)
+
+- Issue #83: show latest valid Easee and Equalizer/Lastvakt measurements and
+  derived charging totals regardless of age, while retaining timestamps and
+  source-quality reasons in Diagnostics. Historical connection labels do not
+  claim a current physical connection; missing, invalid and conflicting data
+  remain unknown. No physical charger control is added.
+
 ## 0.3.29 - 2027-01-01 (experimental prerelease)
 
 - Issue #79: offer configured vehicles and Guest/unknown, but not an

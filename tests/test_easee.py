@@ -86,6 +86,7 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(snapshot.latest_value("power_kw", NOW), 0)
         self.assertEqual(snapshot.quality_for("power_kw", NOW), "stale")
         self.assertEqual(snapshot.status_quality(NOW), "stale")
+        self.assertEqual(snapshot.source_reason_for("status", NOW), "stale")
         self.assertEqual(connection_assessment(snapshot, NOW, allow_status_only=True), "unknown")
 
     def test_source_loss_retains_previous_value_with_original_age(self):
@@ -98,6 +99,7 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(retained.latest_value("power_kw", NOW), 11)
         self.assertEqual(retained.quality_for("power_kw", NOW), "stale")
         self.assertEqual(retained.status_quality(NOW), "stale")
+        self.assertEqual(retained.source_reason_for("power_kw", NOW), "source_unavailable")
         self.assertEqual(retained.readings["status"].observed_at, NOW)
 
     def test_paused_connected_and_disconnected(self):
@@ -248,6 +250,26 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(self.snapshot().status_quality(NOW), "missing")
         without_online = {key: value for key, value in SOURCES.items() if key != "online"}
         self.assertEqual(self.snapshot(without_online).status_quality(NOW), "missing")
+
+    def test_old_connection_is_exposed_as_historical_not_current(self):
+        self.states[SOURCES["status"]] = state("awaiting_start", age=30 * 24 * 60)
+        self.states[SOURCES["pilot"]] = state("b", age=30 * 24 * 60)
+        snapshot = self.snapshot()
+        self.assertEqual(snapshot.last_known_connection(NOW), "connected")
+        self.assertEqual(connection_assessment(snapshot, NOW), "unknown")
+        self.assertEqual(snapshot.last_known_connection_observed_at(),
+                         (NOW - timedelta(days=30)).isoformat())
+
+        self.states[SOURCES["status"]] = state("disconnected", age=30 * 24 * 60)
+        self.states[SOURCES["pilot"]] = state("a", age=30 * 24 * 60)
+        snapshot = self.snapshot()
+        self.assertEqual(snapshot.last_known_connection(NOW), "disconnected")
+        self.assertEqual(connection_assessment(snapshot, NOW), "unknown")
+
+        self.states[SOURCES["pilot"]] = state("b", age=30 * 24 * 60)
+        self.assertEqual(self.snapshot().last_known_connection(NOW), "unknown")
+        self.states[SOURCES["pilot"]] = state("unknown", age=30 * 24 * 60)
+        self.assertEqual(self.snapshot().last_known_connection(NOW), "unknown")
         self.states[SOURCES["status"]] = state("unavailable")
         self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
         self.states[SOURCES["online"]] = state("off")
@@ -290,7 +312,17 @@ class EaseeTests(unittest.TestCase):
 
     def test_invalid_status_registry_record_is_source_loss(self):
         self.records[SOURCES["status"]].translation_key = "not_easee_status"
-        self.assertEqual(self.snapshot().status_quality(NOW), "unavailable")
+        snapshot = self.snapshot()
+        self.assertEqual(snapshot.status_quality(NOW), "unavailable")
+        self.assertEqual(snapshot.source_reason_for("status", NOW), "source_mismatch")
+
+    def test_future_status_timestamp_is_reported_as_invalid(self):
+        future = state("awaiting_start")
+        future.last_updated = NOW + timedelta(seconds=1)
+        self.states[SOURCES["status"]] = future
+        snapshot = self.snapshot()
+        self.assertIsNone(snapshot.latest_value("status", NOW))
+        self.assertEqual(snapshot.source_reason_for("status", NOW), "invalid_timestamp")
 
     def test_bad_values_and_optional_sources(self):
         for value, unit in [("nan", "kW"), ("-1", "kW"), ("1", "A"), ("101", "kW")]:

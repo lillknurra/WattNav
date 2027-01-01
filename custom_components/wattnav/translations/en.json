@@ -303,6 +303,7 @@
         "name": "Equalizer source quality",
         "state": {
           "observed": "HA observation",
+          "stale": "Last known value",
           "unavailable": "Missing or stale",
           "offline": "Offline"
         }

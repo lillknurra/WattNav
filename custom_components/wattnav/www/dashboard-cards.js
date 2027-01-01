@@ -21,7 +21,7 @@ const TEXT = {
     evPower: "Faktisk total laddeffekt", coverage: "Pristäckning", cap: "Simulerad effektgräns",
     horizon: "Planeringshorisont", error: "Fel / otillgänglig", unplugged: "Urkopplad",
     priceCoverage: "Tillgängliga kvartpriser",
-    plugged: "Inkopplad", auth: "Väntar på behörighet", scheduled: "Väntar på schemalagd laddning",
+    plugged: "Inkopplad", lastKnownConnected: "Senast inkopplad", lastKnownUnplugged: "Senast urkopplad", auth: "Väntar på behörighet", scheduled: "Väntar på schemalagd laddning",
     waitingStart: "Väntar på laddstart", waitingLoadBalancing: "Väntar på lastbalansering",
     waitingSmartStart: "Väntar på smartstart", paused: "Pausad", charging: "Aktiv laddning",
     authenticating: "Väntar på autentisering", deauthorizing: "Avslutar behörighet",
@@ -96,7 +96,7 @@ const TEXT = {
     evPower: "Actual total charging power", coverage: "Price coverage", cap: "Simulated power limit",
     horizon: "Planning horizon", error: "Error / unavailable", unplugged: "Unplugged",
     priceCoverage: "Available quarter prices",
-    plugged: "Connected", auth: "Waiting for authorization", scheduled: "Waiting for scheduled charging",
+    plugged: "Connected", lastKnownConnected: "Last seen connected", lastKnownUnplugged: "Last seen unplugged", auth: "Waiting for authorization", scheduled: "Waiting for scheduled charging",
     waitingStart: "Waiting to start charging", waitingLoadBalancing: "Waiting for load balancing",
     waitingSmartStart: "Waiting for smart start", paused: "Paused", charging: "Charging",
     authenticating: "Waiting for authentication", deauthorizing: "Finishing authorization",
@@ -920,8 +920,13 @@ class WattNavChargerCard extends WattNavCard {
   }
 
   connectionStatus() {
-    const connected = this.state(this._config.connected)?.state;
-    return connected === "on" ? "plugged" : connected === "off" ? "unplugged" : "unknown";
+    const connection = this.state(this._config.connected);
+    const connected = connection?.state;
+    if (connected === "on") return "plugged";
+    if (connected === "off") return "unplugged";
+    const lastKnown = connection?.attributes?.last_known_connection;
+    return lastKnown === "connected" ? "lastKnownConnected"
+      : lastKnown === "disconnected" ? "lastKnownUnplugged" : "unknown";
   }
 
   goal() {

@@ -37,7 +37,7 @@ class EqualizerSensor(CoordinatorEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
         elif key == "source_quality":
             self._attr_device_class = SensorDeviceClass.ENUM
-            self._attr_options = ["observed", "unavailable", "offline"]
+            self._attr_options = ["observed", "stale", "unavailable", "offline"]
 
     @property
     def native_value(self):
@@ -58,7 +58,13 @@ class EqualizerSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         d = self.coordinator.data
         r = d.readings.get(self.key) if d else None
-        return {} if r is None else {
-            "ha_observed_at": r.observed_at.isoformat(),
-            "timestamp_source": "ha_observation",
+        if d is None or self.key in {"checked_at", "source_quality"}:
+            return {}
+        attrs = {
+            "data_quality": d.quality_for(self.key),
+            "source_reason": d.source_reason_for(self.key),
         }
+        if r is not None:
+            attrs.update({"ha_observed_at": r.observed_at.isoformat(),
+                          "timestamp_source": "ha_observation"})
+        return attrs

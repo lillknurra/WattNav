@@ -58,7 +58,7 @@ def normalize(key, state, now):
     observed = getattr(state, "last_reported", None) or state.last_updated
     if not isinstance(observed, datetime) or observed.tzinfo is None:
         return {}
-    if not Observation(None, observed).current(now) or state.state in {"unknown", "unavailable"}:
+    if observed > now or state.state in {"unknown", "unavailable"}:
         return {}
     attrs = state.attributes
     unit = attrs.get("unit_of_measurement")
@@ -88,32 +88,88 @@ class EqualizerSnapshot:
     readings: dict
     checked_at: datetime
     online_required: bool
+    source_reasons: dict | None = None
 
     def value(self, key, now=None):
         now = now or datetime.now(timezone.utc)
         reading = self.readings.get(key)
         return reading.value if reading and reading.current(now) else None
 
+    def latest_value(self, key, now=None):
+        """Return a retained valid value for display, regardless of age."""
+        now = now or datetime.now(timezone.utc)
+        reading = self.readings.get(key)
+        return reading.value if reading and reading.observed_at <= now else None
+
+    def quality_for(self, key, now=None):
+        now = now or datetime.now(timezone.utc)
+        reading = self.readings.get(key)
+        if reading is None:
+            return "missing"
+        if reading.observed_at > now:
+            return "invalid_timestamp"
+        return "observed" if reading.current(now) else "stale"
+
+    def source_reason_for(self, key):
+        parent = ("current" if key.startswith("current_") else
+                  "voltage" if key.startswith("voltage_") else key)
+        reason = (self.source_reasons or {}).get(key,
+                  (self.source_reasons or {}).get(parent, "missing"))
+        if key != parent and self.readings.get(key) is None and reason in {"observed", "stale"}:
+            return "missing_field"
+        return reason
+
     def quality(self, now=None):
         now = now or datetime.now(timezone.utc)
-        if self.value("online", now) is False:
+        online = self.value("online", now)
+        if online is False:
             return "offline"
-        if self.online_required and self.value("online", now) is not True:
+        if any(self.latest_value(key, now) is None for key in REQUIRED):
             return "unavailable"
-        return "observed" if all(self.value(k, now) is not None for k in REQUIRED) else "unavailable"
+        if self.online_required:
+            latest_online = self.latest_value("online", now)
+            online_quality = self.quality_for("online", now)
+            if latest_online is not True:
+                return "stale" if online_quality == "stale" else "unavailable"
+            if online_quality == "stale":
+                return "stale"
+        if any(self.quality_for(key, now) == "stale" for key in REQUIRED):
+            return "stale"
+        return "observed"
 
     def signal(self, key, now=None):
         now = now or datetime.now(timezone.utc)
-        if self.online_required and self.value("online", now) is not True:
-            return None
-        return self.value(key, now)
+        # Online quality is reported separately. It must not erase the latest
+        # valid measurement, which remains useful as a historical reading.
+        return self.latest_value(key, now)
 
 
 def read_snapshot(sources, lookup, get_state, device_lookup, device_id, now=None):
     now = now or datetime.now(timezone.utc)
     readings = {}
+    source_reasons = {}
     if is_equalizer(device_lookup(device_id)):
         for key, entity_id in sources.items():
-            if valid_record(key, entity_id, lookup(entity_id), device_id):
-                readings.update(normalize(key, get_state(entity_id), now))
-    return EqualizerSnapshot(readings, now, "online" in sources)
+            record = lookup(entity_id)
+            if not valid_record(key, entity_id, record, device_id):
+                source_reasons[key] = "source_missing" if record is None else "source_mismatch"
+                continue
+            state = get_state(entity_id)
+            if state is None:
+                source_reasons[key] = "missing"
+                continue
+            if state.state in {"unknown", "unavailable"}:
+                source_reasons[key] = state.state
+                continue
+            observed = getattr(state, "last_reported", None) or state.last_updated
+            if not isinstance(observed, datetime) or observed.tzinfo is None or observed > now:
+                source_reasons[key] = "invalid_timestamp"
+                continue
+            normalized = normalize(key, state, now)
+            if not normalized:
+                source_reasons[key] = "invalid_value_or_unit"
+                continue
+            readings.update(normalized)
+            source_reasons[key] = "stale" if any(
+                not reading.current(now) for reading in normalized.values()) else "observed"
+    return EqualizerSnapshot(readings, now, "online" in sources, source_reasons)

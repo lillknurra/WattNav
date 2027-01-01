@@ -303,6 +303,7 @@
         "name": "Lastvaktens källstatus",
         "state": {
           "observed": "HA-observation",
+          "stale": "Senast känt värde",
           "unavailable": "Saknas eller inaktuell",
           "offline": "Frånkopplad från nätet"
         }
