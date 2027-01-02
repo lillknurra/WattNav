@@ -1,7 +1,7 @@
-# WattNav — installation (v0.4.1, experimentell prerelease)
+# WattNav — installation (v0.4.2, experimentell prerelease)
 
-Den här installationsguiden beskriver den experimentella v0.4.1-versionen.
-Välj den publicerade taggen 0.4.1 när den finns i Marketplace.
+Den här installationsguiden beskriver den experimentella v0.4.2-versionen.
+Välj den publicerade taggen 0.4.2 när den finns i Marketplace.
 
 **Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / valfri opt-in Easee-styrning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
@@ -15,10 +15,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.4.1 har publicerats väljer du taggen 0.4.1, inte ett
+slå på reglaget. När v0.4.2 har publicerats väljer du taggen 0.4.2, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.4.1.
+installerad och senaste version båda visar 0.4.2.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Efter uppdatering
@@ -93,7 +93,7 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
 
 WattNav läser HA:s cachade tillstånd var 30:e sekund och skickar inga kommandon
 om inte ägaren separat aktiverar den opt-in-styrning som beskrivs i
-[styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v040).
+[styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v042).
 Den läser inga nya data från Easee. Kortets **Status** visar senaste kända
 begripliga status; ett gammalt värde förses inte med en åldersetikett på
 standardvyn. Utan tidigare giltigt värde visas **Status okänd**. Okänd faktisk
@@ -322,7 +322,7 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Laddplanering och valfri Easee-styrning (experimentell v0.4.1)
+## Laddplanering och valfri Easee-styrning (experimentell v0.4.2)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin
