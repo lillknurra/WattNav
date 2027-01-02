@@ -104,6 +104,7 @@ implement the following step.
 | 0.3.3 | Generic native dashboard and local EV planning controls; three strategies and safer assignment swaps; no physical control |
 | 0.3.4 | Packaged HA Custom Dashboard Strategy, registry-driven dashboard mapping, compact native views and sidebar options; no physical control |
 | 0.4.0 | Bounded opt-in Easee start/stop actions; household recommendations remain read-only |
+| 0.4.1 | Keep the latest valid, source-scoped Easee connection status visible without an age cutoff; retain current-evidence gates for physical actions |
 
 Vehicle providers normalize SOC, charge limit, charging status, optional
 capacity and telemetry quality. Charge type, vehicle power/energy and estimated

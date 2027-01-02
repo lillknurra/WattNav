@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1 - 2027-01-02 (experimental prerelease)
+
+- Issue #92: keep the latest valid, source-scoped Easee connection status on
+  charger cards without expiring it after ten minutes. A newer valid status
+  replaces it, while missing, invalid or mismatched sources without a safely
+  retained observation remain unknown.
+- Preserve original observation timestamps and source reasons in Diagnostics.
+  Retained display status is not current feedback and cannot satisfy Easee
+  physical-action gates; existing action checks still require current evidence.
+- Add synthetic regressions for very old/cold-start observations, explicit
+  disconnect/reconnect, source loss and control-evidence separation. No live
+  Home Assistant or physical charger validation is claimed.
+
 ## 0.4.0 - 2027-01-02 (experimental prerelease)
 
 - Issue #82: add optional plan-following start/stop calls for Easee through

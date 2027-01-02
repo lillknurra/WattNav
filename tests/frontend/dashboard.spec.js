@@ -177,7 +177,7 @@ test("shows readable charger values without freshness annotations while preservi
   await expect(card).toContainText("Väntar på laddstart");
   await expect(card).toContainText("0 kW");
   await expect(card).toContainText("34,15 kWh");
-  await expect(card).toContainText("Anslutning: Senast inkopplad");
+  await expect(card).toContainText("Anslutning: Inkopplad");
   await expect(card).not.toContainText("Senast rapporterat");
   await expect(card).not.toContainText("Inaktuell");
 });
@@ -290,7 +290,7 @@ test("explains Easee connection transitions only in Diagnostics", async ({ page 
   await expect(diagnostics).not.toContainText("pilot: Orsaken kan inte fastställas från aktuella källor.");
   await expect(diagnostics).toContainText("Inkopplad");
   await expect(diagnostics).toContainText("Senast kända anslutning");
-  await expect(charger).toContainText("Anslutning: Senast inkopplad");
+  await expect(charger).toContainText("Anslutning: Inkopplad");
   await expect(diagnostics).toContainText("Senaste övergång");
   await expect(diagnostics).toContainText("Endast under aktuell HA-körning");
   await expect(charger).not.toContainText("HA-källan rapporterar");

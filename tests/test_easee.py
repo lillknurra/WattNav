@@ -106,7 +106,17 @@ class EaseeTests(unittest.TestCase):
         self.assertEqual(stale["reason"], "stale")
         self.assertEqual(stale["state"], "unknown")
 
-    def test_connection_history_survives_age_but_not_cold_start_or_source_change(self):
+    def test_current_offline_signal_overrides_an_old_connection_candidate(self):
+        self.states[SOURCES["status"]] = state("awaiting_start", age=11)
+        self.states[SOURCES["pilot"]] = state("b", age=11)
+        self.states[SOURCES["online"]] = state("off")
+        snapshot = self.snapshot()
+        diagnosis = connection_diagnosis(snapshot, NOW)
+        self.assertEqual(diagnosis["reason"], "charger_offline")
+        self.assertEqual(retain_last_known_connection(
+            None, diagnosis, candidate=snapshot.last_known_connection(NOW))["state"], "unknown")
+
+    def test_connection_history_survives_age_and_source_change_still_clears_it(self):
         connected = connection_diagnosis(self.snapshot(), NOW)
         connected["source_entities"] = {"status": SOURCES["status"], "pilot": SOURCES["pilot"]}
         history = retain_last_known_connection(None, connected)
@@ -116,11 +126,27 @@ class EaseeTests(unittest.TestCase):
         # the historical classification; current diagnosis remains unknown.
         self.states[SOURCES["status"]] = state("awaiting_start", age=11)
         self.states[SOURCES["pilot"]] = state("c", age=11)
-        stale = connection_diagnosis(self.snapshot(), NOW)
+        stale_snapshot = self.snapshot()
+        stale = connection_diagnosis(stale_snapshot, NOW)
         stale["source_entities"] = connected["source_entities"]
         self.assertEqual(stale["state"], "unknown")
         self.assertEqual(retain_last_known_connection(history, stale)["state"], "connected")
-        self.assertEqual(retain_last_known_connection(None, stale)["state"], "unknown")
+        self.assertEqual(retain_last_known_connection(
+            None, stale, candidate=stale_snapshot.last_known_connection(NOW))["state"],
+            "connected")
+
+        # A cold-start coordinator can recover a coherent, old HA state for
+        # display even though live connection assessment remains unknown.
+        very_old = 30 * 24 * 60
+        self.states[SOURCES["status"]] = state("awaiting_start", age=very_old)
+        self.states[SOURCES["pilot"]] = state("c", age=very_old)
+        very_old_snapshot = self.snapshot()
+        very_old_diagnosis = connection_diagnosis(very_old_snapshot, NOW)
+        very_old_diagnosis["source_entities"] = connected["source_entities"]
+        self.assertEqual(very_old_diagnosis["state"], "unknown")
+        self.assertEqual(retain_last_known_connection(
+            None, very_old_diagnosis,
+            candidate=very_old_snapshot.last_known_connection(NOW))["state"], "connected")
 
         # A newer explicit disconnect replaces the previous connected state.
         self.states[SOURCES["status"]] = state("disconnected")
@@ -388,7 +414,7 @@ class EaseeTests(unittest.TestCase):
         without_online = {key: value for key, value in SOURCES.items() if key != "online"}
         self.assertEqual(self.snapshot(without_online).status_quality(NOW), "missing")
 
-    def test_old_connection_is_exposed_as_historical_not_current(self):
+    def test_old_connection_remains_out_of_current_assessment_but_is_identified(self):
         self.states[SOURCES["status"]] = state("awaiting_start", age=30 * 24 * 60)
         self.states[SOURCES["pilot"]] = state("b", age=30 * 24 * 60)
         snapshot = self.snapshot()

@@ -234,6 +234,14 @@ class ChargerSignal(ChargerEntity, BinarySensorEntity):
             if live_state != "unknown":
                 return True if live_state == "connected" else False
 
+        # The coordinator retains a source-scoped last-known classification
+        # when only age or temporary source unavailability prevents a live
+        # assessment. Show that status without a timeout on the default card;
+        # this fallback is intentionally not used by Easee control gates.
+        retained = getattr(self.coordinator, "last_known_connection", None)
+        if isinstance(retained, dict) and retained.get("state") in {"connected", "disconnected"}:
+            return retained["state"] == "connected"
+
         # The plan may preserve an already-confirmed connection through an
         # observation gap. Use that result only for the same charger and the
         # exact current assignment revision. Planning itself consumes only the
