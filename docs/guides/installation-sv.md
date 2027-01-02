@@ -219,7 +219,7 @@ Upstream blob-id:n:
 ## Verifiering
 
 Kör lokalt i källpaketet: `python3 -m unittest discover -s tests -v`
-(Python 3.12 och aiohttp krävs för transporttesterna).
+(Python 3.14 och aiohttp krävs för transporttesterna).
 Syntetiska fixtures och mockad klient, inga riktiga fordonsuppgifter.
 Kompilering av Python-kod och JSON-validering har utförts.
 Ingen faktisk Volkswagen-inloggning eller HA-runtime-verifiering i utvecklingsmiljön.

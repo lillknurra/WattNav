@@ -297,7 +297,7 @@ between tasks, and do not automatically start the next item.
 
 ## Verification and release
 
-- Use Python 3.12 and the existing unit tests, compilation, JSON validation,
+- Use Python 3.14 and the existing unit tests, compilation, JSON validation,
   diff/privacy review, hassfest and Marketplace/HACS CI. Keep mandatory checks.
   Scope-appropriate HA runtime/device validation is independent of CI.
 - Use only synthetic, non-identifying fixtures in public Git. Real household

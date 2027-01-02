@@ -10,6 +10,19 @@ LINK = re.compile(r"\]\(([^)]+)\)")
 
 
 class DocumentationLinkTests(unittest.TestCase):
+    def test_python_test_version_matches_ci_and_development_docs(self):
+        workflow = (ROOT / ".github/workflows/validate.yml").read_text(encoding="utf-8")
+        development = (ROOT / "DEVELOPMENT.md").read_text(encoding="utf-8")
+        roadmap = (
+            ROOT / "docs/plans/energy-optimizer-development-plan.md"
+        ).read_text(encoding="utf-8")
+        installation = (ROOT / "docs/guides/installation-sv.md").read_text(encoding="utf-8")
+
+        self.assertIn('python-version: "3.14"', workflow)
+        self.assertIn("Python 3.14 (the CI version)", development)
+        self.assertIn("Use Python 3.14", roadmap)
+        self.assertIn("Python 3.14 och aiohttp", installation)
+
     def test_local_markdown_links_resolve(self):
         failures = []
         markdown_files = [ROOT / "README.md", ROOT / "DEVELOPMENT.md", ROOT / "CHANGELOG.md"]
