@@ -38,27 +38,39 @@ class ResourceReading:
     reason: str | None = None
 
 
-def validate_resource_sources(provider: str, sources: dict[str, str], entity_lookup) -> str:
-    """Require mapped sensors to belong to one HA device and required values."""
+def _validate_source_mapping(
+    provider: str, sources: dict[str, str]
+) -> dict[str, tuple[Signal | None, bool]]:
+    """Validate the resource's sensor keys and required signal contract."""
     spec = RESOURCE_SOURCES.get(provider)
     if spec is None:
         raise ValueError("Unsupported energy resource")
+    if not isinstance(sources, dict):
+        raise ValueError("Resource sources must be a mapping")
     if any(key not in sources for key, (_, required) in spec.items() if required):
         raise ValueError("Required resource source is missing")
-    entries = []
     for key, entity_id in sources.items():
         if key not in spec or not isinstance(entity_id, str) or not entity_id.startswith("sensor."):
             raise ValueError("Invalid resource source")
+    return spec
+
+
+def validate_resource_sources(provider: str, sources: dict[str, str], entity_lookup) -> str:
+    """Require registered sensor entities; resource signals may span HA devices."""
+    spec = _validate_source_mapping(provider, sources)
+    entries = {}
+    for key, entity_id in sources.items():
         entry = entity_lookup(entity_id)
-        if entry is None or getattr(entry, "domain", "sensor") != "sensor":
+        if entry is None or getattr(entry, "domain", None) != "sensor":
             raise ValueError("Resource source is not a registered sensor")
-        entries.append(entry)
-    if not entries:
-        raise ValueError("Resource source is required")
-    device_ids = {getattr(entry, "device_id", None) for entry in entries}
-    if None in device_ids or len(device_ids) != 1:
-        raise ValueError("Resource sources must belong to one HA device")
-    return next(iter(device_ids))
+        entries[key] = entry
+
+    # Keep one stable identity per provider/device where possible. Sensors
+    # without a device are still valid and use the required signal's entity ID.
+    primary_key = next(key for key, (_, required) in spec.items() if required)
+    primary_entity_id = sources[primary_key]
+    primary_device_id = getattr(entries[primary_key], "device_id", None)
+    return primary_device_id or primary_entity_id
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
@@ -75,9 +87,7 @@ def _parse_timestamp(value: Any) -> datetime | None:
 
 def read_resource(provider: str, sources: dict[str, str], states) -> dict[str, ResourceReading]:
     """Read mapped sensors without inferring units, timestamps, or zeroes."""
-    spec = RESOURCE_SOURCES.get(provider)
-    if spec is None:
-        raise ValueError("Unsupported energy resource")
+    spec = _validate_source_mapping(provider, sources)
     result: dict[str, ResourceReading] = {}
     for key, entity_id in sources.items():
         signal, _ = spec[key]

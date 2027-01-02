@@ -163,6 +163,18 @@ class SourceFlowTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(removed["data"]["sources"], old)
                 self.assertEqual(removed["data"]["assignment"], "guest")
 
+    async def test_resource_source_options_can_be_rebound_across_devices(self):
+        module = load_flow()
+        flow = module.WattNavOptionsFlow()
+        flow.config_entry = types.SimpleNamespace(
+            data={"provider": "solar", "source_device": "original-device",
+                  "sources": {"pv_power": "sensor.pv"}}, options={"other": True})
+        flow.hass = Mock()
+        updated = {"pv_power": "sensor.pv", "pv_measured_at": "sensor.clock"}
+        with patch.object(module, "validate_ha_sources", return_value="clock-device"):
+            result = await flow.async_step_solar_sources(updated)
+        self.assertEqual(result["data"], {"other": True, "sources": updated})
+
     async def test_easee_action_configuration_accepts_only_validated_pair(self):
         module = load_flow()
         flow = module.WattNavOptionsFlow()

@@ -101,19 +101,42 @@ class ResourceTests(unittest.TestCase):
                 self.assertIsNone(reading.value)
                 self.assertEqual(reading.reason, "invalid_value_or_unit")
 
-    def test_sources_require_one_registered_ha_device(self):
+    def test_sources_allow_multiple_devices_and_sensors_without_devices(self):
         entries = {
             "sensor.pv": types.SimpleNamespace(domain="sensor", device_id="solar-device"),
-            "sensor.pv_time": types.SimpleNamespace(domain="sensor", device_id="solar-device"),
+            "sensor.pv_time": types.SimpleNamespace(domain="sensor", device_id="clock-device"),
+            "sensor.detached_time": types.SimpleNamespace(domain="sensor", device_id=None),
             "sensor.other": types.SimpleNamespace(domain="sensor", device_id="other-device"),
         }
         lookup = entries.get
         self.assertEqual(validate_resource_sources("solar", {"pv_power": "sensor.pv"}, lookup),
                          "solar-device")
-        with self.assertRaises(ValueError):
-            validate_resource_sources("solar", {"pv_power": "sensor.pv", "pv_measured_at": "sensor.other"}, lookup)
+        self.assertEqual(validate_resource_sources("solar", {
+            "pv_power": "sensor.pv", "pv_measured_at": "sensor.pv_time"}, lookup),
+            "solar-device")
+        self.assertEqual(validate_resource_sources("solar", {
+            "pv_power": "sensor.pv", "pv_measured_at": "sensor.detached_time"}, lookup),
+            "solar-device")
+        self.assertEqual(validate_resource_sources("solar", {
+            "pv_power": "sensor.detached_time"}, lookup), "sensor.detached_time")
         with self.assertRaises(ValueError):
             validate_resource_sources("solar", {}, lookup)
+
+    def test_source_type_and_mapping_contract_are_still_enforced(self):
+        entries = {
+            "sensor.pv": types.SimpleNamespace(domain="sensor", device_id=None),
+            "binary_sensor.pv": types.SimpleNamespace(domain="binary_sensor", device_id=None),
+        }
+        for sources in (
+            {"pv_power": "binary_sensor.pv"},
+            {"pv_power": "sensor.unregistered"},
+            {"pv_power": "sensor.pv", "unknown": "sensor.pv"},
+        ):
+            with self.subTest(sources=sources), self.assertRaises(ValueError):
+                validate_resource_sources("solar", sources, entries.get)
+        for sources in ({}, {"unknown": "sensor.pv"}):
+            with self.subTest(sources=sources), self.assertRaises(ValueError):
+                read_resource("solar", sources, {})
 
 
 if __name__ == "__main__":

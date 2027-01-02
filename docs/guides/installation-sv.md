@@ -135,6 +135,10 @@ sensor.
 - **Hushållslast**: välj en AC-effektsensor som uttryckligen exkluderar EV-
   laddning. Om källans betydelse är okänd, använd den inte.
 
+De valda sensorentiteterna behöver inte tillhöra samma Home Assistant-enhet.
+Även sensorer utan enhetskoppling kan väljas, så länge de är registrerade
+sensorentiteter och deras enheter/värden följer resursens datakontrakt.
+
 Källans mättid kan väljas separat om HA-sensorn rapporterar den. WattNav håller
 den mättiden åtskild från HA:s observationstid. Om mättid saknas visas den som
 okänd; HA:s uppdateringstid ersätter den inte. Mappningen tillför värden men

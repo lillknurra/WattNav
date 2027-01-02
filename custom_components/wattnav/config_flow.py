@@ -669,6 +669,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                 options = updated_source_options(
                     self.config_entry, selected_sources(provider, user_input),
                     lambda sources: validate_ha_sources(self.hass, provider, sources),
+                    allow_source_device_change=provider in RESOURCE_SOURCES,
                 )
             except ValueError:
                 errors["base"] = f"invalid_{provider}_sources"

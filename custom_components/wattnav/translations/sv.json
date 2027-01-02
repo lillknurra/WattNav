@@ -92,7 +92,7 @@
       },
       "solar": {
         "title": "Solproduktion",
-        "description": "Välj solproduktionens AC-effektsensor (W eller kW). Valfria sensorer för mättid måste tillhöra samma Home Assistant-enhet. Mättid och Home Assistants observationstid hålls åtskilda.",
+        "description": "Välj en registrerad sensor för solproduktionens AC-effekt (W eller kW). Valfria sensorer för mättid får ligga på en annan enhet eller sakna enhetskoppling. Mättid och Home Assistants observationstid hålls åtskilda.",
         "data": {
           "nickname": "Namn",
           "pv_power": "Solproduktionens AC-effekt (W/kW)",
@@ -101,7 +101,7 @@
       },
       "battery": {
         "title": "Batteri",
-        "description": "Välj batteriets laddnivå i procent och valfri batteriefekt i W/kW från samma Home Assistant-enhet. Mappa bara en källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
+        "description": "Välj en registrerad sensor för batteriets laddnivå i procent och valfri batterieffekt i W/kW. Sensorerna får ligga på olika enheter eller sakna enhetskoppling. Mappa bara källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
         "data": {
           "nickname": "Namn",
           "soc": "Batterinivå (%)",
@@ -111,7 +111,7 @@
       },
       "household_load": {
         "title": "Hushållslast",
-        "description": "Välj hushållets AC-effekt i W/kW från samma Home Assistant-enhet. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
+        "description": "Välj en registrerad sensor för hushållets AC-effekt i W/kW; den får sakna enhetskoppling. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
         "data": {
           "nickname": "Namn",
           "house_load": "Hushållslast exklusive EV (W/kW)",
@@ -134,9 +134,9 @@
       "invalid_equalizer_sources": "Välj rätt ursprungliga Easee-entiteter från en och samma Lastvakt.",
       "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget.",
       "select_one_category": "Välj exakt en kategori.",
-      "invalid_solar_sources": "Välj giltiga sensorer för solproduktion från samma Home Assistant-enhet.",
-      "invalid_battery_sources": "Välj giltiga sensorer för batteri från samma Home Assistant-enhet.",
-      "invalid_household_load_sources": "Välj giltiga sensorer för hushållslast från samma Home Assistant-enhet."
+      "invalid_solar_sources": "Välj registrerade sensorentiteter för obligatorisk solproduktion och valfri mättid.",
+      "invalid_battery_sources": "Välj registrerade sensorentiteter för obligatorisk batterinivå och valfria källor.",
+      "invalid_household_load_sources": "Välj registrerade sensorentiteter för obligatorisk hushållslast och valfri mättid."
     },
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
@@ -645,7 +645,7 @@
       },
       "solar_sources": {
         "title": "Ändra källentiteter",
-        "description": "Välj solproduktionens AC-effektsensor (W eller kW). Valfria sensorer för mättid måste tillhöra samma Home Assistant-enhet. Mättid och Home Assistants observationstid hålls åtskilda.",
+        "description": "Välj en registrerad sensor för solproduktionens AC-effekt (W eller kW). Valfria sensorer för mättid får ligga på en annan enhet eller sakna enhetskoppling. Mättid och Home Assistants observationstid hålls åtskilda.",
         "data": {
           "pv_power": "Solproduktionens AC-effekt (W/kW)",
           "pv_measured_at": "Källans mättid (sensor, valfri)"
@@ -653,7 +653,7 @@
       },
       "battery_sources": {
         "title": "Ändra källentiteter",
-        "description": "Välj batteriets laddnivå i procent och valfri batteriefekt i W/kW från samma Home Assistant-enhet. Mappa bara en källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
+        "description": "Välj en registrerad sensor för batteriets laddnivå i procent och valfri batterieffekt i W/kW. Sensorerna får ligga på olika enheter eller sakna enhetskoppling. Mappa bara källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
         "data": {
           "soc": "Batterinivå (%)",
           "battery_power": "Batterieffekt (W/kW, valfri)",
@@ -662,7 +662,7 @@
       },
       "household_load_sources": {
         "title": "Ändra källentiteter",
-        "description": "Välj hushållets AC-effekt i W/kW från samma Home Assistant-enhet. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
+        "description": "Välj en registrerad sensor för hushållets AC-effekt i W/kW; den får sakna enhetskoppling. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
         "data": {
           "house_load": "Hushållslast exklusive EV (W/kW)",
           "house_load_measured_at": "Källans mättid (sensor, valfri)"
@@ -680,9 +680,9 @@
       "invalid_planner_charger": "Välj laddbox med giltig manuell bil- eller gästtilldelning.",
       "invalid_planner_goal": "Kontrollera anslutning, tilldelning, bekräftelse, värden och sluttid (inom 24 timmar).",
       "planner_charge_limit": "Målet överstiger bilens rapporterade laddgräns. Ingen inställning har ändrats.",
-      "invalid_solar_sources": "Välj giltiga sensorer för solproduktion från samma Home Assistant-enhet.",
-      "invalid_battery_sources": "Välj giltiga sensorer för batteri från samma Home Assistant-enhet.",
-      "invalid_household_load_sources": "Välj giltiga sensorer för hushållslast från samma Home Assistant-enhet."
+      "invalid_solar_sources": "Välj registrerade sensorentiteter för obligatorisk solproduktion och valfri mättid.",
+      "invalid_battery_sources": "Välj registrerade sensorentiteter för obligatorisk batterinivå och valfria källor.",
+      "invalid_household_load_sources": "Välj registrerade sensorentiteter för obligatorisk hushållslast och valfri mättid."
     },
     "abort": {
       "options_not_supported": "Källinställningar finns endast för HA-baserade leverantörer.",

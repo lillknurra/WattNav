@@ -92,7 +92,7 @@
       },
       "solar": {
         "title": "Solar production",
-        "description": "Select the solar AC power sensor (W or kW). Optional measurement-time sensors must belong to the same Home Assistant device. Source measurement time and Home Assistant observation time remain separate.",
+        "description": "Select a registered solar AC power sensor (W or kW). Optional measurement-time sensors may be on another device or have no device assignment. Source measurement time and Home Assistant observation time remain separate.",
         "data": {
           "nickname": "Name",
           "pv_power": "Solar AC power (W/kW)",
@@ -101,7 +101,7 @@
       },
       "battery": {
         "title": "Battery",
-        "description": "Select battery state of charge in percent and optional battery power in W/kW from the same Home Assistant device. Map source measurement time only when separately reported; WattNav does not infer a timestamp.",
+        "description": "Select a registered battery state-of-charge sensor in percent and optional battery power sensor in W/kW. Sensors may be on different devices or have no device assignment. Map source measurement time only when separately reported; WattNav does not infer a timestamp.",
         "data": {
           "nickname": "Name",
           "soc": "Battery state of charge (%)",
@@ -111,7 +111,7 @@
       },
       "household_load": {
         "title": "Household load",
-        "description": "Select household AC power in W/kW from one Home Assistant device. Use only a sensor that excludes EV charging; do not use a source if that meaning is unknown. Measurement time is optional and is never inferred.",
+        "description": "Select a registered household AC power sensor in W/kW. It may have no device assignment. Use only a sensor that excludes EV charging; do not use a source if that meaning is unknown. Measurement time is optional and is never inferred.",
         "data": {
           "nickname": "Name",
           "house_load": "Household load excluding EV (W/kW)",
@@ -134,9 +134,9 @@
       "invalid_equalizer_sources": "Select matching original Easee Equalizer entities from the same device.",
       "invalid_planner_settings": "Check price area, active Nord Pool integration or chosen sensor, and simulation budget.",
       "select_one_category": "Choose exactly one category.",
-      "invalid_solar_sources": "Select valid solar production sensors from the same Home Assistant device.",
-      "invalid_battery_sources": "Select valid battery sensors from the same Home Assistant device.",
-      "invalid_household_load_sources": "Select valid household-load sensors from the same Home Assistant device."
+      "invalid_solar_sources": "Select registered sensor entities for the required solar-power source and optional measurement time.",
+      "invalid_battery_sources": "Select registered sensor entities for the required battery state-of-charge and optional sources.",
+      "invalid_household_load_sources": "Select registered sensor entities for the required household-load source and optional measurement time."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -645,7 +645,7 @@
       },
       "solar_sources": {
         "title": "Change source entities",
-        "description": "Select the solar AC power sensor (W or kW). Optional measurement-time sensors must belong to the same Home Assistant device. Source measurement time and Home Assistant observation time remain separate.",
+        "description": "Select a registered solar AC power sensor (W or kW). Optional measurement-time sensors may be on another device or have no device assignment. Source measurement time and Home Assistant observation time remain separate.",
         "data": {
           "pv_power": "Solar AC power (W/kW)",
           "pv_measured_at": "Source measurement time (sensor, optional)"
@@ -653,7 +653,7 @@
       },
       "battery_sources": {
         "title": "Change source entities",
-        "description": "Select battery state of charge in percent and optional battery power in W/kW from the same Home Assistant device. Map source measurement time only when separately reported; WattNav does not infer a timestamp.",
+        "description": "Select a registered battery state-of-charge sensor in percent and optional battery power sensor in W/kW. Sensors may be on different devices or have no device assignment. Map source measurement time only when separately reported; WattNav does not infer a timestamp.",
         "data": {
           "soc": "Battery state of charge (%)",
           "battery_power": "Battery power (W/kW, optional)",
@@ -680,9 +680,9 @@
       "invalid_planner_charger": "Choose a charger with a valid manual vehicle/guest assignment.",
       "invalid_planner_goal": "Check connection, assignment, confirmation, values and finish time (within 24 hours).",
       "planner_charge_limit": "Target exceeds the reported vehicle charge limit. No setting was changed.",
-      "invalid_solar_sources": "Select valid solar production sensors from the same Home Assistant device.",
-      "invalid_battery_sources": "Select valid battery sensors from the same Home Assistant device.",
-      "invalid_household_load_sources": "Select valid household-load sensors from the same Home Assistant device."
+      "invalid_solar_sources": "Select registered sensor entities for the required solar-power source and optional measurement time.",
+      "invalid_battery_sources": "Select registered sensor entities for the required battery state-of-charge and optional sources.",
+      "invalid_household_load_sources": "Select registered sensor entities for the required household-load source and optional measurement time."
     },
     "abort": {
       "options_not_supported": "Source options are only available for HA-based providers.",
