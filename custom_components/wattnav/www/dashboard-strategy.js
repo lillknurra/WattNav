@@ -39,6 +39,6 @@ if (!window.customStrategies.some((strategy) => strategy.type === "wattnav" && s
     strategyType: "dashboard",
     name: "WattNav",
     description: "Compact EV charging and energy planning dashboard",
-    documentationURL: "https://github.com/lillknurra/WattNav/blob/main/docs/dashboard-ev-planning-sv.md",
+    documentationURL: "https://github.com/lillknurra/WattNav/blob/main/docs/guides/dashboard-ev-planning-sv.md",
   });
 }

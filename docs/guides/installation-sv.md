@@ -262,7 +262,7 @@ Dela aldrig config entries, rå HAR, inloggningsadresser, cookies eller autentis
 Testa autentiseringen innan någon databegäran skapas eller ändras.
 Vid behov återställ en HA-backup från före testet eller installera föregående
 godkända version 0.1.5 om det är lämpligt för installationen.
-Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.
+Se [`docs/reports/vw-request-probe-sv.md`](../reports/vw-request-probe-sv.md) för undersökning av själva skapandeförfrågan.
 
 
 ## Peugeot / Stellantis (0.1.9)

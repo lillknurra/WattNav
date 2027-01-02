@@ -21,7 +21,7 @@ class UpdateInstructionsTests(unittest.TestCase):
         self.assertIn("restart ha", text)
 
     def test_swedish_install_help_covers_platforms_and_restart_boundary(self):
-        text = (ROOT / "docs/installation-sv.md").read_text().lower()
+        text = (ROOT / "docs/guides/installation-sv.md").read_text().lower()
         self.assertIn("## efter uppdatering", text)
         self.assertIn("ctrl+f5", text)
         self.assertIn("ctrl+shift+r", text)

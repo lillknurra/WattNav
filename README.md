@@ -38,7 +38,7 @@ prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
 WattNav dashboard cards and the theme-aware `wattnav:compass` icon. Create a new
 dashboard from Home Assistant's dashboard settings after the integration is
 loaded; existing dashboards and icons are left untouched. See the [dashboard
-guide](docs/dashboard-ev-planning-sv.md) for refresh behavior, manual assignment,
+guide](docs/guides/dashboard-ev-planning-sv.md) for refresh behavior, manual assignment,
 simulated goals, icon fallback, ownership, permissions and rollback.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
 
@@ -152,13 +152,13 @@ budget controls. Draft edits do not activate goals. Its Economic,
 Finish by and ASAP strategies define the local plan. Physical Easee actions are
 separate: they remain disabled until enabled in planner options and both direct
 actions are configured on each Easee entry. See the [control and limitations in
-EV planning and price setup](docs/ev-advisory-sv.md).
+EV planning and price setup](docs/guides/ev-advisory-sv.md).
 
-See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
+See [EV planning and price setup](docs/guides/ev-advisory-sv.md) for accepted sensor
 formats, the local plan view, reconfirmation rules and limitations. The
 Equalizer reports measured observations separately; no spare headroom or
 phase constraints are calculated from it. Existing protection remains in charge.
-See the [native EV dashboard guide](docs/dashboard-ev-planning-sv.md) for
+See the [native EV dashboard guide](docs/guides/dashboard-ev-planning-sv.md) for
 local entity mapping, strategy controls and dashboard generation.
 Download the planner diagnostic to compare accepted quarter prices, observed
 price revision times, coverage and anonymous per-goal simulated allocations.
@@ -198,8 +198,8 @@ Core logs. It includes a stage, HTTP status, redirect and target categories,
 callback cookie presence, and a redacted Identity route signature (known host,
 fixed-vocabulary path segments and recognized query-key presence; no values).
 
-See [Swedish installation instructions](docs/installation-sv.md) and
-[request API investigation](docs/vw-request-probe-sv.md).
+See [Swedish installation instructions](docs/guides/installation-sv.md) and
+[request API investigation](docs/reports/vw-request-probe-sv.md).
 
 ## Development
 
@@ -226,8 +226,13 @@ prompts themselves. No affiliation or endorsement is implied.
 
 ## Roadmap
 
-See [development plan](docs/energy-optimizer-development-plan.md):
+See [development plan](docs/plans/energy-optimizer-development-plan.md):
 Volkswagen telemetry (0.1.8) → Stellantis/Peugeot (0.1.9) → Easee and vehicle
 assignment (0.2.0) → advisory EV scheduling (0.3.0) → bounded opt-in Easee
-start/stop (0.4.0). Household recommendations remain read-only; wider
-household/electrical control remains out of scope.
+start/stop (0.4.0) → EV charging decisions informed by configured prices, PV,
+household load and Dyness SOC → separately scoped Dyness battery control →
+appliance-specific household control. Each later stage requires its own
+validated inputs, control scope and approval; see the plan for boundaries.
+
+See the [documentation index](docs/README.md) for guides, plans, reports and
+historical release notes.

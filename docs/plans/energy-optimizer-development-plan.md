@@ -3,9 +3,11 @@
 Approved development direction: an independent household-level Energy
 Optimizer within WattNav. Recommendations remain read-only; the separately
 approved 0.4.0 Easee feature is limited to opt-in start/stop calls through
-owner-configured HA actions. This document records durable design and the
-planned milestones, not live issue, PR or release status. Use GitHub issues and
-PRs for task scope/progress and [DEVELOPMENT.md](../DEVELOPMENT.md) for gates.
+owner-configured HA actions. The next product sequence is EV charging control,
+then separate Dyness battery control, then appliance-specific household
+control. This document records durable design and planned milestones, not live
+issue, PR or release status. Use GitHub issues and PRs for task scope/progress
+and [DEVELOPMENT.md](../../DEVELOPMENT.md) for gates.
 
 ## Architecture and boundaries
 
@@ -89,6 +91,46 @@ benchmarks separate from causal replay. Track import/export, cost, battery
 throughput, quality coverage, unresolved EV needs and violations. Do not
 extrapolate a single short period to a guaranteed annual saving.
 
+## Product roadmap: EV, battery, then appliances
+
+The implementation order is deliberately an EV-first vertical slice toward
+useful physical charging control. Each capability still gets its own approved
+Issue, validation and opt-in boundary; this roadmap is not authorization to
+change Home Assistant configuration or operate physical equipment.
+
+1. **EV charging control (next).** Build on the existing local planner and
+   bounded, owner-configured Easee start/stop actions. The plan should consider
+   configured electricity-price inputs, solar production, non-EV household
+   consumption and Dyness battery state of charge (SOC) when those inputs are
+   configured and their source semantics are validated. WattNav must not assume
+   sensor IDs or meanings from screenshots; a separate task must establish
+   mappings, units, timestamps and whether household load includes EV charging.
+   Dyness SOC is an input to EV decisions only in this stage: WattNav does not
+   command the battery. Keep the existing Easee and installation protections
+   authoritative, preserve owner-selected HA actions, and report observed
+   action outcomes separately from the requested state.
+2. **Dyness battery control.** In a later, separately scoped iteration, add
+   battery-specific scheduling/control using explicitly configured HA controls
+   and validated SOC, power, limits, operating modes and readback. This is a
+   distinct controllable resource, not an extension silently implied by using
+   SOC in EV planning. Existing battery/inverter protections and user/HA
+   ownership remain authoritative.
+3. **Appliance-specific household control.** Add individual integrations only
+   when each appliance's supported control and constraints are established.
+   Pool pumps, pool heat pumps, Nibe/heating and similar loads need separate
+   profiles for permitted schedules, comfort/process constraints, minimum
+   run/off times, priorities and feedback. Do not model them as interchangeable
+   generic switches or issue commands based only on price.
+
+For all stages, begin with configured Home Assistant entities/actions rather
+than adding vendor logins. Validate missing, stale, contradictory and failed
+feedback explicitly; do not convert uncertainty to zero or claim an action
+succeeded merely because a service call returned. Manual override, disable and
+recovery behavior belong in each implementation's acceptance criteria. The
+roadmap does not prescribe one global freshness cutoff: use each source's
+meaning and age in the relevant decision, while retaining last-known display
+behavior where already established.
+
 ## Vehicle and charging roadmap
 
 Release targets are planning milestones, not commitments or authorization to
@@ -105,6 +147,9 @@ implement the following step.
 | 0.3.4 | Packaged HA Custom Dashboard Strategy, registry-driven dashboard mapping, compact native views and sidebar options; no physical control |
 | 0.4.0 | Bounded opt-in Easee start/stop actions; household recommendations remain read-only |
 | 0.4.1 | Keep the latest valid, source-scoped Easee connection status visible without an age cutoff; retain current-evidence gates for physical actions |
+| Next EV iteration | Use configured prices, PV, household load and Dyness SOC as validated planning inputs to improve EV charging decisions; keep battery control out of scope |
+| Later Dyness iteration | Separately approved battery-specific control with explicit HA controls, validated limits and readback |
+| Later appliance iterations | Individually scoped control for each supported household appliance and its own constraints |
 
 Vehicle providers normalize SOC, charge limit, charging status, optional
 capacity and telemetry quality. Charge type, vehicle power/energy and estimated
@@ -144,8 +189,9 @@ Do not add control or wakeups.
 with semantic registry keys (easee_status, power, session_energy, pilot_mode,
 online) and per-charger source device checks. Require status and power;
 optional pilot corroborates connection, optional online gates telemetry.
-Use the HA observation time, never an assumed physical measurement; expire at
-10 minutes even when an old observation is still cached. Keep reported status,
+At the 0.2.0 design stage, the proposal expired observations at 10 minutes;
+that historical cutoff was later removed for displayed connection state in
+0.4.1. Keep reported status,
 actual AC power and session energy separate. Manual association is persisted
 local intent, not detection; multiple guest cars are independent, known cars
 are unique across chargers, missing/conflicting assignments are explicit.
@@ -153,10 +199,10 @@ No automatic identity, no charger controls, no Equalizer inputs or planning
 in this release; the next advisory milestone requires confirmed session
 association and source semantics before any schedule can rely on them.
 For the 0.3.11 exception for already confirmed plans with a configured pilot,
-see the [current planning guide](ev-advisory-sv.md#easee-anslutning-och-paus).
+see the [current planning guide](../guides/ev-advisory-sv.md#easee-anslutning-och-paus).
 Since 0.3.12 the dashboard can display that connection assessment for the
 matching assignment while actual power is unavailable. See the
-[dashboard guide](dashboard-ev-planning-sv.md#innehåll-och-uppdatering).
+[dashboard guide](../guides/dashboard-ev-planning-sv.md#innehåll-och-uppdatering).
 
 0.2.1 adds an independent Equalizer entry: active import and export power
 separate, per-phase current and phase-neutral voltage from explicit Easee
@@ -205,8 +251,9 @@ the official Nord Pool action and verify cost, budget and deadlines. Actual HA
 rendering and live price/goal verification remain pending. The report excludes
 local names, identifiers, actual SOC and meter telemetry; review simulated
 energy/departure information before sharing.
-Battery planner EO-2 and household Shadow Mode remain separate future tasks.
-No control or real electrical safety limits are established.
+At the 0.3.2 milestone, battery planner EO-2 and household Shadow Mode were
+recorded as separate future tasks. No control or real electrical safety limits
+were established by that release.
 
 0.3.3 added local-only dashboard controls over the existing EV planning model:
 one atomic assignment store and generation invalidation, explicitly confirmed
@@ -221,7 +268,8 @@ URL, icon and sidebar settings. Existing v0.3.3 dashboards remain untouched;
 user takeover produces a normal HA dashboard that is no longer strategy-updated.
 No HACS cards or physical controls are added. Actual HA runtime and visual
 rendering remain separate verification classes.
-EO-2 is still independent and must not begin automatically.
+The older EO-2 dependency sequence below was superseded by the EV-first
+roadmap above; it is retained here only as historical design context.
 
 VW timestamp investigation: the supplied continuous data dictionary defines
 unique UUIDs but not report groups linking each signal to a capture-time UUID.
@@ -236,18 +284,16 @@ distinctions in later planning decisions.
 
 | Task | Proposed branch | Risk | Acceptance / non-goals |
 | --- | --- | --- | --- |
-| EO-1: data model | `feature/energy-data-model` | Normal | Pure immutable models, unit/quality/price validation, synthetic tests and this plan; no runtime attachment |
-| EO-2: battery planner | `feature/energy-battery-planner` | Normal | Tariff, deterministic schedule and offline replay; exact small cases, energy/SOC/terminal constraints; no runtime control |
-| EO-3: home inputs | `feature/energy-home-inputs` | Normal | Read-only configurable HA sources, independent household entry/lifecycle, unchanged vehicle identities; no external commands |
-| EO-4: Shadow Mode | `feature/energy-shadow-mode` | Normal | Read-only HA recommendation, diagnostics, expiration/replanning, tests proving no commands, separately authorized runtime check |
-| EO-5: EV advisory | `feature/energy-ev-advisory` | Normal | Optional kWh/departure targets, multi-charger constraints, unmet need visible; no load control |
-| Future expanded control | Separate approved design | Critical | Do not expand beyond Issue #82's explicit HA actions without independent protection, sole control ownership, readback, rollback, safety review and separately authorized physical tests |
+| EV-1: configured energy inputs | `feature/ev-energy-inputs` | Normal | Map existing HA price, PV, non-EV household load and Dyness SOC sources with explicit units/meaning and source-time behavior; unknown semantics remain unavailable; no battery commands |
+| EV-2: energy-aware EV control | `feature/ev-energy-aware-control` | High | Use validated inputs in EV plan decisions and the existing owner-selected Easee HA start/stop path; expose requested vs observed result, handle action failure/disable/manual override; do not modify protections or other automations |
+| Dyness-1: battery-specific control | `feature/dyness-control` | High | Separately scoped charge/discharge behavior through configured HA controls with validated limits, state feedback and disable/recovery; no implied coupling to EV implementation |
+| Appliance-1+: per-appliance control | Separate `feature/<appliance>-control` branches | High | One appliance per bounded task, with supported controls, process/comfort constraints, timing limits, feedback and explicit user goals; no generic switch scheduler |
 
-EO-1 and EO-2 are independent of vehicle authentication. EO-3 touches shared
-entry/platform files and should be coordinated after vehicle changes. EO-4
-requires EO-2 and EO-3; EO-5 is optional for the first battery Shadow Mode.
-Work on one bounded approved issue/branch and review PR at a time; refresh
-main between tasks. Do not automatically start the next item.
+EO-1 data contracts and EV advisory are foundations, not a requirement to build
+a battery-only optimizer before EV control. EV-1 and EV-2 are the next planned
+sequence. Dyness-1 and appliance work follow only after the EV stage is reviewed
+and accepted. Work on one bounded approved issue/branch at a time, refresh main
+between tasks, and do not automatically start the next item.
 
 ## Verification and release
 
@@ -257,15 +303,15 @@ main between tasks. Do not automatically start the next item.
 - Use only synthetic, non-identifying fixtures in public Git. Real household
   telemetry, credentials, VINs, account IDs, raw exports, HARs, HA configuration
   and private analyses stay outside the repository. No personal defaults.
-- Shadow Mode recommendations propose only. The bounded Issue #82 Easee
-  controller is opt-in and disabled by default; it delegates to selected HA
-  actions and adds no protections, current limits, vendor API, or control of
-  other equipment/automations. Expanded household/electrical control still
-  requires explicit design, safety review, validated telemetry, fail-safe
-  behavior, manual override and separately authorized physical validation.
+- The bounded Easee controller is opt-in and delegates to selected HA actions;
+  it adds no protections, current limits, vendor API, or control of other
+  equipment/automations. Each roadmap stage must specify its own validated
+  inputs, failure behavior, manual override and action feedback. Keep existing
+  charger, inverter and installation protection authoritative; do not make
+  changes to them as a side effect of WattNav control.
 - The bounded Easee start/stop action release is experimental `0.4.0`;
-  household Shadow Mode remains a separate future milestone subject to
-  coordination with vehicle releases and owner approval. Do not change release
+  energy-aware EV control is the next planned product stage, followed by
+  separate Dyness and appliance-specific work. Do not change release
   identity for ordinary development commits. Merge, release, install, deploy
   and real-device operation require separate owner approval.
 - Track current work and evidence in issues/PRs. No parallel SCRATCHPAD or
