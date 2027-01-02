@@ -329,12 +329,12 @@ inte slutligt ägargodkända bilder:
 
 | Bredd | Ljust | Mörkt |
 |---:|---|---|
-| 390 px | [bild](./images/wattnav-v0.3.6/390-light.png) | [bild](./images/wattnav-v0.3.6/390-dark.png) |
-| 768 px | [bild](./images/wattnav-v0.3.6/768-light.png) | [bild](./images/wattnav-v0.3.6/768-dark.png) |
-| 1280 px | [bild](./images/wattnav-v0.3.6/1280-light.png) | [bild](./images/wattnav-v0.3.6/1280-dark.png) |
-| 1920 px | [bild](./images/wattnav-v0.3.6/1920-light.png) | [bild](./images/wattnav-v0.3.6/1920-dark.png) |
+| 390 px | [bild](../images/wattnav-v0.3.6/390-light.png) | [bild](../images/wattnav-v0.3.6/390-dark.png) |
+| 768 px | [bild](../images/wattnav-v0.3.6/768-light.png) | [bild](../images/wattnav-v0.3.6/768-dark.png) |
+| 1280 px | [bild](../images/wattnav-v0.3.6/1280-light.png) | [bild](../images/wattnav-v0.3.6/1280-dark.png) |
+| 1920 px | [bild](../images/wattnav-v0.3.6/1920-light.png) | [bild](../images/wattnav-v0.3.6/1920-dark.png) |
 
-Den bredare tillståndsbilden finns [här](./images/wattnav-v0.3.6/states-1280-light.png), och den fullbredda mobila deadlinekontrollen [här](./images/wattnav-v0.3.6/charger-deadline-390.png). Bilderna är syntetiska browser-fixtures och bevisar inte placeringen i Home Assistants Sections-vy. För att avsiktligt uppdatera referenser: installera låsta beroenden
+Den bredare tillståndsbilden finns [här](../images/wattnav-v0.3.6/states-1280-light.png), och den fullbredda mobila deadlinekontrollen [här](../images/wattnav-v0.3.6/charger-deadline-390.png). Bilderna är syntetiska browser-fixtures och bevisar inte placeringen i Home Assistants Sections-vy. För att avsiktligt uppdatera referenser: installera låsta beroenden
 med `npm ci`, kör `npm run test:frontend -- --update-snapshots`, granska alla
 ändrade PNG visuellt och inkludera dem i PR-granskningen. CI uppdaterar aldrig
 referensbilder automatiskt.

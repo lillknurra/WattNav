@@ -293,7 +293,7 @@ class DashboardStrategyTests(unittest.TestCase):
         manifest = __import__("json").loads((integration / "manifest.json").read_text())
         self.assertEqual(manifest["version"], "0.4.1")
         changelog = (ROOT / "CHANGELOG.md").read_text()
-        release_notes = (ROOT / "docs/release-notes-v0.4.1.md").read_text()
+        release_notes = (ROOT / "docs/releases/release-notes-v0.4.1.md").read_text()
         self.assertIn("## 0.4.1 - 2027-01-02 (experimental prerelease)", changelog)
         self.assertIn("# WattNav 0.4.1 (experimental prerelease)", release_notes)
         self.assertTrue({"frontend", "http"}.issubset(manifest["dependencies"]))

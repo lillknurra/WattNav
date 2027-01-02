@@ -219,7 +219,7 @@ Upstream blob-id:n:
 ## Verifiering
 
 Kör lokalt i källpaketet: `python3 -m unittest discover -s tests -v`
-(Python 3.12 och aiohttp krävs för transporttesterna).
+(Python 3.14 och aiohttp krävs för transporttesterna).
 Syntetiska fixtures och mockad klient, inga riktiga fordonsuppgifter.
 Kompilering av Python-kod och JSON-validering har utförts.
 Ingen faktisk Volkswagen-inloggning eller HA-runtime-verifiering i utvecklingsmiljön.
@@ -262,7 +262,7 @@ Dela aldrig config entries, rå HAR, inloggningsadresser, cookies eller autentis
 Testa autentiseringen innan någon databegäran skapas eller ändras.
 Vid behov återställ en HA-backup från före testet eller installera föregående
 godkända version 0.1.5 om det är lämpligt för installationen.
-Se `docs/vw-request-probe-sv.md` för undersökning av själva skapandeförfrågan.
+Se [`docs/reports/vw-request-probe-sv.md`](../reports/vw-request-probe-sv.md) för undersökning av själva skapandeförfrågan.
 
 
 ## Peugeot / Stellantis (0.1.9)

@@ -202,7 +202,7 @@ Never deploy automatically on ordinary branch pushes.
 
 ### Local checks
 
-Use a local virtual environment with Python 3.12 (the CI version) and install
+Use a local virtual environment with Python 3.14 (the CI version) and install
 `aiohttp` if needed. Run from the repository root:
 
 ```bash
