@@ -185,10 +185,6 @@ class ChargerControlSensor(ChargerEntity, SensorEntity):
             self.coordinator.entry.entry_id, {})
         return {key: state.get(key) for key in ("desired", "observed", "requested_at")}
 
-    @property
-    def available(self):
-        return True
-
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         from ...energy.easee_control import CONTROL_STATE_ENTITIES

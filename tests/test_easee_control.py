@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 ROOT = Path(__file__).resolve().parents[1] / "custom_components/wattnav"
 package = types.ModuleType("offline_wattnav_easee_control")
@@ -138,6 +138,53 @@ class EaseeControlTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(sys.modules, HA_MODULES):
             await controller._async_apply("charger-1", True, self.now)
         self.assertEqual(hass.services.async_call.await_count, 1)
+
+    async def test_plan_quarters_dispatch_the_matching_start_and_stop_actions(self):
+        class FrozenDateTime(datetime):
+            current = None
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls.current
+
+        start = self.now.replace(minute=(self.now.minute // 15) * 15,
+                                 second=0, microsecond=0)
+        start_slot = start + timedelta(minutes=15)
+        stop_slot = start + timedelta(minutes=30)
+        FrozenDateTime.current = start
+        charger = self.charger(self.snapshot(seen=start_slot))
+        hass = self.make_hass(charger)
+        plan_entry = types.SimpleNamespace(options={control.CONTROL_ENABLED: True})
+        hass.config_entries.async_entries = lambda _domain: [charger] if _domain == "wattnav" else []
+        controller = control.EaseePlanController(hass, plan_entry)
+        plan = types.SimpleNamespace(
+            checked_at=start,
+            details=({"charger_id": "charger-1", "alias": "EV 1"},),
+            result=types.SimpleNamespace(
+                usable_price_slots=2,
+                allocations=(types.SimpleNamespace(alias="EV 1", start=start_slot),)),
+            prices=types.SimpleNamespace(slots=(
+                types.SimpleNamespace(start=start_slot, interval=object()),
+                types.SimpleNamespace(start=stop_slot, interval=object()),
+            )),
+        )
+
+        with patch.object(control, "datetime", FrozenDateTime), patch.dict(sys.modules, HA_MODULES):
+            await controller.async_set_plan(plan)
+            self.assertTrue(controller.schedule[start_slot]["charger-1"])
+            self.assertFalse(controller.schedule[stop_slot]["charger-1"])
+
+            FrozenDateTime.current = start_slot
+            await controller.async_dispatch_slot(start_slot)
+            FrozenDateTime.current = stop_slot
+            charger.runtime_data.data = self.snapshot("charging", 2, seen=stop_slot)
+            await controller.async_dispatch_slot(stop_slot)
+            await controller.close()
+
+        self.assertEqual(hass.services.async_call.await_args_list, [
+            call("easee", "start_charging", {"entity_id": "switch.charger"}, blocking=True),
+            call("easee", "stop_charging", {"entity_id": "switch.charger"}, blocking=True),
+        ])
 
     async def test_disabled_missing_action_or_unknown_feedback_never_calls_service(self):
         for enabled, actions, snapshot in (
