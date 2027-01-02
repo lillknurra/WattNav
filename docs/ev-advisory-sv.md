@@ -1,6 +1,6 @@
-# Laddplan och valfri Easee-styrning (0.4.0, experimentell)
+# Laddplan och valfri Easee-styrning (0.4.1, experimentell)
 
-WattNavs laddplan är en lokal simulering. I 0.4.0 kan ägaren separat aktivera
+WattNavs laddplan är en lokal simulering. I 0.4.1 kan ägaren separat aktivera
 automatisk uppföljning av planen med två uttryckligen valda Home Assistant-
 åtgärder per Easee-laddbox. Styrning är avstängd som standard. Easees och
 anläggningens befintliga skydd fortsätter vara auktoritativa; WattNav ändrar
@@ -38,7 +38,7 @@ antagna maxeffekt. Ingen uppskattad totalenergi, batterikapacitet, SOC eller
 färdigtid skapas. Ekonomiska och deadline-bundna gästplaner kräver fortfarande
 att ägaren anger återstående energi eller tid.
 
-## Valfri, opt-in start/stopp för Easee (v0.4.0)
+## Valfri, opt-in start/stopp för Easee (v0.4.1)
 
 1. På varje WattNav Easee-post: öppna **Konfigurera → Easee-åtgärder** och välj
    en befintlig startåtgärd och en stoppåtgärd. Varje val måste vara exakt ett
@@ -208,18 +208,21 @@ att nollställa dem efter tio minuter. Datakvaliteten och HA-observationstiden
 finns i Diagnostik. Online-status redovisas separat och döljer inte ett senast
 känt mätvärde. Faktisk total
 laddeffekt summerar senaste giltiga effektvärde från varje laddbox och markeras
-som senast känd om minst ett värde är gammalt. Om aktuell anslutning är okänd
-kan **Anslutning** visa en separat historisk etikett när gammal status och
-Pilot-data ger en entydig senast känd anslutning. Den etiketten är inte en
-aktuell anslutningsbekräftelse. När en anslutning har bekräftats under den
-aktuella HA-körningen behåller WattNav just klassificeringen (inkopplad eller
-frånkopplad) som historik även om samma Easee-källor blir äldre än tio minuter
-eller tillfälligt rapporterar `unknown`/`unavailable`. Det gör inte de gamla
-värdena till aktuell mätdata och påverkar inte planens aktuella
-anslutningsbedömning. Historiken finns bara i minnet, återställs till okänd vid
-HA-omstart och rensas om de konfigurerade källentiteterna ändras, saknas eller
-inte längre matchar laddboxen. En ny aktuell frånkopplingsrapport ersätter
-omedelbart en tidigare inkopplad klassificering.
+som senast känd om minst ett värde är gammalt. På standardkortet visas senaste
+giltiga, källkopplade anslutningsklassning utan tidsgräns: att en observation
+passerar tio minuter eller blir gammal ändrar inte i sig **Inkopplad** eller
+**Urkopplad** till **Okänd**. En nyare giltig status ersätter klassningen
+direkt. Om underlaget blir gammalt eller tillfälligt otillgängligt behåller
+kortet den senaste säkra klassningen; vid kallstart kan en gammal men giltig
+HA-status användas för samma visningsändamål. Diagnostik visar fortfarande
+ursprunglig observationstid och aktuell källorsak och kan därför visa att
+underlaget är gammalt/otillgängligt medan kortet behåller anslutningsstatusen.
+Om ingen giltig klassning finns, eller källan saknas/felmatchas/är ogiltig
+utan säkert kopplad historik, visas **Okänd**. Den visade klassningen är inte
+färsk återkoppling och kan inte godkänna, trigga eller bekräfta ett
+Easee-start-/stoppanrop. Historik hålls endast i runtime-minnet och återställs
+vid omstart om HA-källorna då inte innehåller en giltig senast rapporterad
+klassning.
 
 På Diagnostik-vyn finns **Anslutningsdiagnostik** per Easee-laddbox. Den visar
 aktuell bedömning, vilka konfigurerade källfält som saknas, är otillgängliga,

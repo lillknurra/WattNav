@@ -152,6 +152,44 @@ class ConnectionEntityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(sensor.native_value)
         self.assertFalse(sensor.available)
 
+    async def test_plugged_sensor_keeps_source_scoped_last_known_status_without_age_limit(self):
+        hass = types.SimpleNamespace(
+            data={},
+            assignment_store=types.SimpleNamespace(
+                assignment=lambda _charger: types.SimpleNamespace(vehicle_id="guest", generation=2)),
+            config_entries=types.SimpleNamespace(async_entries=lambda _domain: []),
+        )
+        entry = types.SimpleNamespace(entry_id="charger-a", unique_id="charger-a",
+                                      data={"nickname": "Synthetic"})
+        aged_snapshot = types.SimpleNamespace(
+            pilot_required=True,
+            confirmed_disconnected=lambda now=None: False,
+            signal=lambda key, now=None: None,
+            value=lambda key, now=None: None,
+        )
+        coordinator = types.SimpleNamespace(
+            entry=entry, data=aged_snapshot, hass=hass,
+            last_known_connection={"state": "connected", "source_entities": {
+                "status": "sensor.status", "pilot": "sensor.pilot"}},
+        )
+        sensor = load_module(hass).ChargerSignal(coordinator, "plugged")
+        self.assertTrue(sensor.is_on)
+
+        # A newer explicit disconnect still overrides the retained display value.
+        disconnected_snapshot = types.SimpleNamespace(
+            pilot_required=True,
+            confirmed_disconnected=lambda now=None: True,
+            signal=lambda key, now=None: False if key == "plugged" else None,
+            value=lambda key, now=None: "disconnected" if key == "status" else None,
+        )
+        coordinator.data = disconnected_snapshot
+        self.assertFalse(sensor.is_on)
+
+        # No retained observation on cold start remains unknown.
+        coordinator.data = aged_snapshot
+        coordinator.last_known_connection = {"state": "unknown"}
+        self.assertIsNone(sensor.is_on)
+
     async def test_plan_only_update_publishes_connection_and_expired_goal_publishes_unknown(self):
         assignment = types.SimpleNamespace(vehicle_id="vehicle-a", generation=3)
         hass = types.SimpleNamespace(data={}, assignment_store=types.SimpleNamespace(

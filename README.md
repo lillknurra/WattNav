@@ -31,7 +31,7 @@ the link above. A GitHub connection in Marketplace is required for custom source
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
 release tag explicitly, not a commit SHA. For this experimental update, select
-tag 0.4.0 once it is available in Marketplace. If already installed from
+tag 0.4.1 once it is available in Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
 prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
@@ -111,9 +111,11 @@ reads HA's cache every 30 seconds. For a local simulation it may use the latest
 valid reported status, power, session energy or SOC even when the observation is
 old; values retain their original timestamp and are labeled as last reported.
 Age does not turn a missing, invalid or never-observed value into a value.
-The 10-minute threshold is only for presenting current live evidence: stale
-values do not prove current connection, charging or actual power. HA report
-time is not the physical measurement time. Status and power remain distinct:
+The 10-minute threshold is only for presenting current live evidence used by
+physical-action checks: stale values do not prove current connection, charging
+or actual power. The charger card still shows the latest valid, source-scoped
+connection classification regardless of age; Diagnostics exposes its age and
+source reason. HA report time is not the physical measurement time. Status and power remain distinct:
 reported charging is not proof of energy flow, and session energy is not a lifetime meter. If a selected entity is
 renamed or removed, use Configure → Change source entities to update it. No commands, new
 Easee login, load balancing changes or automatic vehicle identification.

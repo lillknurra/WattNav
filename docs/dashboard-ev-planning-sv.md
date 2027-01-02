@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.4.0, experimentell prerelease)
+# WattNav-dashboard (v0.4.1, experimentell prerelease)
 
-WattNav 0.4.0 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.4.1 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -296,7 +296,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång från v0.4.0: slå först av **Automatisk Easee-styrning** enligt
+- För återgång från v0.4.1: slå först av **Automatisk Easee-styrning** enligt
   [styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v040),
   välj sedan föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`

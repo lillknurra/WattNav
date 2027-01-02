@@ -127,7 +127,8 @@ class EaseeCoordinator(DataUpdateCoordinator):
             key: sources[key] for key in ("status", "pilot", "online") if sources.get(key)
         }
         self.last_known_connection = retain_last_known_connection(
-            getattr(self, "last_known_connection", None), diagnosis)
+            getattr(self, "last_known_connection", None), diagnosis,
+            candidate=snapshot.last_known_connection(snapshot.checked_at))
         diagnosis["last_known_connection"] = self.last_known_connection["state"]
         diagnosis["last_known_connection_observed_at"] = self.last_known_connection["observed_at"]
         prior_diagnosis = getattr(self, "connection_diagnosis", None)

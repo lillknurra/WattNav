@@ -331,6 +331,14 @@ def connection_diagnosis(snapshot, now=None):
                 "charger_status": status, "source_reasons": reasons,
                 "source_observed_at": observed_at}
 
+    # A current offline signal is newer evidence about the source's availability
+    # and must not be hidden by old status/pilot data that otherwise forms a
+    # retained display candidate.
+    if status == "offline" or (snapshot.online_required and snapshot.value("online", now) is False):
+        return {"state": "unknown", "reason": "charger_offline",
+                "charger_status": status, "source_reasons": reasons,
+                "source_observed_at": observed_at}
+
     precedence = (
         "source_mismatch", "source_missing", "source_unavailable",
         "unknown", "unavailable", "invalid_timestamp", "invalid_value_or_unit", "stale",
@@ -344,9 +352,7 @@ def connection_diagnosis(snapshot, now=None):
                 "charger_status": status, "source_reasons": reasons,
                 "source_observed_at": observed_at}
 
-    if status == "offline" or (snapshot.online_required and snapshot.value("online", now) is False):
-        state, reason = "unknown", "charger_offline"
-    elif connection_assessment(snapshot, now, allow_status_only=True) == "connected":
+    if connection_assessment(snapshot, now, allow_status_only=True) == "connected":
         state = "connected"
         reason = "charger_waiting" if status in WAITING_STATUSES else "connection_confirmed"
     else:
@@ -355,7 +361,7 @@ def connection_diagnosis(snapshot, now=None):
             "source_reasons": reasons, "source_observed_at": observed_at}
 
 
-def retain_last_known_connection(previous, current):
+def retain_last_known_connection(previous, current, *, candidate=None):
     """Retain only a previously confirmed connection classification in memory.
 
     This is presentation history, not live evidence. It is scoped to the exact
@@ -373,6 +379,18 @@ def retain_last_known_connection(previous, current):
     if confirmed:
         return {
             "state": current["state"],
+            "observed_at": current.get("source_observed_at", {}),
+            "source_entities": source_entities,
+        }
+
+    # A coordinator can start after a valid status/pilot report has already
+    # aged out. Retain the coherent last-known classification for display from
+    # that initial snapshot too; age alone must not erase a known connection.
+    # This is presentation history, not fresh evidence for physical control.
+    if (previous is None and current.get("reason") == "stale"
+            and candidate in {"connected", "disconnected"}):
+        return {
+            "state": candidate,
             "observed_at": current.get("source_observed_at", {}),
             "source_entities": source_entities,
         }
