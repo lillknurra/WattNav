@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.32 - 2027-01-02 (experimental prerelease)
+
+- Issue #86: add prominent English and Swedish guidance for hard-reloading
+  Home Assistant's frontend after an update, including Windows and Mac
+  shortcuts, Safari cache steps, and when a Home Assistant restart is needed.
+- Refresh packaged dashboard cache-busting versions and diagnostics metadata.
+- No live Home Assistant installation or physical-device validation is claimed.
+
 ## 0.3.31 - 2027-01-01 (experimental prerelease)
 
 - Issue #85: add runtime-only Easee connection diagnostics with the current

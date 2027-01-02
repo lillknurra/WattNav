@@ -26,7 +26,7 @@ the link above. A GitHub connection in Marketplace is required for custom source
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
 release tag explicitly, not a commit SHA. For this experimental update, select
-tag 0.3.31 once it is available in Marketplace. If already installed from
+tag 0.3.32 once it is available in Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
 prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
@@ -36,6 +36,20 @@ loaded; existing dashboards and icons are left untouched. See the [dashboard
 guide](docs/dashboard-ev-planning-sv.md) for refresh behavior, manual assignment,
 simulated goals, icon fallback, ownership, permissions and rollback.
 Restart Home Assistant, then add WattNav from Settings → Devices & services.
+
+### After updating
+
+If the dashboard still shows old text or behavior after an update, first hard-
+reload the Home Assistant page to bypass cached frontend files. On Windows,
+try **Ctrl+F5** or **Ctrl+Shift+R** (the exact shortcut depends on the browser).
+On macOS in Chrome or Edge, press **⌘+Shift+R**. In Safari, enable **Show
+features for web developers** under **Safari → Settings → Advanced** if needed,
+then choose **Develop → Empty Caches** and reload with **⌘+R**. A hard reload
+refreshes browser frontend files; it does not change Home Assistant
+configuration or WattNav data. It is not a substitute for restarting Home
+Assistant after an integration update that changes Python/backend code. If HA
+has not loaded the updated integration, or logs show a setup error, restart HA
+normally and check the logs.
 
 WattNav is not listed in the official Marketplace catalog yet.
 For manual installation, copy only `custom_components/wattnav` to
@@ -117,8 +131,9 @@ is calculated. HA report age is not physical measurement age.
 without deleting the entry. Only the same original device is accepted.
 Clear optional fields to hide their sensors; existing entity IDs, manual
 assignments and user-disabled entities are retained. The change reloads this
-entry only. After an integration upgrade, restart HA and hard-refresh your
-browser if dialog labels show internal keys (HA frontend caches translations).
+entry only. For old dashboard content after updating, follow the [hard-reload
+instructions](#after-updating); restart HA only when the updated integration
+backend must be loaded or HA reports a setup error.
 
 ### Simulated EV charging plan
 

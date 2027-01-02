@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.31, experimentell prerelease)
+# WattNav-dashboard (v0.3.32, experimentell prerelease)
 
-WattNav 0.3.31 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.3.32 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -276,7 +276,9 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   planen. Se [planens attribut](ev-advisory-sv.md#läs-planen).
 
 - Om WattNav inte visas bland Community dashboards: kontrollera att minst en
-  WattNav-post är laddad, starta om HA och gör en hård omladdning av webbläsaren.
+  WattNav-post är laddad. Följ annars instruktionen [Efter uppdatering i
+  installationsguiden](installation-sv.md#efter-uppdatering); starta om HA om
+  den nya integrationsversionen inte har laddats.
 - En laddbox visas så länge minst en entitet som hör till dess laddade
   WattNav-konfigurationspost är läsbar. Saknade kontroller utelämnas; kontrollera
   att posten är laddad och att relevanta entiteter är aktiva. Namnändrade
@@ -289,7 +291,7 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.31: välj föregående godkända WattNav-version via
+- För återgång efter v0.3.32: välj föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.
