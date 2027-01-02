@@ -34,7 +34,7 @@ class FlowTranslationsTests(unittest.TestCase):
                     self.assertIn(f"invalid_{provider}_sources", data["config"]["error"])
                     self.assertIn(f"invalid_{provider}_sources", data["options"]["error"])
             self.assertEqual(set(data["options"]["step"]["init"]["menu_options"]),
-                             {"assignment", "easee_sources"})
+                             {"assignment", "easee_sources", "easee_control_actions"})
             self.assertTrue(data["options"]["step"]["assignment"]["data"]["assignment"])
 
 
@@ -51,7 +51,7 @@ class FlowTranslationsTests(unittest.TestCase):
                     self.assertTrue(form["data_description"][key])
                     self.assertNotEqual(form["data"][key], key)
             self.assertEqual(set(steps["planner_menu"]["menu_options"]),
-                             {"planner_settings", "planner_select", "planner_remove"})
+                             {"planner_settings", "planner_control", "planner_select", "planner_remove"})
             self.assertTrue(data["options"]["step"]["assignment"]["description"])
             self.assertTrue(data["options"]["error"]["invalid_assignment"])
             common = {"max_kw","departure","required","confirm"}

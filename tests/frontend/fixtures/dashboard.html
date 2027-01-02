@@ -12,7 +12,7 @@
     [data-theme="dark"]{color-scheme:dark;--primary-text-color:#e8f0ed;--secondary-text-color:#b4c2bd;--primary-color:#56c5d0;--success-color:#67d39b;--warning-color:#f0c75e;--error-color:#ff7f87;--divider-color:#465650;--card-background-color:#1d2824;--ha-card-background:#1d2824;--secondary-background-color:#293630;--primary-background-color:#121916;--text-primary-color:#10201c}
     *{box-sizing:border-box}body{margin:0;background:var(--primary-background-color,#f3f6f4);color:var(--primary-text-color)}header.page{padding:18px 20px;max-width:1840px;margin:auto}h1{font-size:1.35rem;margin:0}.overview{max-width:1800px;margin:0 auto 16px;padding:0 16px}.charger-grid{max-width:1800px;margin:auto;padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.secondary{max-width:1800px;margin:18px auto;padding:0 16px;display:grid;grid-template-columns:1fr;gap:14px}.icon-checks{display:flex;align-items:center;gap:12px;padding:8px 0}.icon-checks svg{color:var(--primary-color)}@media(max-width:1023px){.charger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.charger-grid{grid-template-columns:minmax(0,1fr);padding:0 10px}.overview,.secondary{padding:0 10px}header.page{padding:14px 12px}}
   </style>
-  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.3.32"></script>
+  <script type="module" src="/custom_components/wattnav/www/dashboard-strategy.js?v=0.4.0"></script>
 </head>
 <body data-theme="light">
   <header class="page"><h1>WattNav</h1><p>Visual regression fixture · synthetic Home Assistant state</p><div id="icons" class="icon-checks" aria-label="WattNav compass icon sizes"></div></header>
@@ -72,7 +72,7 @@
       const suffix = `garage_${String.fromCharCode(97 + index)}`;
       const fields = {
         assignment: id("select", `${suffix}_assignment`), assignment_status: id("sensor", `${suffix}_assignment_status`),
-        charger_status: id("sensor", `${suffix}_status`), charger_power: id("sensor", `${suffix}_power`),
+        charger_status: id("sensor", `${suffix}_status`), control_state: id("sensor", `${suffix}_control_state`), charger_power: id("sensor", `${suffix}_power`),
         pilot: id("sensor", `${suffix}_pilot`), online: id("binary_sensor", `${suffix}_online`),
         connected: id("binary_sensor", `${suffix}_plugged`), assigned_soc: id("sensor", `${suffix}_soc`),
         target: id("number", `${suffix}_target`), strategy: id("select", `${suffix}_strategy`),
@@ -88,6 +88,7 @@
         wattnav_assignment_generation: 1 });
       add(fields.assignment_status, charger.assignment_status);
       add(fields.charger_status, charger.status);
+      add(fields.control_state, "disabled", { desired: null, observed: "unknown" });
       add(fields.charger_power, charger.power, { unit_of_measurement: "kW" });
       add(fields.pilot, "b");
       add(fields.online, "on");

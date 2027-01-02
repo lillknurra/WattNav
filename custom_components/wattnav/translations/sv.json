@@ -292,6 +292,18 @@
           "unknown": "Anslutning okänd"
         }
       },
+      "easee_control_state": {
+        "name": "Automatisk laddstyrning",
+        "state": {
+          "disabled": "Avstängd", "not_configured": "Åtgärder saknas",
+          "waiting_for_plan": "Väntar på planerat intervall", "request_sent": "Laddkommando skickat",
+          "start_observed": "Laddning observerad", "stop_observed": "Stopp observerat",
+          "feedback_unknown": "Återkoppling okänd", "feedback_unconfirmed": "Ej bekräftad",
+          "feedback_mismatch": "Återkopplingen stämmer inte", "charger_disconnected": "Laddboxen är frånkopplad",
+          "command_failed": "Kommando misslyckades", "action_invalid": "Åtgärd ogiltig",
+          "action_missing": "Åtgärd saknas", "target_unavailable": "Laddbox otillgänglig"
+        }
+      },
       "easee_equalizer_limit_a": {
         "name": "Rapporterad Equalizer-gräns för laddbox"
       },
@@ -426,7 +438,8 @@
         "title": "Konfigurera laddbox",
         "menu_options": {
           "assignment": "Tilldela bil",
-          "easee_sources": "Ändra källentiteter"
+          "easee_sources": "Ändra källentiteter",
+          "easee_control_actions": "Välj start-/stoppåtgärder"
         }
       },
       "assignment": {
@@ -446,6 +459,15 @@
           "pilot": "Pilotläge",
           "online": "Online",
           "equalizer_limit_a": "Rapporterad Equalizer-gräns (A, endast huvudladdbox)"
+        }
+      },
+      "easee_control_actions": {
+        "title": "Easee start och stopp",
+        "description": "Välj en direkt Home Assistant-åtgärd för start och en för stopp. Varje åtgärd måste anropa exakt en tjänst för en entitet på samma Easee-laddbox. Script, mallar, flera mål och skyddsinställningar stöds inte.",
+        "data": {"start": "Starta laddning", "stop": "Stoppa laddning"},
+        "data_description": {
+          "start": "Ett direkt serviceanrop till en entitet på denna laddbox.",
+          "stop": "Ett direkt serviceanrop till en entitet på denna laddbox."
         }
       },
       "stellantis_sources": {
@@ -492,10 +514,16 @@
         "title": "Laddplan",
         "menu_options": {
           "planner_settings": "Priskälla och effektbudget",
+          "planner_control": "Automatisk Easee-styrning",
           "planner_select": "Ange eller bekräfta laddmål",
           "planner_remove": "Ta bort laddmål"
         },
-        "description": "Ange eller bekräfta laddmål för tilldelade, anslutna laddboxar. Befintliga inställningar bevaras. Endast simulering."
+        "description": "Ange eller bekräfta laddmål för tilldelade, anslutna laddboxar. Styrning är avstängd tills den aktiveras separat."
+      },
+      "planner_control": {
+        "title": "Automatisk Easee-styrning",
+        "description": "Avstängd som standard. När den är aktiverad följer WattNav planerade laddintervall och anropar endast de direkta Easee-åtgärder som valts för respektive laddbox. Avstängning skickar inga fler kommandon och ändrar inte Easee eller andra HA-automationer.",
+        "data": {"easee_control_enabled": "Tillåt WattNav att starta och stoppa laddning automatiskt"}
       },
       "planner_select": {
         "title": "Välj laddbox",
@@ -512,7 +540,7 @@
       },
       "planner_known": {
         "title": "Laddmål för känd bil",
-        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Ingen styrning.",
+        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Automatisk styrning kräver separat opt-in.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
           "departure": "Avresa, lokal tid (valfritt)",
@@ -526,7 +554,7 @@
       },
       "planner_guest": {
         "title": "Laddmål för okänd bil",
-        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Ingen styrning.",
+        "description": "Bekräfta tilldelad bil och planeringsuppgifter; senast rapporterade giltiga värden kan användas oavsett ålder men visas inte som aktuella. Ett obligatoriskt mål kräver avresetid. Manuellt uppskattade behov måste bekräftas på nytt efter 45 minuter. Målets bekräftelse gäller högst 48 timmar. Automatisk styrning kräver separat opt-in.",
         "data": {
           "max_kw": "Antagen maximal AC-laddeffekt (kW)",
           "departure": "Avresa, lokal tid (valfritt)",

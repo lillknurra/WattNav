@@ -1,7 +1,9 @@
 # Energy Optimizer development plan
 
-Approved development direction: an independent household-level, **read-only**
-Energy Optimizer within WattNav. This document records durable design and the
+Approved development direction: an independent household-level Energy
+Optimizer within WattNav. Recommendations remain read-only; the separately
+approved 0.4.0 Easee feature is limited to opt-in start/stop calls through
+owner-configured HA actions. This document records durable design and the
 planned milestones, not live issue, PR or release status. Use GitHub issues and
 PRs for task scope/progress and [DEVELOPMENT.md](../DEVELOPMENT.md) for gates.
 
@@ -101,7 +103,7 @@ implement the following step.
 | 0.3.0 | Advisory EV scheduling with departure times, charge targets, price inputs and simulated scheduling |
 | 0.3.3 | Generic native dashboard and local EV planning controls; three strategies and safer assignment swaps; no physical control |
 | 0.3.4 | Packaged HA Custom Dashboard Strategy, registry-driven dashboard mapping, compact native views and sidebar options; no physical control |
-| 0.4.0 | Household coordination with Solis/Dyness, household load, and read-only energy recommendations |
+| 0.4.0 | Bounded opt-in Easee start/stop actions; household recommendations remain read-only |
 
 Vehicle providers normalize SOC, charge limit, charging status, optional
 capacity and telemetry quality. Charge type, vehicle power/energy and estimated
@@ -238,7 +240,7 @@ distinctions in later planning decisions.
 | EO-3: home inputs | `feature/energy-home-inputs` | Normal | Read-only configurable HA sources, independent household entry/lifecycle, unchanged vehicle identities; no external commands |
 | EO-4: Shadow Mode | `feature/energy-shadow-mode` | Normal | Read-only HA recommendation, diagnostics, expiration/replanning, tests proving no commands, separately authorized runtime check |
 | EO-5: EV advisory | `feature/energy-ev-advisory` | Normal | Optional kWh/departure targets, multi-charger constraints, unmet need visible; no load control |
-| Future active control | Separate approved design | Critical | Independent protection, sole control ownership, readback, rollback, safety review and separately authorized physical tests |
+| Future expanded control | Separate approved design | Critical | Do not expand beyond Issue #82's explicit HA actions without independent protection, sole control ownership, readback, rollback, safety review and separately authorized physical tests |
 
 EO-1 and EO-2 are independent of vehicle authentication. EO-3 touches shared
 entry/platform files and should be coordinated after vehicle changes. EO-4
@@ -254,14 +256,17 @@ main between tasks. Do not automatically start the next item.
 - Use only synthetic, non-identifying fixtures in public Git. Real household
   telemetry, credentials, VINs, account IDs, raw exports, HARs, HA configuration
   and private analyses stay outside the repository. No personal defaults.
-- Shadow Mode proposes only. Existing charger/battery protection remains
-  authoritative. Future active control requires explicit design, safety review,
-  fast and verified local telemetry, BMS/installation limits, fail-safe
+- Shadow Mode recommendations propose only. The bounded Issue #82 Easee
+  controller is opt-in and disabled by default; it delegates to selected HA
+  actions and adds no protections, current limits, vendor API, or control of
+  other equipment/automations. Expanded household/electrical control still
+  requires explicit design, safety review, validated telemetry, fail-safe
   behavior, manual override and separately authorized physical validation.
-- Target household Shadow Mode milestone is experimental `0.4.0`, subject
-  to coordination with vehicle releases and owner approval. Do not change
-  release identity for ordinary development commits. Merge, release, install,
-  deploy and real-device operation require separate owner approval.
+- The bounded Easee start/stop action release is experimental `0.4.0`;
+  household Shadow Mode remains a separate future milestone subject to
+  coordination with vehicle releases and owner approval. Do not change release
+  identity for ordinary development commits. Merge, release, install, deploy
+  and real-device operation require separate owner approval.
 - Track current work and evidence in issues/PRs. No parallel SCRATCHPAD or
   handoff status file is required.
 

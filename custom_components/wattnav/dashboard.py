@@ -27,6 +27,7 @@ _CHARGER_SUFFIXES = {
     # The assignment sensor exposes the stable manual/guest/unknown state.
     "assignment_status": ("sensor", "unique_assignment"),
     "charger_status": ("sensor", "unique_status"),
+    "control_state": ("sensor", "unique_control_state"),
     "charger_power": ("sensor", "unique_power_kw"),
     "session_energy": ("sensor", "unique_session_kwh"),
     "connected": ("binary_sensor", "unique_plugged"),
@@ -88,6 +89,7 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                "equalizer_limit_a": "Rapporterad strömgräns", "plan_status": "Planstatus",
                "price_coverage": "Pristäckning", "checked": "Senaste planberäkning",
                "charger_status": "Laddboxstatus", "charger_power": "Faktisk laddeffekt",
+               "control_state": "Automatisk laddstyrning",
                "connection_diagnosis": "Anslutningsdiagnostik",
                "session_energy": "Sessionsenergi", "connected": "Anslutning",
                "network_import": "Nätimport", "actual_ev_power": "Faktisk total laddeffekt"}
@@ -96,6 +98,7 @@ def build_dashboard_data(entries, registry, user, language="sv", states=None):
                "equalizer_limit_a": "Reported current limit", "plan_status": "Plan status",
                "price_coverage": "Price coverage", "checked": "Latest plan calculation",
                "charger_status": "Charger status", "charger_power": "Actual charging power",
+               "control_state": "Automatic charging control",
                "connection_diagnosis": "Connection diagnosis",
                "session_energy": "Session energy", "connected": "Connection",
                "network_import": "Grid import", "actual_ev_power": "Actual total charging power"})

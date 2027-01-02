@@ -1,6 +1,6 @@
-# WattNav-dashboard (v0.3.32, experimentell prerelease)
+# WattNav-dashboard (v0.4.0, experimentell prerelease)
 
-WattNav 0.3.32 paketerar en Home Assistant Custom Dashboard Strategy i själva
+WattNav 0.4.0 paketerar en Home Assistant Custom Dashboard Strategy i själva
 integrationen. Den använder HA:s Community dashboards-dialog för att skapa en
 dashboard och dess vanliga namn-, URL-, ikon-, sidomeny- och admininställningar.
 Ingen `.storage`-fil eller `configuration.yaml` skrivs av WattNav. Kräver HA
@@ -74,7 +74,9 @@ prioritera och kontrollera behovet. **ASAP** kräver däremot ingen mängd. Den
 öppna ASAP-simuleringen lägger gästbilen i de tidigaste pris-kända kvartar som
 ryms inom planeringshorisontens effektbudget och laddboxens antagna maxeffekt.
 Detta beskriver simulerade tillgängliga kvartar, inte bilens faktiska behov,
-batterikapacitet, färdigtid eller ett laddkommando.
+batterikapacitet eller färdigtid. Separat, opt-in Easee-styrning kan följa dessa
+kvartar med ägarens konfigurerade Home Assistant-åtgärder; den är avstängd som
+standard och beskrivs i [laddplanering och Easee-styrning](ev-advisory-sv.md).
 
 För alla mål styr anslutningstillståndet om bekräftelse får göras: endast en
 verifierad **Inkopplad** bil kan bekräfta. **Urkopplad** eller **Okänd** kan inte
@@ -112,11 +114,13 @@ standardvyn eller dess hjälptips. Tio minuter
 mot att skapa en lokal simulering. Saknade eller ogiltiga data förblir okända.
 En rapporterad urkoppling visas som **Urkopplad** när observationen är aktuell;
 en gammal status ger inte bevis om anslutningen nu. Planen är fortfarande bara
-simulerad och inget laddkommando. Under **Byter fordon …** visas **Okänd** för
+simulerad och är inte i sig ett laddkommando. Separat opt-in Easee-styrning
+följer planen via ägarens valda HA-åtgärder enligt begränsningarna i
+[styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v040).
+Under **Byter fordon …** visas **Okänd** för
 anslutningen medan kortet väntar på bekräftelsen av bilbytet.
 **Ta bort mål** tar bara bort WattNavs lokala mål. Faktisk rapporterad
-laddning och simulerad plan hålls isär. Ingen fysisk start-, paus-, godkänn-
-eller stoppåtgärd finns.
+laddning och simulerad plan hålls isär.
 
 Från v0.3.14 läser kortet anslutningsbeskedet från den publicerade binärsensorn
 **Bil ansluten till laddbox**. Dashboarden och sensorn visar därmed samma
@@ -156,7 +160,8 @@ respektive fordon. Streckade markeringar betyder att prisdata saknas, inte att
 priset är noll. Tidsaxeln följer Home Assistants konfigurerade tidszon och
 kvartstabellen visar exakta lokala start- och sluttider. Grafen skiljer fordon
 med text utöver färg. Den visar varken faktisk laddeffekt eller Lastvaktens
-lediga kapacitet, och planperioderna är inte laddkommandon. Fordonsprofiler är
+lediga kapacitet. Separat opt-in styrning kan agera på planperioder enligt
+styrningsguidens återkopplings- och avstängningsregler. Fordonsprofiler är
 separata från laddboxens simulerade gräns.
 Lastvaktens L1/L2/L3, import och export är observationer. Fasstaplarna använder
 alltid en fast visningsskala på 25 A, så deras längd jämförs på samma sätt som
@@ -291,7 +296,9 @@ kvartssteg avrundas bara i den öppnade väljaren; värdet skickas inte förrän
   egen dashboardeditor eller en HA-backup.
 - Om `wattnav:compass` inte visas i sidomenyn eller ikonfältet, välj den
   dokumenterade reserven `mdi:compass`; spara endast den ikon du själv väljer.
-- För återgång efter v0.3.32: välj föregående godkända WattNav-version via
+- För återgång från v0.4.0: slå först av **Automatisk Easee-styrning** enligt
+  [styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v040),
+  välj sedan föregående godkända WattNav-version via
   Marketplace, starta om HA och hårdladda webbläsaren. Ändra inte `.storage`
   eller `configuration.yaml`. Strategisk dashboarddata ägs av HA/användaren och
   lämnas kvar; radera eller ändra den endast i HA:s UI.

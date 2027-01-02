@@ -1,8 +1,10 @@
-# Simulerad laddplan (0.3.32, experimentell)
+# Laddplan och valfri Easee-styrning (0.4.0, experimentell)
 
-WattNav föreslår en **simulering**, inte en styrsignal. Easees lastbalansering
-och befintliga automationer ska fortsätta fungera som vanligt. Ingen
-bil-, laddbox-, växelriktar- eller batteristyrning införs.
+WattNavs laddplan är en lokal simulering. I 0.4.0 kan ägaren separat aktivera
+automatisk uppföljning av planen med två uttryckligen valda Home Assistant-
+åtgärder per Easee-laddbox. Styrning är avstängd som standard. Easees och
+anläggningens befintliga skydd fortsätter vara auktoritativa; WattNav ändrar
+inte skydd, laddboxgränser, Equalizer, andra HA-automationer eller scheman.
 
 ## v0.3.4: dashboard och lokala planeringskontroller
 
@@ -35,6 +37,47 @@ inom horisonten, begränsade av den manuella site-budgeten och gästboxens
 antagna maxeffekt. Ingen uppskattad totalenergi, batterikapacitet, SOC eller
 färdigtid skapas. Ekonomiska och deadline-bundna gästplaner kräver fortfarande
 att ägaren anger återstående energi eller tid.
+
+## Valfri, opt-in start/stopp för Easee (v0.4.0)
+
+1. På varje WattNav Easee-post: öppna **Konfigurera → Easee-åtgärder** och välj
+   en befintlig startåtgärd och en stoppåtgärd. Varje val måste vara exakt ett
+   direkt HA-serviceanrop med ett enda entitetsmål på samma HA-enhet som
+   laddboxens valda källor. Script, automationer, scener, mallar, flera mål och
+   service-data avvisas. WattNav skapar eller ändrar inte åtgärderna.
+2. På posten **EV planning / Laddplanering**: öppna **Konfigurera → Automatisk
+   Easee-styrning** och slå på reglaget. Det globala reglaget är av som standard.
+   För varje laddbox som ingår krävs båda åtgärderna; saknad eller felmatchad
+   konfiguration ger ingen tjänsteanrop.
+3. Bekräfta laddmålet som vanligt. När kontrollen är aktiv visar kortet en
+   generell varning om att Easee-scheman eller andra HA-automationer kan
+   motverka planen. HA kan inte upptäcka alla sådana regler och WattNav lämnar
+   dem orörda.
+
+WattNav följer simulerade kvartstilldelningar automatiskt. Vid en planerad
+kvartgräns kan den anropa vald start- eller stoppåtgärd. För att anropa krävs
+aktuella status- och effektvärden samt tillräcklig aktuell anslutningsdata
+(inklusive pilot/online när de är konfigurerade). Saknat, otillgängligt,
+felmatchat eller gammalt underlag blockerar åtgärden; gamla observationsvärden
+fortsätter att kunna stödja lokal simulering men är inte bevis för fysisk
+anslutning. När pris/plan saknas eller ett mål tagits bort planeras ett stopp
+vid nästa kvartgräns för tidigare styrda laddboxar; redan påbörjat aktuellt
+kvartal bevaras tills dess.
+
+**Skickat är inte samma sak som genomfört.** Diagnostiksensorn
+**Automatisk laddstyrning** skiljer mellan skickad begäran och senare observerad
+laddning/stopp. Om observationen uteblir eller motsäger begäran visas ett
+fel-/återkopplingsläge. WattNav gör ingen automatisk omprövning eller retry av
+ett misslyckat/osäkerhetsmarkerat kommando. Det går inte att garantera att en
+HA-tjänst, Easee eller en extern automation inte ändrar tillståndet efteråt.
+
+För omedelbar avstängning: slå av **Automatisk Easee-styrning** på
+Laddplanering. När reglaget är av skickas inga fler start- eller stoppanrop;
+WattNav skickar inte heller ett dolt stoppkommando vid avstängning. Om boxen
+redan laddar ska ägaren stoppa den genom befintlig HA/Easee-kontroll. För
+rollback till tidigare version, slå först av reglaget, välj föregående
+godkända WattNav-version och kontrollera sedan den rapporterade laddningen i
+HA. Ingen fysisk laddare testas av automatiserade regressionstester.
 
 ## Förbered priskällan
 

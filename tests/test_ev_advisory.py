@@ -265,7 +265,9 @@ class AdapterTests(unittest.TestCase):
         coordinator_entry = types.SimpleNamespace(
             entry_id="A", data={"provider": "easee", "source_device": "synthetic"},
             options={"sources": sources, "assignment": "V"})
-        hass = types.SimpleNamespace(data={}, states=types.SimpleNamespace(get=states.get))
+        hass = types.SimpleNamespace(
+            data={}, states=types.SimpleNamespace(get=states.get),
+            config_entries=types.SimpleNamespace(async_entries=lambda _domain: []))
         modules = {"homeassistant": ha, "homeassistant.exceptions": exceptions,
                    "homeassistant.helpers": helpers,
                    "homeassistant.helpers.entity_registry": entity_registry,
@@ -1704,7 +1706,7 @@ class DiagnosticEntryTests(unittest.IsolatedAsyncioTestCase):
                               data={"settings": {"price_source": "private-entity"}},
                               options={"private": "private-options"}, snapshot=snapshot)
         output = await async_get_config_entry_diagnostics(None, planner_entry)
-        self.assertEqual(output["version"], "0.3.32")
+        self.assertEqual(output["version"], "0.4.0")
         self.assertEqual(output["provider"], "ev_advisory")
         self.assertTrue(output["last_update_success"])
         self.assertEqual(output["goal_count"], 0)

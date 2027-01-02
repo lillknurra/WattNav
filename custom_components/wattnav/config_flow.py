@@ -11,6 +11,7 @@ from homeassistant.helpers.selector import (
     SelectOptionDict, SelectSelector, SelectSelectorConfig,
     TextSelector, TextSelectorConfig, TextSelectorType,
     EntitySelector, EntitySelectorConfig, DateTimeSelector, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+    ActionSelector, BooleanSelector,
 )
 
 from homeassistant.core import callback
@@ -375,7 +376,8 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         if provider == "ev_advisory":
             return await self.async_step_planner_menu(user_input)
         if provider == "easee":
-            return self.async_show_menu(step_id="init", menu_options=["assignment", "easee_sources"])
+            return self.async_show_menu(step_id="init", menu_options=[
+                "assignment", "easee_sources", "easee_control_actions"])
         if provider in ("stellantis", "equalizer"):
             return await self._source_step(provider, None)
         return self.async_abort(reason="options_not_supported")
@@ -385,7 +387,22 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         if self.config_entry.data.get("provider") != "ev_advisory":
             return self.async_abort(reason="options_not_supported")
         return self.async_show_menu(step_id="planner_menu", menu_options=[
-            "planner_settings", "planner_select", "planner_remove"])
+            "planner_settings", "planner_control", "planner_select", "planner_remove"])
+
+    async def async_step_planner_control(self, user_input=None):
+        """Explicit global opt-in/disable for automatic Easee commands."""
+        if self.config_entry.data.get("provider") != "ev_advisory":
+            return self.async_abort(reason="options_not_supported")
+        if user_input is not None:
+            return self.async_create_entry(title="", data={
+                **self.config_entry.options,
+                "easee_control_enabled": user_input.get("easee_control_enabled") is True,
+            })
+        return self.async_show_form(step_id="planner_control", data_schema=vol.Schema({
+            vol.Required("easee_control_enabled", default=(
+                self.config_entry.options.get("easee_control_enabled", False) is True
+            )): BooleanSelector(),
+        }))
 
     def _planner_entries(self):
         return self.hass.config_entries.async_entries(DOMAIN)
@@ -535,6 +552,30 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_easee_sources(self, user_input=None):
         return await self._source_step("easee", user_input)
+
+    async def async_step_easee_control_actions(self, user_input=None):
+        """Select one start and one stop service action for this exact charger."""
+        if self.config_entry.data.get("provider") != "easee":
+            return self.async_abort(reason="options_not_supported")
+        errors = {}
+        if user_input is not None:
+            try:
+                from .energy.easee_control import validate_direct_action
+                for key in ("start", "stop"):
+                    validate_direct_action(self.hass, self.config_entry, user_input[key])
+            except (ValueError, KeyError, TypeError):
+                errors["base"] = "invalid_easee_control_action"
+            else:
+                return self.async_create_entry(title="", data={
+                    **self.config_entry.options,
+                    "control_actions": {key: user_input[key] for key in ("start", "stop")},
+                })
+        current = self.config_entry.options.get("control_actions", {})
+        return self.async_show_form(step_id="easee_control_actions", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Required("start"): ActionSelector(),
+                vol.Required("stop"): ActionSelector(),
+            }), current))
 
     async def async_step_stellantis_sources(self, user_input=None):
         return await self._source_step("stellantis", user_input)

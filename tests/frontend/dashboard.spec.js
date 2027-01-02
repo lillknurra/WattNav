@@ -124,6 +124,26 @@ test("covers charger states, quality, guest and confirmed-plan presentation", as
   await expect(page).toHaveScreenshot("states-1280-light-viewport.png", { animations: "disabled", caret: "hide", maxDiffPixelRatio: 0.02, threshold: 0.18 });
 });
 
+test("shows opt-in Easee feedback and conflict warning only while control is enabled", async ({ page }) => {
+  const guest = page.locator("wattnav-charger-card").nth(1);
+  const controlEntity = await guest.evaluate((card) => card._config.control_state);
+  expect(controlEntity).toBeTruthy();
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { entity_id: entity, state: "waiting_for_plan", attributes: { desired: true, observed: "idle" } },
+  }), controlEntity);
+  await expect(guest).toContainText("Automatisk laddstyrning");
+  await expect(guest).toContainText("Easee-scheman och andra HA-automationer kan motverka planen");
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { entity_id: entity, state: "disabled", attributes: { desired: null, observed: "unknown" } },
+  }), controlEntity);
+  await expect(guest).not.toContainText("Automatisk laddstyrning");
+  await expect(guest).not.toContainText("Planen kan motverkas av Easee-scheman");
+  await page.evaluate((entity) => window.updateHass({
+    [entity]: { entity_id: entity, state: "not_configured", attributes: { desired: null, observed: "unknown" } },
+  }), controlEntity);
+  await expect(guest).toContainText("Automatisk laddstyrning: Åtgärder saknas");
+});
+
 test("shows readable charger values without freshness annotations while preserving unknown values", async ({ page }) => {
   const config = await page.evaluate(() => window.chargerConfig[3]);
   const card = page.locator("wattnav-charger-card").nth(3);

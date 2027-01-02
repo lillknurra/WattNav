@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 - 2027-01-02 (experimental prerelease)
+
+- Issue #82: add optional plan-following start/stop calls for Easee through
+  explicit Home Assistant actions selected per charger. Automatic control is
+  disabled by default; actions must be single direct service calls targeting
+  one entity on that charger device. Scripts, templates, scenes, automations,
+  multi-targets and service data are rejected.
+- Require current status, power and configured connection evidence before a
+  service call. Missing/unavailable/mismatched/stale evidence fails closed.
+  Show command request separately from observed charging/stopped state, report
+  service and feedback failures, and never retry automatically.
+- Show a generic schedule/automation conflict warning during goal confirmation;
+  do not inspect or change Easee protections, schedules or other HA automation.
+  Disabling control prevents further calls but does not silently stop a charger.
+- Automated checks use synthetic states and mocked HA service calls only. No
+  physical charger or live Home Assistant validation is claimed.
+
 ## 0.3.32 - 2027-01-02 (experimental prerelease)
 
 - Issue #86: add prominent English and Swedish guidance for hard-reloading

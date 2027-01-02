@@ -1,4 +1,4 @@
-"""WattNav: standalone, opt-in and read-only."""
+"""WattNav: standalone, owner-configured, opt-in energy integration."""
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
@@ -14,7 +14,7 @@ from .frontend import register_dashboard_resource, unregister_dashboard_resource
 from .energy.frontend_services import async_register_frontend_services
 
 _STATIC_URL = "/wattnav"
-_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.3.32"
+_DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.4.0"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

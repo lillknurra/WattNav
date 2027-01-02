@@ -148,6 +148,68 @@ class ChargerSensor(ChargerEntity, SensorEntity):
         return super().available and self.native_value is not None
 
 
+class ChargerControlSensor(ChargerEntity, SensorEntity):
+    """Separate command evidence from Easee's observed charger state."""
+
+    def __init__(self, coordinator):
+        super().__init__(coordinator, "control_state")
+        self._attr_device_class = SensorDeviceClass.ENUM
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_options = [
+            "disabled", "not_configured", "action_missing", "waiting_for_plan", "request_sent",
+            "start_observed", "stop_observed", "feedback_unknown",
+            "feedback_unconfirmed", "feedback_mismatch", "charger_disconnected",
+            "command_failed", "action_invalid",
+            "target_unavailable",
+        ]
+
+    @property
+    def native_value(self):
+        from ...energy.easee_control import CONTROL_ENABLED, CONTROL_STATE_DATA
+
+        plan = next((entry for entry in self.hass.config_entries.async_entries(DOMAIN)
+                     if entry.data.get("provider") == "ev_advisory"), None)
+        if plan is None or plan.options.get(CONTROL_ENABLED, False) is not True:
+            return "disabled"
+        actions = self.coordinator.entry.options.get("control_actions", {})
+        if not isinstance(actions, dict) or not actions.get("start") or not actions.get("stop"):
+            return "not_configured"
+        return self.hass.data.get(CONTROL_STATE_DATA, {}).get(
+            self.coordinator.entry.entry_id, {}).get("status", "waiting_for_plan")
+
+    @property
+    def extra_state_attributes(self):
+        from ...energy.easee_control import CONTROL_STATE_DATA
+
+        state = self.hass.data.get(CONTROL_STATE_DATA, {}).get(
+            self.coordinator.entry.entry_id, {})
+        return {key: state.get(key) for key in ("desired", "observed", "requested_at")}
+
+    @property
+    def available(self):
+        return True
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        from ...energy.easee_control import CONTROL_STATE_ENTITIES
+
+        self.hass.data.setdefault(CONTROL_STATE_ENTITIES, {}).setdefault(
+            self.coordinator.entry.entry_id, []).append(self)
+
+    async def async_will_remove_from_hass(self):
+        from ...energy.easee_control import CONTROL_STATE_ENTITIES
+
+        entities = self.hass.data.get(CONTROL_STATE_ENTITIES, {}).get(
+            self.coordinator.entry.entry_id, [])
+        if self in entities:
+            entities.remove(self)
+        await super().async_will_remove_from_hass()
+
+    @property
+    def available(self):
+        return super().available and self.native_value is not None
+
+
 class ChargerSignal(ChargerEntity, BinarySensorEntity):
     def __init__(self, coordinator, key):
         super().__init__(coordinator, key)
