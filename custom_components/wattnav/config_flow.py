@@ -8,7 +8,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers.selector import (
-    SelectOptionDict, SelectSelector, SelectSelectorConfig,
+    SelectOptionDict, SelectSelector, SelectSelectorConfig, SelectSelectorMode,
     TextSelector, TextSelectorConfig, TextSelectorType,
     EntitySelector, EntitySelectorConfig, DateTimeSelector, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
     ActionSelector, BooleanSelector,
@@ -28,6 +28,7 @@ from .providers.easee import model as easee
 from .providers.equalizer import model as equalizer
 from .providers.sources import effective_sources, updated_source_options
 from .providers.stellantis.model import SOURCE_DOMAINS, SOURCE_PLATFORM, validate_sources
+from .energy.resource import RESOURCE_SOURCES, validate_resource_sources
 from .providers.volkswagen.api import ApiError, AuthError, ConsentRequiredError, LoginFlowError
 from .providers.volkswagen.client import make_client, new_session, request_identifier, validate_vin
 
@@ -93,13 +94,48 @@ ERRORS = (ApiError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, Ke
 
 
 DEFAULT_NAMES = {"easee": "Easee", "stellantis": "Peugeot", "equalizer": "Easee Equalizer"}
+RESOURCE_NAMES = {
+    "solar": ("Solar production", "Solproduktion"),
+    "battery": ("Battery", "Batteri"),
+    "household_load": ("Household load", "Hushållslast"),
+}
+RESOURCE_CATEGORIES = {
+    "vehicles": ("volkswagen", "stellantis"),
+    "chargers": ("easee", "equalizer"),
+    "solar": ("solar",),
+    "battery": ("battery",),
+    "household_load": ("household_load",),
+}
+RESOURCE_CATEGORY_LABELS = {
+    "vehicles": (
+        ("Volkswagen", "Volkswagen"),
+        ("Peugeot / Stellantis (HA)", "Peugeot / Stellantis (HA)"),
+    ),
+    "chargers": (
+        ("Easee (HA)", "Easee (HA)"),
+        ("Easee Equalizer / Lastvakt (HA)", "Easee Equalizer / Lastvakt (HA)"),
+    ),
+    "solar": (("Add solar production", "Lägg till solproduktion"),),
+    "battery": (("Add battery", "Lägg till batteri"),),
+    "household_load": (("Add household load", "Lägg till hushållslast"),),
+}
 
 
 def source_spec(provider):
     if provider == "stellantis":
         return SOURCE_DOMAINS, {"soc"}, SOURCE_PLATFORM
+    if provider in RESOURCE_SOURCES:
+        return ({key: "sensor" for key in RESOURCE_SOURCES[provider]},
+                {key for key, (_, required) in RESOURCE_SOURCES[provider].items() if required},
+                None)
     model = easee if provider == "easee" else equalizer
     return {key: domain for key, (domain, _) in model.SOURCE_KEYS.items()}, model.REQUIRED, model.SOURCE_PLATFORM
+
+
+def resource_default_name(hass, provider):
+    language = getattr(hass.config, "language", "en")
+    locale_index = int(isinstance(language, str) and language.lower().split("-")[0] == "sv")
+    return RESOURCE_NAMES[provider][locale_index]
 
 
 def selected_sources(provider, user_input):
@@ -112,8 +148,33 @@ def source_schema(provider, nickname=False):
     fields = {vol.Optional("nickname"): str} if nickname else {}
     for key, domain in domains.items():
         field = vol.Required(key) if key in required else vol.Optional(key)
-        fields[field] = EntitySelector(EntitySelectorConfig(domain=domain, integration=platform))
+        fields[field] = EntitySelector(EntitySelectorConfig(
+            domain=domain, **({"integration": platform} if platform else {})))
     return vol.Schema(fields)
+
+
+def resource_category_schema(hass):
+    """Return separate dropdowns for each resource family."""
+    def select(options):
+        return SelectSelector(SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN))
+
+    language = getattr(hass.config, "language", "en")
+    locale_index = int(isinstance(language, str) and language.lower().split("-")[0] == "sv")
+    def options(category, values):
+        return [
+            SelectOptionDict(value=value,
+                             label=RESOURCE_CATEGORY_LABELS[category][index][locale_index])
+            for index, value in enumerate(values)
+        ]
+
+    return vol.Schema({
+        vol.Optional("vehicles"): select(options("vehicles", RESOURCE_CATEGORIES["vehicles"])),
+        vol.Optional("chargers"): select(options("chargers", RESOURCE_CATEGORIES["chargers"])),
+        vol.Optional("solar"): select(options("solar", RESOURCE_CATEGORIES["solar"])),
+        vol.Optional("battery"): select(options("battery", RESOURCE_CATEGORIES["battery"])),
+        vol.Optional("household_load"): select(
+            options("household_load", RESOURCE_CATEGORIES["household_load"])),
+    })
 
 
 def validate_ha_sources(hass, provider, sources):
@@ -122,6 +183,8 @@ def validate_ha_sources(hass, provider, sources):
         return validate_sources(sources, lookup)
     if provider == "equalizer":
         return equalizer.validate_sources(sources, lookup, dr.async_get(hass).async_get)
+    if provider in RESOURCE_SOURCES:
+        return validate_resource_sources(provider, sources, lookup)
     return easee.validate_sources(sources, lookup)
 
 
@@ -135,45 +198,33 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
         self._detected = False
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        if not any(entry.data.get("provider") == "ev_advisory" for entry in entries):
+            # The planner is WattNav's singleton root. It is created on the
+            # first integration setup; source devices are added in later flows.
+            await self.async_set_unique_id("ev_advisory")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title="WattNav EV planning", data={
+                "provider": "ev_advisory", "settings": {}})
         if user_input is not None:
-            if user_input.get("provider") == "ev_advisory":
-                return await self.async_step_ev_advisory()
-            if user_input.get("provider") == "equalizer":
-                return await self.async_step_equalizer()
-            if user_input.get("provider") == "easee":
-                return await self.async_step_easee()
-            if user_input.get("provider") == "stellantis":
-                return await self.async_step_stellantis()
-            if user_input.get("provider") == "volkswagen":
-                return await self.async_step_volkswagen()
-        return self.async_show_form(step_id="user", data_schema=vol.Schema({
-            vol.Required("provider"): SelectSelector(SelectSelectorConfig(options=[
-                SelectOptionDict(value="volkswagen", label="Volkswagen"),
-                SelectOptionDict(value="stellantis", label="Peugeot / Stellantis (HA)"),
-                SelectOptionDict(value="easee", label="Easee (HA)"),
-                SelectOptionDict(value="equalizer", label="Easee Equalizer (HA)"),
-                SelectOptionDict(value="ev_advisory", label="EV planning / Laddplanering"),
-            ]))
-        }))
+            selected = [provider for category, providers in RESOURCE_CATEGORIES.items()
+                        if user_input.get(category) for provider in providers
+                        if user_input.get(category) == provider]
+            if len(selected) == 1:
+                return await getattr(self, f"async_step_{selected[0]}")()
+            if len(selected) > 1:
+                return await self._source_category_form("select_one_category")
+            return await self._source_category_form("select_one_category")
+        return self.async_show_form(step_id="user", data_schema=resource_category_schema(self.hass))
+
+    async def _source_category_form(self, error=None):
+        return self.async_show_form(step_id="user", data_schema=resource_category_schema(self.hass),
+                                    errors={"base": error} if error else {})
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
         return WattNavOptionsFlow()
-
-    async def async_step_ev_advisory(self, user_input=None):
-        errors = {}
-        if user_input is not None:
-            try:
-                settings = planner_settings(self.hass, user_input)
-            except (ValueError, KeyError, TypeError):
-                errors["base"] = "invalid_planner_settings"
-            else:
-                await self.async_set_unique_id("ev_advisory")
-                self._abort_if_unique_id_configured()
-                return self.async_create_entry(title="WattNav EV planning", data={
-                    "provider": "ev_advisory", "settings": settings})
-        return self.async_show_form(step_id="ev_advisory", data_schema=planner_schema(self.hass), errors=errors)
 
     async def async_step_easee(self, user_input=None):
         return await self._ha_source_step("easee", user_input)
@@ -183,6 +234,15 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_stellantis(self, user_input=None):
         return await self._ha_source_step("stellantis", user_input)
+
+    async def async_step_solar(self, user_input=None):
+        return await self._ha_source_step("solar", user_input)
+
+    async def async_step_battery(self, user_input=None):
+        return await self._ha_source_step("battery", user_input)
+
+    async def async_step_household_load(self, user_input=None):
+        return await self._ha_source_step("household_load", user_input)
 
     async def _ha_source_step(self, provider, user_input):
         errors = {}
@@ -195,7 +255,11 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(f"{provider}_{device_id}")
                 self._abort_if_unique_id_configured()
-                nickname = user_input.get("nickname", "").strip()[:100] or DEFAULT_NAMES[provider]
+                nickname = user_input.get("nickname", "").strip()[:100]
+                if not nickname:
+                    nickname = (resource_default_name(self.hass, provider)
+                                if provider in RESOURCE_NAMES else
+                                DEFAULT_NAMES.get(provider, provider.replace("_", " ").title()))
                 return self.async_create_entry(title=nickname, data={
                     "provider": provider, "source_device": device_id,
                     "nickname": nickname, "sources": sources,
@@ -292,8 +356,9 @@ class WattNavConfigFlow(ConfigFlow, domain=DOMAIN):
                                     data_schema=credentials_schema(entry.data))
 
 
-def planner_settings(hass, user_input):
+def planner_settings(hass, user_input, existing=None):
     data = dict(user_input)
+    data.setdefault("horizon_hours", (existing or {}).get("horizon_hours", 48))
     if data.get("price_format") == "nordpool":
         entries = eligible_entries(hass, str(data.get("price_area", "")).strip().upper())
         if len(entries) != 1:
@@ -341,8 +406,6 @@ def planner_schema(hass):
         vol.Required("price_area", **({"default": areas[0]} if len(areas) == 1 else {})): TextSelector(),
         vol.Optional("price_source"): EntitySelector(EntitySelectorConfig(domain="sensor")),
         vol.Required("site_kw", default=11): number(.1, 100, .1, "kW"),
-        vol.Required("horizon_hours", default="48"): SelectSelector(
-            SelectSelectorConfig(options=["24", "48"])),
     })
 
 
@@ -378,7 +441,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         if provider == "easee":
             return self.async_show_menu(step_id="init", menu_options=[
                 "assignment", "easee_sources", "easee_control_actions"])
-        if provider in ("stellantis", "equalizer"):
+        if provider in ("stellantis", "equalizer", *RESOURCE_SOURCES):
             return await self._source_step(provider, None)
         return self.async_abort(reason="options_not_supported")
 
@@ -386,13 +449,17 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         """HA dispatches a menu using its returned step_id; keep a real handler."""
         if self.config_entry.data.get("provider") != "ev_advisory":
             return self.async_abort(reason="options_not_supported")
-        return self.async_show_menu(step_id="planner_menu", menu_options=[
-            "planner_settings", "planner_control", "planner_select", "planner_remove"])
+        menu_options = ["planner_settings"]
+        if any(entry.data.get("provider") == "easee" for entry in self._planner_entries()):
+            menu_options.append("planner_control")
+        return self.async_show_menu(step_id="planner_menu", menu_options=menu_options)
 
     async def async_step_planner_control(self, user_input=None):
         """Explicit global opt-in/disable for automatic Easee commands."""
         if self.config_entry.data.get("provider") != "ev_advisory":
             return self.async_abort(reason="options_not_supported")
+        if not any(entry.data.get("provider") == "easee" for entry in self._planner_entries()):
+            return self.async_abort(reason="no_planner_chargers")
         if user_input is not None:
             return self.async_create_entry(title="", data={
                 **self.config_entry.options,
@@ -413,17 +480,18 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
         errors = {}
         if user_input is not None:
             try:
-                settings = planner_settings(self.hass, user_input)
+                settings = planner_settings(self.hass, user_input,
+                    self.config_entry.options.get("settings", self.config_entry.data.get("settings", {})))
             except (ValueError, KeyError, TypeError):
                 errors["base"] = "invalid_planner_settings"
             else:
                 return self.async_create_entry(title="", data={**self.config_entry.options,
                     "settings": settings})
-        current = self.config_entry.options.get("settings", self.config_entry.data["settings"])
+        current = self.config_entry.options.get("settings", self.config_entry.data.get("settings", {}))
         return self.async_show_form(step_id="planner_settings", errors=errors,
             data_schema=self.add_suggested_values_to_schema(planner_schema(self.hass), {
-                **{k: v for k, v in current.items() if not (k == "price_source" and current["price_format"] == "nordpool")},
-                "horizon_hours": str(current["horizon_hours"])
+                **{k: v for k, v in current.items()
+                   if not (k == "price_source" and current.get("price_format") == "nordpool")}
             }))
 
     async def async_step_planner_select(self, user_input=None):
@@ -583,6 +651,15 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
     async def async_step_equalizer_sources(self, user_input=None):
         return await self._source_step("equalizer", user_input)
 
+    async def async_step_solar_sources(self, user_input=None):
+        return await self._source_step("solar", user_input)
+
+    async def async_step_battery_sources(self, user_input=None):
+        return await self._source_step("battery", user_input)
+
+    async def async_step_household_load_sources(self, user_input=None):
+        return await self._source_step("household_load", user_input)
+
     async def _source_step(self, provider, user_input):
         if self.config_entry.data.get("provider") != provider:
             return self.async_abort(reason="options_not_supported")
@@ -592,6 +669,7 @@ class WattNavOptionsFlow(OptionsFlowWithReload):
                 options = updated_source_options(
                     self.config_entry, selected_sources(provider, user_input),
                     lambda sources: validate_ha_sources(self.hass, provider, sources),
+                    allow_source_device_change=provider in RESOURCE_SOURCES,
                 )
             except ValueError:
                 errors["base"] = f"invalid_{provider}_sources"

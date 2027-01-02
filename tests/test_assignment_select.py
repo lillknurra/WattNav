@@ -105,6 +105,11 @@ class AssignmentSelectTests(unittest.IsolatedAsyncioTestCase):
             await item.async_added_to_hass()
         return values
 
+    async def test_auto_created_planner_horizon_has_a_safe_default(self):
+        entry = types.SimpleNamespace(data={"provider": "ev_advisory"}, options={})
+        horizon = select_module.HorizonSelect(self.hass, entry)
+        self.assertEqual(horizon.current_option, "48")
+
     def labels(self, entity):
         return entity.options
 

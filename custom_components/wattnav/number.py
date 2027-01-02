@@ -95,13 +95,14 @@ class SiteBudgetNumber(NumberEntity):
 
     @property
     def native_value(self):
-        return float(self.entry.options.get("settings", self.entry.data["settings"]).get("site_kw", 11))
+        settings = self.entry.options.get("settings", self.entry.data.get("settings", {}))
+        return float(settings.get("site_kw", 11))
 
     async def async_set_native_value(self, value):
         if not .1 <= float(value) <= 100:
             raise ValueError("Out-of-range simulation budget")
         def update(options):
-            settings = dict(options.get("settings", self.entry.data["settings"]))
+            settings = dict(options.get("settings", self.entry.data.get("settings", {})))
             settings["site_kw"] = float(value)
             return {**options, "settings": settings}
         await _async_update_options(self.hass, self.entry, update)

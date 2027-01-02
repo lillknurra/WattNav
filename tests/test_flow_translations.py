@@ -19,6 +19,10 @@ class FlowTranslationsTests(unittest.TestCase):
         providers = {"easee": easee_keys, "equalizer": equalizer_keys, "stellantis": stellantis_keys}
         for lang in ("en", "sv"):
             data = json.loads((ROOT / "translations" / f"{lang}.json").read_text())
+            user_step = data["config"]["step"]["user"]
+            self.assertEqual(set(user_step["data"]), {
+                "vehicles", "chargers", "solar", "battery", "household_load"})
+            self.assertIn("EV planning", user_step["description"])
             for provider, keys in providers.items():
                 with self.subTest(lang=lang, provider=provider):
                     step = data["config"]["step"][provider]
@@ -33,6 +37,20 @@ class FlowTranslationsTests(unittest.TestCase):
                             self.assertNotEqual(key, label)
                     self.assertIn(f"invalid_{provider}_sources", data["config"]["error"])
                     self.assertIn(f"invalid_{provider}_sources", data["options"]["error"])
+            for provider, keys in {
+                "solar": {"pv_power", "pv_measured_at"},
+                "battery": {"soc", "battery_power", "battery_measured_at"},
+                "household_load": {"house_load", "house_load_measured_at"},
+            }.items():
+                for step in (data["config"]["step"][provider],
+                             data["options"]["step"][f"{provider}_sources"]):
+                    self.assertTrue(step["title"])
+                    self.assertTrue(step["description"])
+                    expected = keys | ({"nickname"} if step is data["config"]["step"][provider] else set())
+                    self.assertEqual(set(step["data"]), expected)
+                    self.assertTrue(all(step["data"].values()))
+                self.assertIn(f"invalid_{provider}_sources", data["config"]["error"])
+                self.assertIn(f"invalid_{provider}_sources", data["options"]["error"])
             self.assertEqual(set(data["options"]["step"]["init"]["menu_options"]),
                              {"assignment", "easee_sources", "easee_control_actions"})
             self.assertTrue(data["options"]["step"]["assignment"]["data"]["assignment"])
@@ -41,17 +59,16 @@ class FlowTranslationsTests(unittest.TestCase):
     def test_planner_setup_options_and_entity_labels(self):
         for lang in ("en", "sv"):
             data = json.loads((ROOT / "translations" / f"{lang}.json").read_text())
-            settings = {"price_source", "price_area", "price_format", "site_kw", "horizon_hours"}
-            self.assertEqual(set(data["config"]["step"]["ev_advisory"]["data"]), settings)
+            settings = {"price_source", "price_area", "price_format", "site_kw"}
             steps = data["options"]["step"]
             self.assertEqual(set(steps["planner_settings"]["data"]), settings)
-            for form in (data["config"]["step"]["ev_advisory"], steps["planner_settings"]):
+            for form in (steps["planner_settings"],):
                 self.assertEqual(set(form["data_description"]), settings)
                 for key in settings:
                     self.assertTrue(form["data_description"][key])
                     self.assertNotEqual(form["data"][key], key)
             self.assertEqual(set(steps["planner_menu"]["menu_options"]),
-                             {"planner_settings", "planner_control", "planner_select", "planner_remove"})
+                             {"planner_settings", "planner_control"})
             self.assertTrue(data["options"]["step"]["assignment"]["description"])
             self.assertTrue(data["options"]["error"]["invalid_assignment"])
             common = {"max_kw","departure","required","confirm"}

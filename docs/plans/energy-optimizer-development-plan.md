@@ -284,7 +284,7 @@ distinctions in later planning decisions.
 
 | Task | Proposed branch | Risk | Acceptance / non-goals |
 | --- | --- | --- | --- |
-| EV-1: configured energy inputs | `feature/ev-energy-inputs` | Normal | Map existing HA price, PV, non-EV household load and Dyness SOC sources with explicit units/meaning and source-time behavior; unknown semantics remain unavailable; no battery commands |
+| EV-1: configured energy inputs | `feature/ev-energy-inputs` | Normal | Auto-create one persistent planner device; group source addition into vehicle, charger/Lastvakt, PV, battery and household-load dropdowns; map PV, non-EV household load and battery SOC/power with explicit units and separate source/HA times; keep values read-only and do not yet change EV allocation or issue commands |
 | EV-2: energy-aware EV control | `feature/ev-energy-aware-control` | High | Use validated inputs in EV plan decisions and the existing owner-selected Easee HA start/stop path; expose requested vs observed result, handle action failure/disable/manual override; do not modify protections or other automations |
 | Dyness-1: battery-specific control | `feature/dyness-control` | High | Separately scoped charge/discharge behavior through configured HA controls with validated limits, state feedback and disable/recovery; no implied coupling to EV implementation |
 | Appliance-1+: per-appliance control | Separate `feature/<appliance>-control` branches | High | One appliance per bounded task, with supported controls, process/comfort constraints, timing limits, feedback and explicit user goals; no generic switch scheduler |
@@ -294,6 +294,20 @@ a battery-only optimizer before EV control. EV-1 and EV-2 are the next planned
 sequence. Dyness-1 and appliance work follow only after the EV stage is reviewed
 and accepted. Work on one bounded approved issue/branch at a time, refresh main
 between tasks, and do not automatically start the next item.
+
+EV-1 is source mapping only. The first WattNav configuration creates the
+singleton **WattNav EV planning** config entry; subsequent Add device flows are
+grouped by vehicles, chargers/Lastvakt, solar production, battery, and household
+load. Planner options hold only price-source and simulated-budget settings;
+charging goals stay on the dashboard, and the automatic Easee-control option is
+shown only after an Easee charger entry exists. PV and household power are
+non-negative AC kW; household load must exclude EV charging. Battery SOC is a
+percent and optional battery power is kW. An explicitly mapped source timestamp
+is retained separately from HA state observation time; absent, malformed,
+ambiguous, or incompatible data is unavailable, never zero or presumed fresh.
+The mapped resources are visible as read-only WattNav entities but are not yet
+inputs to EV allocation. EV-2 is the separately scoped step that will use
+validated prices, PV, household load, and Dyness SOC in EV decisions.
 
 ## Verification and release
 
