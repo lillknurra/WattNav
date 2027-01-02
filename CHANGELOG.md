@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.2 - 2027-01-02 (experimental prerelease)
+
+- Issue #96: add read-only WattNav resource inputs for solar production,
+  battery state of charge and household load, with explicit units and
+  observation timestamps. Resource sensors may be mapped across HA devices or
+  without a device assignment, subject to source type and signal-contract
+  validation.
+- Create the EV-planning singleton during setup with price-source and
+  power-budget options, and group Add device source categories for vehicles,
+  chargers/Lastvakt, solar, batteries and household loads.
+- Planning and goal flows remain in the dashboard. This release adds no new
+  physical device control; existing explicitly opted-in Easee actions are
+  unchanged.
+
 ## 0.4.1 - 2027-01-02 (experimental prerelease)
 
 - Issue #92: keep the latest valid, source-scoped Easee connection status on

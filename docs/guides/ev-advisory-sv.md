@@ -1,6 +1,6 @@
-# Laddplan och valfri Easee-styrning (0.4.1, experimentell)
+# Laddplan och valfri Easee-styrning (0.4.2, experimentell)
 
-WattNavs laddplan är en lokal simulering. I 0.4.1 kan ägaren separat aktivera
+WattNavs laddplan är en lokal simulering. I 0.4.2 kan ägaren separat aktivera
 automatisk uppföljning av planen med två uttryckligen valda Home Assistant-
 åtgärder per Easee-laddbox. Styrning är avstängd som standard. Easees och
 anläggningens befintliga skydd fortsätter vara auktoritativa; WattNav ändrar
@@ -38,7 +38,7 @@ antagna maxeffekt. Ingen uppskattad totalenergi, batterikapacitet, SOC eller
 färdigtid skapas. Ekonomiska och deadline-bundna gästplaner kräver fortfarande
 att ägaren anger återstående energi eller tid.
 
-## Valfri, opt-in start/stopp för Easee (v0.4.1)
+## Valfri, opt-in start/stopp för Easee (v0.4.2)
 
 1. På varje WattNav Easee-post: öppna **Konfigurera → Easee-åtgärder** och välj
    en befintlig startåtgärd och en stoppåtgärd. Varje val måste vara exakt ett
