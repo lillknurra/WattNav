@@ -13,7 +13,7 @@ from pathlib import Path
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 CHARGER_REQUIRED = {"title", "charger_id"}
 CHARGER_OPTIONAL = {
-    "assignment", "assignment_status", "charger_status", "charger_power", "session_energy", "connected",
+    "assignment", "assignment_status", "charger_status", "control_state", "charger_power", "session_energy", "connected",
     "assigned_soc", "target", "strategy", "deadline", "confirm", "save_profile",
     "remove_goal", "capacity", "efficiency", "max_power", "manual_soc", "charger_limit",
     "guest_mode", "guest_amount",

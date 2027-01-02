@@ -94,7 +94,10 @@ def load_flow():
     selector = types.SimpleNamespace(**{key: dict for key in (
         "SelectOptionDict", "SelectSelectorConfig", "TextSelectorConfig", "EntitySelectorConfig", "NumberSelectorConfig")},
         SelectSelector=lambda x: x, TextSelector=lambda x=None: x,
-        EntitySelector=lambda x: x, DateTimeSelector=lambda: "datetime", NumberSelector=lambda x: x, NumberSelectorMode=types.SimpleNamespace(BOX="box"), TextSelectorType=types.SimpleNamespace(PASSWORD="password"))
+        EntitySelector=lambda x: x, DateTimeSelector=lambda: "datetime", NumberSelector=lambda x: x,
+        ActionSelector=lambda x=None: x, BooleanSelector=lambda x=None: x,
+        NumberSelectorMode=types.SimpleNamespace(BOX="box"),
+        TextSelectorType=types.SimpleNamespace(PASSWORD="password"))
     modules = {
         package.__name__: package,
         energy_package.__name__: energy_package,
@@ -105,6 +108,8 @@ def load_flow():
         "homeassistant.core": types.SimpleNamespace(callback=lambda x: x),
         "homeassistant.helpers": types.SimpleNamespace(
             entity_registry=Mock(), device_registry=Mock()),
+        "homeassistant.helpers.event": types.SimpleNamespace(
+            async_track_point_in_utc_time=Mock(return_value=lambda: None)),
         "homeassistant.helpers.selector": selector,
         "voluptuous": types.SimpleNamespace(Required=lambda key, **kw: key,
                                              Optional=lambda key, **kw: key, Schema=lambda x: x,
@@ -138,7 +143,8 @@ class SourceFlowTests(unittest.IsolatedAsyncioTestCase):
                 flow.hass = Mock()
                 init = await flow.async_step_init()
                 if provider == "easee":
-                    self.assertEqual(init["menu_options"], ["assignment", "easee_sources"])
+                    self.assertEqual(init["menu_options"], [
+                        "assignment", "easee_sources", "easee_control_actions"])
                 step = getattr(flow, f"async_step_{provider}_sources")
                 form = await step()
                 self.assertEqual(form["step_id"], f"{provider}_sources")
@@ -155,6 +161,49 @@ class SourceFlowTests(unittest.IsolatedAsyncioTestCase):
                     removed = await step(old)
                 self.assertEqual(removed["data"]["sources"], old)
                 self.assertEqual(removed["data"]["assignment"], "guest")
+
+    async def test_easee_action_configuration_accepts_only_validated_pair(self):
+        module = load_flow()
+        flow = module.WattNavOptionsFlow()
+        flow.config_entry = types.SimpleNamespace(
+            data={"provider": "easee", "source_device": "charger-device"},
+            options={"assignment": "guest"})
+        flow.hass = Mock()
+        actions = {"start": [{"action": "easee.start_charging"}],
+                   "stop": [{"action": "easee.stop_charging"}]}
+        hass = types.ModuleType("homeassistant")
+        helpers = types.ModuleType("homeassistant.helpers")
+        helpers.entity_registry = Mock()
+        event = types.ModuleType("homeassistant.helpers.event")
+        event.async_track_point_in_utc_time = Mock(return_value=lambda: None)
+        with patch.dict(sys.modules, {"homeassistant": hass, "homeassistant.helpers": helpers,
+                                      "homeassistant.helpers.event": event}):
+            control_module = importlib.import_module(
+                "offline_wattnav_source_flow.energy.easee_control")
+            with patch.object(control_module, "validate_direct_action") as validate:
+                form = await flow.async_step_easee_control_actions()
+                self.assertEqual(form["step_id"], "easee_control_actions")
+                saved = await flow.async_step_easee_control_actions(actions)
+                self.assertEqual(saved["data"], {"assignment": "guest", "control_actions": actions})
+                self.assertEqual(validate.call_count, 2)
+                validate.reset_mock(side_effect=True)
+                validate.side_effect = ValueError("different charger device")
+                rejected = await flow.async_step_easee_control_actions(actions)
+                self.assertEqual(rejected["errors"]["base"], "invalid_easee_control_action")
+
+    async def test_automatic_control_is_disabled_by_default_and_can_be_disabled(self):
+        module = load_flow()
+        flow = module.WattNavOptionsFlow()
+        flow.config_entry = types.SimpleNamespace(
+            data={"provider": "ev_advisory"}, options={"goals": {"charger": {"private": True}}})
+        form = await flow.async_step_planner_control()
+        self.assertFalse(form["data_schema"]["easee_control_enabled"])
+        saved = await flow.async_step_planner_control({"easee_control_enabled": True})
+        self.assertTrue(saved["data"]["easee_control_enabled"])
+        flow.config_entry.options = saved["data"]
+        saved = await flow.async_step_planner_control({"easee_control_enabled": False})
+        self.assertFalse(saved["data"]["easee_control_enabled"])
+        self.assertEqual(saved["data"]["goals"], {"charger": {"private": True}})
 
     async def test_wrong_provider_and_vw_options_abort(self):
         module = load_flow()
@@ -182,7 +231,7 @@ class PlannerFlowTests(unittest.IsolatedAsyncioTestCase):
         option.config_entry = types.SimpleNamespace(data=out["data"], options={"goals": {"x": {"private": True}}})
         menu = await option.async_step_init()
         self.assertEqual(menu["menu_options"],
-                         ["planner_settings", "planner_select", "planner_remove"])
+                         ["planner_settings", "planner_control", "planner_select", "planner_remove"])
         self.assertEqual(await option.async_step_planner_menu(), menu)
         form = await option.dispatch(menu, {"next_step_id": "planner_settings"})
         self.assertEqual(form["step_id"], "planner_settings")

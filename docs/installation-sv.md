@@ -1,9 +1,9 @@
-# WattNav — installation (v0.3.32, experimentell prerelease)
+# WattNav — installation (v0.4.0, experimentell prerelease)
 
-Den här installationsguiden beskriver den experimentella v0.3.32-versionen.
-Välj den publicerade taggen 0.3.32 när den finns i Marketplace.
+Den här installationsguiden beskriver den experimentella v0.4.0-versionen.
+Välj den publicerade taggen 0.4.0 när den finns i Marketplace.
 
-**Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / endast läsning.**
+**Experimentell utvecklingsversion / Volkswagen, Peugeot, Easee och Lastvakt (via HA) / valfri opt-in Easee-styrning.**
 Avsedd för Home Assistant 2026.11+ (målmiljö 2026.12.2). Kan läggas till som ett anpassat offentligt GitHub-repository; ännu inte listad i den officiella Marketplace-katalogen.
 Ingen egen betaltjänst, app, HACS-integration, YAML-hjälpare eller API-nyckel krävs.
 En användare behöver ett Volkswagen-konto med behörighet att läsa bilens data.
@@ -15,10 +15,10 @@ Volkswagens aktuella villkor och befintlig uppkoppling styr om data levereras.
 Anslut ditt GitHub-konto i Marketplace vid behov. Lägg till som anpassat repository
 av kategorin Integration. Aktivera entiteten Förhandsversion för WattNav under
 Inställningar → Enheter och tjänster → Marketplace om den är inaktiverad, och
-slå på reglaget. När v0.3.32 har publicerats väljer du taggen 0.3.32, inte ett
+slå på reglaget. När v0.4.0 har publicerats väljer du taggen 0.4.0, inte ett
 commitnummer. Om en commit redan är installerad, välj uppdatering eller
 versionsväljaren för att installera taggen uttryckligen. Kontrollera att
-installerad och senaste version båda visar 0.3.32.
+installerad och senaste version båda visar 0.4.0.
 Installera, starta om Home Assistant och lägg till **WattNav** under Inställningar → Enheter och tjänster.
 
 ## Efter uppdatering
@@ -88,8 +88,10 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
    attribut. Tilldelningen sparas lokalt men måste kontrolleras när en bil
    ansluts; den identifierar inte bilen automatiskt.
 
-WattNav läser HA:s cachade tillstånd var 30:e sekund, utan att skicka kommandon
-eller uppdateringsbegäran till Easee. Kortets **Status** visar senaste kända
+WattNav läser HA:s cachade tillstånd var 30:e sekund och skickar inga kommandon
+om inte ägaren separat aktiverar den opt-in-styrning som beskrivs i
+[styrningsguiden](ev-advisory-sv.md#valfri-opt-in-startstopp-för-easee-v040).
+Den läser inga nya data från Easee. Kortets **Status** visar senaste kända
 begripliga status; ett gammalt värde förses inte med en åldersetikett på
 standardvyn. Utan tidigare giltigt värde visas **Status okänd**. Okänd faktisk
 effekt visas som **Okänd**. Observationstid och källkvalitet finns i WattNavs
@@ -115,7 +117,7 @@ Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
    Detta är en rapporterad laddboxgräns, inte ledig ström i huset.
 
 Data blir otillgängliga när källorna saknas, är för gamla eller är offline.
-Ingen beräkning av säkert strömutrymme och ingen styrning ingår.
+Ingen beräkning av säkert strömutrymme eller styrning av Equalizer ingår.
 
 ## Ändra källentiteter
 
@@ -294,8 +296,11 @@ Kostnadsfri kontinuerlig direktanslutning är inte verifierad. WattNav har
 ingen extra betaltjänst men kan inte garantera den externa integrationens
 åtkomst eller eventuella avgifter. Liveprov för Peugeot återstår.
 
-## Simulerad laddplanering (experimentell v0.3.32)
+## Laddplanering och valfri Easee-styrning (experimentell v0.4.0)
 
 Se [laddplanering, prisformat och kontrollregler](ev-advisory-sv.md) samt den
 [nya native-dashboardmallen](dashboard-ev-planning-sv.md). Dashboardstrategin
-ingår i den experimentella versionen och är inte liveverifierad i denna guide.
+ingår i den experimentella versionen. Easee-styrning är avstängd som standard;
+granska dess begränsningar och avstängnings-/rollback-instruktioner innan den
+aktiveras. Den här guiden och CI använder endast syntetiska/mokade åtgärder,
+inte fysisk laddutrustning.

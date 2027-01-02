@@ -3,8 +3,11 @@
 **Intelligent home energy management for Home Assistant.**
 
 > Volkswagen EU Data Act, Peugeot/Stellantis and Easee chargers / Equalizer use
-> existing HA entities; no charger,
-> inverter, battery or vehicle control. The WattNav device now includes a
+> existing HA entities. Easee control is an experimental, opt-in feature that
+> can call only the owner's explicitly configured Home Assistant start/stop
+> actions for a selected charger; it is disabled by default. WattNav does not
+> configure charger protections, electrical limits, vehicle controls or other
+> Home Assistant automations. The WattNav device now includes a
 > user-triggered field report for comparing VW fields with WattNav's parser.
 > The report omits VIN, account details, timestamps and numeric telemetry.
 > Live authentication and Home Assistant installation still require validation.
@@ -13,8 +16,10 @@
 
 WattNav brings vehicle telemetry, charging coordination, energy prices and
 household energy optimization together in one integration. Dashboard planning
-controls change only WattNav's local simulation settings; they do not control
-physical vehicles or electrical equipment.
+controls change WattNav's local simulation settings. When separate Easee
+control is enabled and actions are configured, the planner may call those
+selected start/stop actions; goals remain simulations and the integration
+does not add another electrical protection layer.
 
 ## Install
 
@@ -26,7 +31,7 @@ the link above. A GitHub connection in Marketplace is required for custom source
 Under Settings → Devices & services → Marketplace, enable the repository's
 Pre-release entity if disabled and turn the switch on. Choose a published
 release tag explicitly, not a commit SHA. For this experimental update, select
-tag 0.3.32 once it is available in Marketplace. If already installed from
+tag 0.4.0 once it is available in Marketplace. If already installed from
 a commit, use the update or version picker to select the intended published tag.
 Verify that both installed and latest versions show the selected tag. Keep
 prereleases enabled only when testing experimental builds. v0.3.5 adds packaged
@@ -135,15 +140,17 @@ entry only. For old dashboard content after updating, follow the [hard-reload
 instructions](#after-updating); restart HA only when the updated integration
 backend must be loaded or HA reports a setup error.
 
-### Simulated EV charging plan
+### EV charging plan and optional Easee control
 
 Add **EV planning / Laddplanering** as a separate entry. Choose official Nord
 Pool or a compatible HA price sensor, area, assumed simulated AC power budget
 and 24/48-hour horizon. The local dashboard provides charger assignment,
 vehicle profiles, guest needs, target, strategy, deadline, confirmation and
 budget controls. Draft edits do not activate goals. Its Economic,
-Finish by and ASAP strategies are simulation priorities only. No new vendor
-access or physical charger controls are added.
+Finish by and ASAP strategies define the local plan. Physical Easee actions are
+separate: they remain disabled until enabled in planner options and both direct
+actions are configured on each Easee entry. See the [control and limitations in
+EV planning and price setup](docs/ev-advisory-sv.md).
 
 See [EV planning and price setup](docs/ev-advisory-sv.md) for accepted sensor
 formats, the local plan view, reconfirmation rules and limitations. The
@@ -219,5 +226,6 @@ prompts themselves. No affiliation or endorsement is implied.
 
 See [development plan](docs/energy-optimizer-development-plan.md):
 Volkswagen telemetry (0.1.8) → Stellantis/Peugeot (0.1.9) → Easee and vehicle
-assignment (0.2.0) → advisory EV scheduling (0.3.0) → household energy
-coordination (0.4.0). Active control requires a separate approval.
+assignment (0.2.0) → advisory EV scheduling (0.3.0) → bounded opt-in Easee
+start/stop (0.4.0). Household recommendations remain read-only; wider
+household/electrical control remains out of scope.

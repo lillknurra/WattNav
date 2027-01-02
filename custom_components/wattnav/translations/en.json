@@ -292,6 +292,18 @@
           "unknown": "Connection unknown"
         }
       },
+      "easee_control_state": {
+        "name": "Automatic charging control",
+        "state": {
+          "disabled": "Disabled", "not_configured": "Actions missing",
+          "waiting_for_plan": "Waiting for a planned interval", "request_sent": "Charging command sent",
+          "start_observed": "Charging observed", "stop_observed": "Stop observed",
+          "feedback_unknown": "Feedback unknown", "feedback_unconfirmed": "Unconfirmed",
+          "feedback_mismatch": "Feedback does not match", "charger_disconnected": "Charger disconnected",
+          "command_failed": "Command failed", "action_invalid": "Action invalid",
+          "action_missing": "Action missing", "target_unavailable": "Charger unavailable"
+        }
+      },
       "easee_equalizer_limit_a": {
         "name": "Reported charger Equalizer limit"
       },
@@ -426,7 +438,8 @@
         "title": "Configure charger",
         "menu_options": {
           "assignment": "Assign vehicle",
-          "easee_sources": "Change source entities"
+          "easee_sources": "Change source entities",
+          "easee_control_actions": "Select start/stop actions"
         }
       },
       "assignment": {
@@ -446,6 +459,15 @@
           "pilot": "Pilot mode",
           "online": "Online",
           "equalizer_limit_a": "Reported Equalizer limit (A, master charger only)"
+        }
+      },
+      "easee_control_actions": {
+        "title": "Easee start and stop",
+        "description": "Choose one direct Home Assistant action for start and one for stop. Each action must call exactly one service for an entity on this same Easee charger. Scripts, templates, multiple targets and protection settings are not supported.",
+        "data": {"start": "Start charging", "stop": "Stop charging"},
+        "data_description": {
+          "start": "A direct service call to an entity on this charger.",
+          "stop": "A direct service call to an entity on this charger."
         }
       },
       "stellantis_sources": {
@@ -492,10 +514,16 @@
         "title": "Charging plan",
         "menu_options": {
           "planner_settings": "Price source and budget",
+          "planner_control": "Automatic Easee control",
           "planner_select": "Set or reconfirm charging goal",
           "planner_remove": "Remove charging goal"
         },
-        "description": "Set or reconfirm a goal for an assigned, connected charger. Existing settings are preserved. Simulation only."
+        "description": "Set or reconfirm a goal for an assigned, connected charger. Control remains disabled until separately enabled."
+      },
+      "planner_control": {
+        "title": "Automatic Easee control",
+        "description": "Disabled by default. When enabled, WattNav follows planned charging intervals and calls only the direct Easee actions selected for each charger. Disabling prevents further commands and does not change Easee or other Home Assistant automations.",
+        "data": {"easee_control_enabled": "Allow WattNav to start and stop charging automatically"}
       },
       "planner_select": {
         "title": "Choose charger",
@@ -512,7 +540,7 @@
       },
       "planner_known": {
         "title": "Known vehicle goal",
-        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. No control.",
+        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. Automatic control requires separate opt-in.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
           "departure": "Departure, local time (optional)",
@@ -526,7 +554,7 @@
       },
       "planner_guest": {
         "title": "Unknown vehicle goal",
-        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. No control.",
+        "description": "Confirm the assigned vehicle and planning inputs. The latest valid reported values may be used regardless of age but are not shown as current. A required goal needs a departure. Manual estimates need reconfirmation after 45 minutes. Goal confirmation lasts up to 48 hours. Automatic control requires separate opt-in.",
         "data": {
           "max_kw": "Assumed maximum AC charging power (kW)",
           "departure": "Departure, local time (optional)",

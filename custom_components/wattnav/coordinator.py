@@ -135,6 +135,13 @@ class EaseeCoordinator(DataUpdateCoordinator):
         if transition is not None:
             self.connection_transition = transition
         self.connection_diagnosis = diagnosis
+        for plan_entry in self.hass.config_entries.async_entries(DOMAIN):
+            if plan_entry.data.get("provider") != "ev_advisory":
+                continue
+            plan_coordinator = getattr(plan_entry, "runtime_data", None)
+            control = getattr(plan_coordinator, "control", None)
+            if control is not None:
+                control.async_refresh_feedback(self.entry.entry_id, snapshot)
         remember_disconnection(
             self.hass.data.setdefault("wattnav_easee_disconnect_observations", {}),
             self.entry.entry_id, snapshot)
@@ -183,9 +190,11 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         # are invalidated above). Keep state per goal/charger until verified.
         self.paused = hass.data.setdefault("wattnav_ev_connection_pauses", {}).setdefault(
             entry.entry_id, {})
+        from .energy.easee_control import EaseePlanController
+        self.control = EaseePlanController(hass, entry)
 
     async def close(self):
-        pass
+        await self.control.close()
 
     async def _async_update_data(self):
         from datetime import datetime, timezone
@@ -218,4 +227,5 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         if assignment_versions != {key: value.generation
                                    for key, value in assignment_store.snapshot().items()}:
             return AdvisorySnapshot("inputs_changed", datetime.now(timezone.utc))
+        await self.control.async_set_plan(result)
         return result
