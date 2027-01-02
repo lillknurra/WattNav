@@ -170,6 +170,23 @@ class EqualizerCoordinator(DataUpdateCoordinator):
                              self.entry.data["source_device"])
 
 
+class EnergyResourceCoordinator(DataUpdateCoordinator):
+    """Read-only normalized sensors for PV, battery, and household load."""
+
+    def __init__(self, hass, entry):
+        super().__init__(hass, _LOGGER, name=f"wattnav_{entry.data['provider']}",
+                         config_entry=entry, update_interval=timedelta(seconds=30))
+        self.entry = entry
+
+    async def close(self):
+        pass
+
+    async def _async_update_data(self):
+        from .energy.resource import read_resource
+        return read_resource(self.entry.data["provider"], self.entry.data.get("sources", {}),
+                             self.hass.states)
+
+
 class EVAdvisoryCoordinator(DataUpdateCoordinator):
     """One local advisory entry, independent of all provider authentication."""
     def __init__(self, hass, entry):
@@ -202,7 +219,7 @@ class EVAdvisoryCoordinator(DataUpdateCoordinator):
         from .energy.ev_inputs import prepare_scenario
         from .energy.ev_runtime import AdvisorySnapshot, solve
 
-        settings = self.entry.options.get("settings", self.entry.data["settings"])
+        settings = self.entry.options.get("settings", self.entry.data.get("settings", {}))
         goals = self.entry.options.get("goals", {})
         from .energy.assignment_store import get_assignment_store
         assignment_store = get_assignment_store(self.hass)

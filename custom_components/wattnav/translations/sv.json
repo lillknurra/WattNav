@@ -43,10 +43,15 @@
         }
       },
       "user": {
-        "title": "Välj källa",
+        "title": "Lägg till WattNav-enhet",
         "data": {
-          "provider": "Källa"
-        }
+          "vehicles": "Fordon",
+          "chargers": "Laddboxar och Lastvakt",
+          "solar": "Solproduktion",
+          "battery": "Batteri",
+          "household_load": "Hushållslast"
+        },
+        "description": "Välj en kategori och källa. WattNav EV planning skapas automatiskt första gången och finns alltid separat."
       },
       "stellantis": {
         "title": "Peugeot / Stellantis-källa",
@@ -85,22 +90,32 @@
           "online": "Online"
         }
       },
-      "ev_advisory": {
-        "title": "Simulerad laddplanering",
-        "description": "Välj Nord Pool om du använder den officiella integrationen. WattNav hittar Nord Pool för valt elprisområde; lämna prissensor tom. För andra format krävs en kompatibel sensor med kvartsvärden. Effektbudgeten är endast en simulering.",
+      "solar": {
+        "title": "Solproduktion",
+        "description": "Välj solproduktionens AC-effektsensor (W eller kW). Valfria sensorer för mättid måste tillhöra samma Home Assistant-enhet. Mättid och Home Assistants observationstid hålls åtskilda.",
         "data": {
-          "price_source": "Prissensor (endast sensorformat)",
-          "price_area": "Elprisområde (t.ex. SE4)",
-          "price_format": "Prisformat",
-          "site_kw": "Simulerad total laddeffekt (kW)",
-          "horizon_hours": "Planeringshorisont (timmar)"
-        },
-        "data_description": {
-          "price_format": "Välj officiell Nord Pool för automatisk prishämtning, eller ett kompatibelt sensorformat.",
-          "price_area": "Välj elprisområdet som är konfigurerat i Nord Pool.",
-          "price_source": "Lämna tomt för Nord Pool; endast sensorformaten kräver en sensor.",
-          "site_kw": "Antagen gemensam laddeffekt för simulering, inte fysisk ledig kapacitet.",
-          "horizon_hours": "Endast kända framtida kvartspriser används."
+          "nickname": "Namn",
+          "pv_power": "Solproduktionens AC-effekt (W/kW)",
+          "pv_measured_at": "Källans mättid (sensor, valfri)"
+        }
+      },
+      "battery": {
+        "title": "Batteri",
+        "description": "Välj batteriets laddnivå i procent och valfri batteriefekt i W/kW från samma Home Assistant-enhet. Mappa bara en källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
+        "data": {
+          "nickname": "Namn",
+          "soc": "Batterinivå (%)",
+          "battery_power": "Batterieffekt (W/kW, valfri)",
+          "battery_measured_at": "Källans mättid (sensor, valfri)"
+        }
+      },
+      "household_load": {
+        "title": "Hushållslast",
+        "description": "Välj hushållets AC-effekt i W/kW från samma Home Assistant-enhet. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
+        "data": {
+          "nickname": "Namn",
+          "house_load": "Hushållslast exklusive EV (W/kW)",
+          "house_load_measured_at": "Källans mättid (sensor, valfri)"
         }
       }
     },
@@ -117,7 +132,11 @@
       "invalid_stellantis_sources": "Välj olika entiteter från Stellantis Vehicles som hör till samma bil.",
       "invalid_easee_sources": "Välj rätt Easee-entiteter från en och samma laddbox. Kontrollera att de avser status, faktisk effekt och de valfria fälten, inte krets- eller livstidsvärden.",
       "invalid_equalizer_sources": "Välj rätt ursprungliga Easee-entiteter från en och samma Lastvakt.",
-      "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget."
+      "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget.",
+      "select_one_category": "Välj exakt en kategori.",
+      "invalid_solar_sources": "Välj giltiga sensorer för solproduktion från samma Home Assistant-enhet.",
+      "invalid_battery_sources": "Välj giltiga sensorer för batteri från samma Home Assistant-enhet.",
+      "invalid_household_load_sources": "Välj giltiga sensorer för hushållslast från samma Home Assistant-enhet."
     },
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
@@ -295,13 +314,20 @@
       "easee_control_state": {
         "name": "Automatisk laddstyrning",
         "state": {
-          "disabled": "Avstängd", "not_configured": "Åtgärder saknas",
-          "waiting_for_plan": "Väntar på planerat intervall", "request_sent": "Laddkommando skickat",
-          "start_observed": "Laddning observerad", "stop_observed": "Stopp observerat",
-          "feedback_unknown": "Återkoppling okänd", "feedback_unconfirmed": "Ej bekräftad",
-          "feedback_mismatch": "Återkopplingen stämmer inte", "charger_disconnected": "Laddboxen är frånkopplad",
-          "command_failed": "Kommando misslyckades", "action_invalid": "Åtgärd ogiltig",
-          "action_missing": "Åtgärd saknas", "target_unavailable": "Laddbox otillgänglig"
+          "disabled": "Avstängd",
+          "not_configured": "Åtgärder saknas",
+          "waiting_for_plan": "Väntar på planerat intervall",
+          "request_sent": "Laddkommando skickat",
+          "start_observed": "Laddning observerad",
+          "stop_observed": "Stopp observerat",
+          "feedback_unknown": "Återkoppling okänd",
+          "feedback_unconfirmed": "Ej bekräftad",
+          "feedback_mismatch": "Återkopplingen stämmer inte",
+          "charger_disconnected": "Laddboxen är frånkopplad",
+          "command_failed": "Kommando misslyckades",
+          "action_invalid": "Åtgärd ogiltig",
+          "action_missing": "Åtgärd saknas",
+          "target_unavailable": "Laddbox otillgänglig"
         }
       },
       "easee_equalizer_limit_a": {
@@ -363,8 +389,12 @@
       "ev_plan_cost": {
         "name": "Beräknad laddkostnad"
       },
-      "ev_plan_network_import": {"name": "Nätimport"},
-      "ev_plan_actual_ev_power": {"name": "Faktisk laddeffekt för elbilar"},
+      "ev_plan_network_import": {
+        "name": "Nätimport"
+      },
+      "ev_plan_actual_ev_power": {
+        "name": "Faktisk laddeffekt för elbilar"
+      },
       "ev_plan_checked": {
         "name": "Senaste planberäkning"
       },
@@ -373,6 +403,18 @@
       },
       "easee_assigned_vehicle_soc": {
         "name": "Tilldelad bils batterinivå"
+      },
+      "pv_power": {
+        "name": "Solproduktionens AC-effekt"
+      },
+      "battery_soc": {
+        "name": "Batterinivå"
+      },
+      "battery_power": {
+        "name": "Batterieffekt"
+      },
+      "house_load": {
+        "name": "Hushållslast exklusive EV"
       }
     },
     "binary_sensor": {
@@ -399,36 +441,72 @@
       "field_report": {
         "name": "Skapa fältrapport"
       },
-      "ev_confirm_goal": {"name": "Bekräfta eller förnya simulerat mål"},
-      "ev_save_profile": {"name": "Spara fordonsprofil"},
-      "ev_remove_goal": {"name": "Ta bort aktivt simulerat mål"}
+      "ev_confirm_goal": {
+        "name": "Bekräfta eller förnya simulerat mål"
+      },
+      "ev_save_profile": {
+        "name": "Spara fordonsprofil"
+      },
+      "ev_remove_goal": {
+        "name": "Ta bort aktivt simulerat mål"
+      }
     },
     "number": {
-      "ev_capacity_control": {"name": "Användbar batterikapacitet"},
-      "ev_efficiency_control": {"name": "Antagen AC-laddverkningsgrad"},
-      "ev_target_control": {"name": "Målnivå för batteriet"},
-      "ev_manual_soc_control": {"name": "Manuellt bekräftad batterinivå"},
-      "ev_max_power_control": {"name": "Antagen maximal AC-laddeffekt"},
-      "ev_guest_amount_control": {"name": "Gästbilens återstående energi eller tid"},
-      "ev_site_budget_control": {"name": "Total simulerad laddeffektbudget för elbilar"},
-      "ev_charger_power_cap": {"name": "Simulerad effektgräns per laddbox"}
+      "ev_capacity_control": {
+        "name": "Användbar batterikapacitet"
+      },
+      "ev_efficiency_control": {
+        "name": "Antagen AC-laddverkningsgrad"
+      },
+      "ev_target_control": {
+        "name": "Målnivå för batteriet"
+      },
+      "ev_manual_soc_control": {
+        "name": "Manuellt bekräftad batterinivå"
+      },
+      "ev_max_power_control": {
+        "name": "Antagen maximal AC-laddeffekt"
+      },
+      "ev_guest_amount_control": {
+        "name": "Gästbilens återstående energi eller tid"
+      },
+      "ev_site_budget_control": {
+        "name": "Total simulerad laddeffektbudget för elbilar"
+      },
+      "ev_charger_power_cap": {
+        "name": "Simulerad effektgräns per laddbox"
+      }
     },
     "datetime": {
-      "ev_deadline_control": {"name": "Klar senast (lokal tid)"}
+      "ev_deadline_control": {
+        "name": "Klar senast (lokal tid)"
+      }
     },
     "select": {
-      "charger_assignment": {"name": "Biltilldelning"},
+      "charger_assignment": {
+        "name": "Biltilldelning"
+      },
       "ev_strategy_control": {
         "name": "Laddstrategi",
-        "state": {"economic": "Ekonomisk", "finish_by": "Färdig senast", "asap": "Snarast möjligt"}
+        "state": {
+          "economic": "Ekonomisk",
+          "finish_by": "Färdig senast",
+          "asap": "Snarast möjligt"
+        }
       },
       "ev_guest_mode_control": {
         "name": "Gästbilens måltyp",
-        "state": {"energy": "Energi (kWh)", "duration": "Tid (timmar)"}
+        "state": {
+          "energy": "Energi (kWh)",
+          "duration": "Tid (timmar)"
+        }
       },
       "ev_horizon_control": {
         "name": "Planeringshorisont",
-        "state": {"24": "24 timmar", "48": "48 timmar"}
+        "state": {
+          "24": "24 timmar",
+          "48": "48 timmar"
+        }
       }
     }
   },
@@ -464,7 +542,10 @@
       "easee_control_actions": {
         "title": "Easee start och stopp",
         "description": "Välj en direkt Home Assistant-åtgärd för start och en för stopp. Varje åtgärd måste anropa exakt en tjänst för en entitet på samma Easee-laddbox. Script, mallar, flera mål och skyddsinställningar stöds inte.",
-        "data": {"start": "Starta laddning", "stop": "Stoppa laddning"},
+        "data": {
+          "start": "Starta laddning",
+          "stop": "Stoppa laddning"
+        },
         "data_description": {
           "start": "Ett direkt serviceanrop till en entitet på denna laddbox.",
           "stop": "Ett direkt serviceanrop till en entitet på denna laddbox."
@@ -494,36 +575,34 @@
       },
       "planner_settings": {
         "title": "Simulerad laddplanering",
-        "description": "Välj Nord Pool om du använder den officiella integrationen. WattNav hittar Nord Pool för valt elprisområde; lämna prissensor tom. För andra format krävs en kompatibel sensor med kvartsvärden. Effektbudgeten är endast en simulering.",
+        "description": "Planeraren skapas automatiskt. Här finns bara priskälla och simulerad effektbudget; själva laddmålen hanteras på WattNav-dashboarden.",
         "data": {
           "price_source": "Prissensor (endast sensorformat)",
           "price_area": "Elprisområde (t.ex. SE4)",
           "price_format": "Prisformat",
-          "site_kw": "Simulerad total laddeffekt (kW)",
-          "horizon_hours": "Planeringshorisont (timmar)"
+          "site_kw": "Simulerad total laddeffekt (kW)"
         },
         "data_description": {
           "price_format": "Välj officiell Nord Pool för automatisk prishämtning, eller ett kompatibelt sensorformat.",
           "price_area": "Välj elprisområdet som är konfigurerat i Nord Pool.",
           "price_source": "Lämna tomt för Nord Pool; endast sensorformaten kräver en sensor.",
-          "site_kw": "Antagen gemensam laddeffekt för simulering, inte fysisk ledig kapacitet.",
-          "horizon_hours": "Endast kända framtida kvartspriser används."
+          "site_kw": "Antagen gemensam laddeffekt för simulering, inte fysisk ledig kapacitet."
         }
       },
       "planner_menu": {
         "title": "Laddplan",
         "menu_options": {
           "planner_settings": "Priskälla och effektbudget",
-          "planner_control": "Automatisk Easee-styrning",
-          "planner_select": "Ange eller bekräfta laddmål",
-          "planner_remove": "Ta bort laddmål"
+          "planner_control": "Automatisk Easee-styrning"
         },
-        "description": "Ange eller bekräfta laddmål för tilldelade, anslutna laddboxar. Styrning är avstängd tills den aktiveras separat."
+        "description": "Priskälla och simulerad effektbudget. Laddmål skapas och ändras på WattNav-dashboarden. Automatisk styrning visas först när en Easee-laddbox har lagts till."
       },
       "planner_control": {
         "title": "Automatisk Easee-styrning",
         "description": "Avstängd som standard. När den är aktiverad följer WattNav planerade laddintervall och anropar endast de direkta Easee-åtgärder som valts för respektive laddbox. Avstängning skickar inga fler kommandon och ändrar inte Easee eller andra HA-automationer.",
-        "data": {"easee_control_enabled": "Tillåt WattNav att starta och stoppa laddning automatiskt"}
+        "data": {
+          "easee_control_enabled": "Tillåt WattNav att starta och stoppa laddning automatiskt"
+        }
       },
       "planner_select": {
         "title": "Välj laddbox",
@@ -563,6 +642,31 @@
           "guest_mode": "Typ av laddmål",
           "guest_amount": "Återstående energi (kWh) eller tid (h)"
         }
+      },
+      "solar_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj solproduktionens AC-effektsensor (W eller kW). Valfria sensorer för mättid måste tillhöra samma Home Assistant-enhet. Mättid och Home Assistants observationstid hålls åtskilda.",
+        "data": {
+          "pv_power": "Solproduktionens AC-effekt (W/kW)",
+          "pv_measured_at": "Källans mättid (sensor, valfri)"
+        }
+      },
+      "battery_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj batteriets laddnivå i procent och valfri batteriefekt i W/kW från samma Home Assistant-enhet. Mappa bara en källans mättid om den rapporteras separat; WattNav gissar inte tidsstämpeln.",
+        "data": {
+          "soc": "Batterinivå (%)",
+          "battery_power": "Batterieffekt (W/kW, valfri)",
+          "battery_measured_at": "Källans mättid (sensor, valfri)"
+        }
+      },
+      "household_load_sources": {
+        "title": "Ändra källentiteter",
+        "description": "Välj hushållets AC-effekt i W/kW från samma Home Assistant-enhet. Välj endast en sensor som exkluderar EV-laddning; om den betydelsen inte är känd ska källan inte användas. Mättid är valfri och gissas inte.",
+        "data": {
+          "house_load": "Hushållslast exklusive EV (W/kW)",
+          "house_load_measured_at": "Källans mättid (sensor, valfri)"
+        }
       }
     },
     "error": {
@@ -575,7 +679,10 @@
       "invalid_planner_settings": "Kontrollera elprisområde, aktiv Nord Pool-integration eller vald prissensor samt simuleringsbudget.",
       "invalid_planner_charger": "Välj laddbox med giltig manuell bil- eller gästtilldelning.",
       "invalid_planner_goal": "Kontrollera anslutning, tilldelning, bekräftelse, värden och sluttid (inom 24 timmar).",
-      "planner_charge_limit": "Målet överstiger bilens rapporterade laddgräns. Ingen inställning har ändrats."
+      "planner_charge_limit": "Målet överstiger bilens rapporterade laddgräns. Ingen inställning har ändrats.",
+      "invalid_solar_sources": "Välj giltiga sensorer för solproduktion från samma Home Assistant-enhet.",
+      "invalid_battery_sources": "Välj giltiga sensorer för batteri från samma Home Assistant-enhet.",
+      "invalid_household_load_sources": "Välj giltiga sensorer för hushållslast från samma Home Assistant-enhet."
     },
     "abort": {
       "options_not_supported": "Källinställningar finns endast för HA-baserade leverantörer.",

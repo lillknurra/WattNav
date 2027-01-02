@@ -7,7 +7,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, PLATFORMS
-from .coordinator import EnergyCoordinator, StellantisCoordinator, EaseeCoordinator, EqualizerCoordinator, EVAdvisoryCoordinator
+from .coordinator import (EnergyCoordinator, StellantisCoordinator, EaseeCoordinator,
+                          EqualizerCoordinator, EnergyResourceCoordinator, EVAdvisoryCoordinator)
 from .energy.assignment_store import get_assignment_store
 from .dashboard import async_register_dashboard_command
 from .frontend import register_dashboard_resource, unregister_dashboard_resource
@@ -20,7 +21,9 @@ _DASHBOARD_JS = f"{_STATIC_URL}/dashboard-strategy.js?v=0.4.1"
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await get_assignment_store(hass).async_load()
     coordinator = {"stellantis": StellantisCoordinator, "easee": EaseeCoordinator,
-                   "equalizer": EqualizerCoordinator, "ev_advisory": EVAdvisoryCoordinator}.get(
+                   "equalizer": EqualizerCoordinator, "ev_advisory": EVAdvisoryCoordinator,
+                   "solar": EnergyResourceCoordinator, "battery": EnergyResourceCoordinator,
+                   "household_load": EnergyResourceCoordinator}.get(
         entry.data.get("provider"), EnergyCoordinator)(hass, entry)
     try:
         await coordinator.async_config_entry_first_refresh()

@@ -54,7 +54,10 @@ gammal dashboardtext räcker det normalt med omladdningen.
    men inte att den nya integrationens inloggning fungerar.
 5. Starta om Home Assistant normalt, exempelvis `ha core restart` om terminalen fungerar.
 6. Inställningar → Enheter och tjänster → Lägg till integration → **WattNav**.
-7. Välj Volkswagen i WattNav och logga in med Volkswagen ID (land `se`, språk `sv`).
+   Första tillägget skapar automatiskt den separata enheten **WattNav EV planning**.
+   Den innehåller priskälla och simulerad effektbudget; laddmål hanteras på
+   dashboarden. När en Easee-laddbox lagts till visas även dess opt-in-reglage.
+7. Välj **Fordon → Volkswagen** i WattNavs **Lägg till enhet**-flöde och logga in med Volkswagen ID (land `se`, språk `sv`).
    Öppna inte portalen i förväg. Om Volkswagen kräver en kontoåtgärd, granska
    samtycket eller villkoren själv i den officiella portalen och försök sedan
    igen i WattNav. Välj bilen från listan när inloggningen lyckats.
@@ -75,7 +78,7 @@ testet, ta först bort konfigurationsposten i UI, ta sedan bort enbart
 ## Lägg till Easee och tilldela bil
 
 1. Kontrollera att den befintliga Easee-integrationen i HA visar laddboxarna.
-2. Inställningar → Enheter och tjänster → WattNav → Lägg till enhet → **Easee (HA)**.
+2. Inställningar → Enheter och tjänster → WattNav → Lägg till enhet → **Laddboxar och Lastvakt → Easee (HA)**.
 3. Ange ett lokalt namn på laddboxen. Välj Easees Status och Effekt för samma
    box samt, om de finns, Sessionsenergi, Pilotläge (Pilot Mode) och Online.
    Välj inte Lastvakt/Equalizer, kretsström eller livstidsenergi.
@@ -105,7 +108,7 @@ Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
 
 ## Lägg till Lastvakten (Easee Equalizer)
 
-1. WattNav → Lägg till enhet → **Easee Equalizer (HA)**.
+1. WattNav → Lägg till enhet → **Laddboxar och Lastvakt → Easee Equalizer / Lastvakt (HA)**.
 2. Välj Lastvaktens **Importerad effekt** och **Exporterad effekt** (aktiv effekt).
 3. Välj om möjligt **Ström**, **Spänning**, **Max kontinuerlig gräns** samt
    **Online** från samma Easee-enhet. Aktivera Ström och Spänning i Easee om
@@ -118,6 +121,25 @@ Lastvakt och befintligt ladd-/batteriskydd behåller full kontroll.
 
 Data blir otillgängliga när källorna saknas, är för gamla eller är offline.
 Ingen beräkning av säkert strömutrymme eller styrning av Equalizer ingår.
+
+## Lägg till energiindata
+
+Välj en kategori i **Lägg till enhet**. Varje WattNav-post samlar relaterade
+signaler från en Home Assistant-enhet; de blir inte en separat WattNav-post per
+sensor.
+
+- **Solproduktion**: välj AC-effekt i W eller kW. Negativa eller felaktigt
+  enhetsmärkta värden blir otillgängliga, inte noll.
+- **Batteri**: välj SOC i procent och valfritt batteri-effektvärde i W/kW.
+  Detta lägger inte till eller ändrar batteristyrning.
+- **Hushållslast**: välj en AC-effektsensor som uttryckligen exkluderar EV-
+  laddning. Om källans betydelse är okänd, använd den inte.
+
+Källans mättid kan väljas separat om HA-sensorn rapporterar den. WattNav håller
+den mättiden åtskild från HA:s observationstid. Om mättid saknas visas den som
+okänd; HA:s uppdateringstid ersätter den inte. Mappningen tillför värden men
+ändrar ännu inte EV-planens tilldelning eller faktiska laddning. Sol-, batteri-
+och hushållssensorer förblir endast lästa.
 
 ## Ändra källentiteter
 

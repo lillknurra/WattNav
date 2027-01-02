@@ -8,7 +8,7 @@ from .providers.volkswagen.model import telemetry_available
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
-    if entry.data.get("provider") in {"equalizer", "ev_advisory"}:
+    if entry.data.get("provider") in {"equalizer", "ev_advisory", "solar", "battery", "household_load"}:
         return
     if entry.data.get("provider") == "easee":
         from .providers.easee.entities import ChargerSignal

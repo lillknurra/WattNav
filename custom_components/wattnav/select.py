@@ -158,13 +158,14 @@ class HorizonSelect(SelectEntity):
 
     @property
     def current_option(self):
-        return str(self.entry.options.get("settings", self.entry.data["settings"]).get("horizon_hours", 48))
+        settings = self.entry.options.get("settings", self.entry.data.get("settings", {}))
+        return str(settings.get("horizon_hours", 48))
 
     async def async_select_option(self, option):
         if option not in self.options:
             return
         def update(options):
-            settings = dict(options.get("settings", self.entry.data["settings"]))
+            settings = dict(options.get("settings", self.entry.data.get("settings", {})))
             settings["horizon_hours"] = int(option)
             return {**options, "settings": settings}
         await _save_settings(self.hass, self.entry, update)
